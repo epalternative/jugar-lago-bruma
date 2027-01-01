@@ -2483,13 +2483,32 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     water.renderOrder = 2;
     scene.add(water);
     const noRefl = [water];
+    // La textura y su matriz se conservan juntas entre actualizaciones.
+    const mirrorEye = V(), mirrorRotation = new T.Quaternion(), mirrorVisibility = [];
+    const mirrorHz = [30, 20, 15, 10];
+    let mirrorArea = '', mirrorTime = -Infinity, mirrorFov = 0;
+    function updateMirror(now) {
+      if (area === 'casa' || area === 'mar' || area === 'pirata' || area === 'feria' || sumK) {
+        mirrorArea = '';
+        return;
+      }
+      const elapsed = now - mirrorTime;
+      if (!shoot && area === mirrorArea && cam.fov === mirrorFov &&
+          elapsed >= 0 && elapsed + 0.1 < 1000 / mirrorHz[lvl] &&
+          mirrorEye.distanceToSquared(cam.position) < 0.16 &&
+          Math.abs(mirrorRotation.dot(cam.quaternion)) > 0.99965) return;
+      reflect();
+      mirrorArea = area;
+      mirrorTime = now;
+      mirrorFov = cam.fov;
+      mirrorEye.copy(cam.position);
+      mirrorRotation.copy(cam.quaternion);
+    }
     function reflect() {
       const p = cam.position,
         q = V(0, 0, -1).applyQuaternion(cam.quaternion),
         u = V(0, 1, 0).applyQuaternion(cam.quaternion);
       rcam.position.set(p.x, -p.y, p.z);
-      rcam.up.set(u.x, -u.y, u.z).negate();
-      rcam.up.set(-u.x, u.y, -u.z).negate();
       rcam.up.set(u.x, -u.y, u.z);
       rcam.lookAt(p.x + q.x, -(p.y + q.y), p.z + q.z);
       rcam.updateMatrixWorld();
@@ -2511,8 +2530,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       e[6] = cp.y;
       e[10] = cp.z + 1;
       e[14] = cp.w;
-      const vis = noRefl.map((o) => o.visible);
-      noRefl.forEach((o) => (o.visible = false));
+      for (let i = 0; i < noRefl.length; i++) {
+        mirrorVisibility[i] = noRefl[i].visible;
+        noRefl[i].visible = false;
+      }
       const au = rend.shadowMap.autoUpdate;
       rend.shadowMap.autoUpdate = false;
       sky.position.copy(rcam.position);
@@ -2521,13 +2542,37 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       rend.render(scene, rcam);
       rend.setRenderTarget(null);
       rend.shadowMap.autoUpdate = au;
-      noRefl.forEach((o, i) => (o.visible = vis[i]));
+      for (let i = noRefl.length - 1; i >= 0; i--) noRefl[i].visible = mirrorVisibility[i];
       sky.position.copy(cam.position);
     }
 
     /* ───────── Vegetación ───────── */
     const thin = [];
     const solids = []; // círculos de colisión
+    // Incluir en cada celda también los objetos cuyo borde toca el margen.
+    // El filtrado preciso sigue siendo el mismo, incluso entre dos celdas.
+    const solidCells = new Map(), noSolids = [];
+    let indexedSolids = -1;
+    function nearbySolids(x, z, camera = false) {
+      if (indexedSolids !== solids.length) {
+        solidCells.clear();
+        for (const s of solids) {
+          for (const pad of [0.32, 16]) {
+            if (pad === 16 && s.r < .46) continue;
+            const r = s.r + pad;
+            for (let i = Math.floor((s.x-r)/16); i <= Math.floor((s.x+r)/16); i++) {
+              for (let j = Math.floor((s.z-r)/16); j <= Math.floor((s.z+r)/16); j++) {
+                const key = (i * 262144 + j) * 2 + Number(pad === 16);
+                if (!solidCells.has(key)) solidCells.set(key, []);
+                solidCells.get(key).push(s);
+              }
+            }
+          }
+        }
+        indexedSolids = solids.length;
+      }
+      return solidCells.get((Math.floor(x/16) * 262144 + Math.floor(z/16)) * 2 + Number(camera)) || noSolids;
+    }
     const M4 = new T.Matrix4(),
       Q4 = new T.Quaternion(),
       UP = V(0, 1, 0);
@@ -8920,6 +8965,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       rebuildNeighbors();
     }
     function rebuildNeighbors() {
+      indexedSolids = -1;
       for (const { g, sign, solid } of neighborHouses) {
         const i = solids.indexOf(solid);
         if (i >= 0) solids.splice(i, 1);
@@ -8978,6 +9024,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
     }
     function showCasa() {
+      indexedSolids = -1;
       if (casaG) {
         scene.remove(casaG);
         casaG.traverse((o) => o.geometry && o.geometry.dispose());
@@ -8994,6 +9041,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       scene.add(casaG);
       casaSol.x = L.x;
       casaSol.z = L.z;
+      indexedSolids = -1;
     }
     /* Obra: la casa camina delante de ti y la dejas donde quieras */
     let obra = null;
@@ -20640,7 +20688,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       phFish.position.set(0, 2.05 + k * f.l[0] * 0.5, 0.12);
       hero.add(phFish);
     }
+    let photoDistance = 6.4;
     function photoOn() {
+      photoDistance = cd;
       $('menu').classList.remove('open');
       mode = 'foto';
       pl.v = 0;
@@ -20670,7 +20720,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       cp = Math.max(cp, 0.12);
       phFishSet();
       dragT = 0;
-      cd = 6.4;
+      cd = photoDistance;
       $('hud').hidden = false;
       $('foto').hidden = true;
       canvas.focus();
@@ -20950,11 +21000,78 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       remoteLooks.delete(id);
     }
-    function poseFriend(g, id, look, dt, visible, act) {
+    // El paso y la inercia son visuales. No desplazan el avatar ni modifican su colisión.
+    // En remoto reconstruimos la cadencia con la velocidad que ya envía la sala.
+    function onFoot(rig, avatar, speed, dt, phase, handBusy = false) {
+      const { to, hd, a1, a2, l1, l2, joints } = rig,
+        yaw = avatar.rotation.y, t = U.time.value,
+        m = rig.gait ??= { speed: 0, phase: 0, yaw, turn: 0, tilt: 0, gaze: 0 },
+        ease = 1 - Math.exp(-dt * 12),
+        v = clamp(speed, 0, 8.4),
+        turn = clamp(adiff(yaw, m.yaw) / Math.max(dt, 0.008), -5, 5);
+      m.yaw = yaw;
+      m.tilt += (clamp((v - m.speed) * 0.065, -0.17, 0.12) - m.tilt) * (1 - Math.exp(-dt * 7));
+      m.speed += (v - m.speed) * ease;
+      m.turn += (turn * 0.05 - m.turn) * ease;
+      if (phase != null) m.phase = phase;
+      else if (m.speed > 0.05) m.phase += dt * (3.2 + m.speed * 1.25);
+      const ph = m.phase, run = sm(clamp((m.speed - 4) / 3.4)),
+        move = sm(clamp(m.speed / 3)), idle = 1 - move,
+        stride = move * (0.52 + 0.45 * clamp(m.speed / 7.4)),
+        swing = Math.sin(ph) * stride,
+        arms = Math.sin(ph - 0.23) * stride,
+        lift = Math.cos(ph) * stride,
+        bounce = Math.cos(2 * ph - 0.4) * stride,
+        shift = idle * Math.sin(t * 1.12 + m.phase) * 0.038,
+        breath = Math.sin(t * 2.1 + m.phase) * idle,
+        brake = Math.max(0, -m.tilt),
+        elbow = -0.16 - move * 0.36 - run * 0.63,
+        knee = 0.72 + run * 0.71;
+      l1.rotation.x = swing - brake;
+      l2.rotation.x = -swing - brake;
+      joints[0].value = 0.07 + 2 * brake + Math.max(0, -lift) * knee;
+      joints[1].value = 0.07 + 2 * brake + Math.max(0, lift) * knee;
+      a1.rotation.set(-arms * 0.88 + shift, 0, 0.14 + 0.025 * breath + brake);
+      joints[2].value = elbow - 0.16 * arms - 0.05 * breath;
+      if (!handBusy) {
+        a2.rotation.set(arms * 0.88 - shift, 0, -0.14 - 0.025 * breath - brake);
+        joints[3].value = elbow + 0.16 * arms - 0.05 * breath;
+      }
+      to.position.y = 0.44 + 0.027 * (stride + bounce) + 0.009 * breath - brake * 0.22;
+      to.rotation.set(0.12 * move + 0.1 * run + m.tilt - 0.025 * breath,
+        -0.14 * arms + m.turn * 0.47, 0.052 * swing + shift + m.turn * move);
+      hd.rotation.set(-0.13 * move - 0.65 * m.tilt + 0.026 * bounce + 0.026 * breath,
+        0.1 * arms + m.turn, -0.7 * to.rotation.z);
+      const pack = to.userData.packMesh;
+      if (pack) {
+        pack.position.y = stride * (0.012 + 0.017 * Math.sin(2 * ph - 0.85));
+        pack.rotation.set(-0.32 * m.tilt, 0, 0.045 * lift + 0.18 * m.turn);
+      }
+    }
+    function stopGait(rig) {
+      if (!rig.gait) return;
+      rig.gait = null;
+      const pack = rig.to.userData.packMesh;
+      if (pack) {
+        pack.position.y = 0;
+        pack.rotation.set(0, 0, 0);
+      }
+    }
+    // Mira a un compañero cercano delante del personaje, sin girarse de espaldas al jugador.
+    function glanceAt(avatar, other) {
+      const dx = other.position.x - avatar.position.x, dz = other.position.z - avatar.position.z,
+        dist2 = dx * dx + dz * dz;
+      if (dist2 < 0.12 || dist2 > 25) return null;
+      const angle = adiff(Math.atan2(dx, dz), avatar.rotation.y);
+      return Math.abs(angle) < 1.6 ? clamp(angle * 0.7, -0.68, 0.68) : null;
+    }
+    function poseFriend(g, id, look, dt, visible, act, mounted) {
       let p = remoteLooks.get(id);
       if (!visible || !Array.isArray(look) || (look.length !== 16 && look.length !== 14) ||
           typeof look[0] !== 'string' || !look.every((v, i) => !i || (Number.isFinite(v) && Math.abs(v) <= 20000))) {
         if (p?.animal) p.animal.visible = false;
+        if (p) p.avatar = null;
+        stopGait(g.userData);
         return;
       }
       const [petId, pack, mood, action, progress, motion, tilt, speed, x, y, z, yaw, pace, pose] = look,
@@ -20965,6 +21082,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         remoteLooks.set(id, p);
       }
       equipPack(to, pack);
+      p.avatar = g;
       const face = hd.children[0];
       u.expression = styleHead(face, look[14], look[15]);
       for (const { mesh, s } of face.userData.locks) {
@@ -20982,6 +21100,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (skating && !u.skates) u.skates = [l1, l2].map(skateBlade);
       u.skates?.forEach((m) => m.visible = skating);
       p.sp = speed / 10;
+      const walking = !still && !mounted && !skating && !action && act <= 1;
+      if (!walking) stopGait(u);
       if (act === 4) {
         p.ph += dt * (1.6 + p.sp * 1.5);
         p.pi = g.rotation.x = tilt / 100;
@@ -20997,6 +21117,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const goal = progress / 100;
         p.progress = p.action !== action || p.progress == null || goal < p.progress ? goal : p.progress + (goal - p.progress) * (1 - Math.exp(-dt * 21));
         animateGesture(u, u.expression, action, p.progress);
+      } else if (walking) {
+        onFoot(u, g, act === 1 ? p.sp : 0, dt);
+        const gaze = act === 0 ? glanceAt(g, hero) ?? 0 : 0;
+        u.gait.gaze += (gaze - u.gait.gaze) * (1 - Math.exp(-dt * 5));
+        hd.rotation.y += u.gait.gaze;
       } else if (act === 1) {
         const stride = l1.rotation.x;
         to.rotation.set(0.15 * clamp(p.sp / 7), stride * 0.2, stride * 0.07);
@@ -21059,6 +21184,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         mesh.rotation.z = still ? 0 : giro * 0.52 + s * stride * (0.21 + 0.13 * Math.cos(pl.ph)) + Math.sin(t * 1.7) * 0.04;
       }
       if (still) return;
+      const walking = free && !greet && !seat && !socialPose && !passage && !viaje && !pir.pala && !arenaSession;
+      if (walking) onFoot(localRig, hero, pl.v, dt, pl.ph, rodHand || rodSw > 0);
+      else stopGait(localRig);
       const exposed = idle && !greet && area !== 'casa';
       reaction.rain += ((exposed && area !== 'hielo' ? U.rain.value : 0) - reaction.rain) * ease;
       reaction.cold += ((exposed && area === 'hielo' ? 1 : 0) - reaction.cold) * ease;
@@ -21073,6 +21201,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           if (Math.abs(angle) > 1.62) continue;
           best = d;
           gaze = clamp(angle * 0.66, -0.66, 0.66);
+        }
+        for (const peer of remoteLooks.values()) {
+          if (!peer.avatar?.visible) continue;
+          const angle = glanceAt(hero, peer.avatar);
+          if (angle == null) continue;
+          gaze = angle;
+          break;
         }
       }
       reaction.gaze += (gaze - reaction.gaze) * ease;
@@ -21095,16 +21230,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const sway = Math.sin(pl.ph - 0.26) * stride,
           shiver = reaction.cold * (0.32 + 0.68 * Math.max(0, Math.sin(t * 1.65))),
           shield = reaction.rain * (0.44 + 0.56 * sm(clamp(Math.sin(t * 1.2) + 0.4)));
-        torso.rotation.y -= sway * 0.14;
+        if (!walking) torso.rotation.y -= sway * 0.14;
         torso.rotation.z += shiver * Math.sin(32 * t) * 0.023;
-        head.rotation.y += reaction.gaze + sway * 0.1;
+        head.rotation.y += reaction.gaze + (walking ? 0 : sway * 0.1);
         head.rotation.x += slump * 0.34 + 0.14 * shield + 0.11 * shiver;
         head.rotation.z += slump * Math.sin(t * 11) * 0.09;
         aL.rotation.x -= 2.1 * shield + 0.83 * reaction.cold;
         aL.rotation.y -= 0.47 * shield + 0.67 * reaction.cold;
         jL[2].value -= 0.81 * shield + 0.99 * reaction.cold;
         if (!rodHand && rodSw <= 0) {
-          aR.rotation.x = sway * 0.87 - 0.82 * reaction.cold;
+          aR.rotation.x = (walking ? aR.rotation.x : sway * 0.87) - 0.82 * reaction.cold;
           aR.rotation.y += 0.73 * reaction.cold;
           jL[3].value -= 1.02 * reaction.cold;
         }
@@ -21619,7 +21754,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     };
     const blocked = (x, z) =>
       (x > 1500 && holes.some((h) => (x - h.x) ** 2 + (z - h.z) ** 2 < 1.1)) ||
-      solids.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < (s.r + 0.32) ** 2);
+      nearbySolids(x, z).some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < (s.r + 0.32) ** 2);
     const wet = (x, z) =>
       z < -12000
         ? pisoF(x, z) === null && ferH(x, z) < -0.45
@@ -23387,12 +23522,48 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         oH.rotation.y = clamp(adiff(Math.atan2(pl.x - otter.position.x, pl.z - otter.position.z), 1.2), -0.9, 0.9);
     }
 
-    // Acorta el recorrido de la cámara cuando un tronco o edificio tapa al personaje.
-    function clearView(target, eye) {
+    let viewScale = 1, centerTime = 0, centerYaw = 0, duoDelay = 0, companion = null;
+    function centerView() {
+      if (panelOn || !canGesture()) return;
+      centerTime = .55;
+      centerYaw = pl.yaw + Math.PI;
+      cd = 6.4;
+      dragT = 1;
+    }
+    // Usar la instantánea de red unas pocas veces por segundo. La cámara interpola el resto.
+    function nearbyCompanion(dt) {
+      if (!S.duoCam || dragT > 0 || !canGesture() || panelOn || cueK > .1 ||
+          area === 'casa' || friends.count() < 2) {
+        companion = null;
+        duoDelay = 0;
+        return;
+      }
+      duoDelay -= dt;
+      if (duoDelay <= 0) {
+        duoDelay = .125;
+        let next = null, best = 7;
+        for (const p of friends.roster()) {
+          if (p.area !== area || p.act > 1 || Math.abs(p.y - pl.y) > 1.5) continue;
+          const distance = Math.hypot(p.x - pl.x, p.z - pl.z);
+          const score = distance - (p.id === companion?.id ? .7 : 0);
+          if (score < best) {
+            next = p;
+            best = score;
+          }
+        }
+        companion = next;
+      }
+      return companion;
+    }
+    // Al entrar un obstáculo, acortar de inmediato. Al salir, recuperar la distancia sin saltos.
+    function clearView(target, eye, dt) {
       const dx=eye.x-target.x, dz=eye.z-target.z, length=Math.hypot(dx,dz);
-      if (length<2.5) return;
+      if (length<1.5) {
+        viewScale = 1;
+        return;
+      }
       let limit=length;
-      for(const s of solids) {
+      for(const s of length <= 16 ? nearbySolids(target.x, target.z, true) : solids) {
         if (s.r<.46 || Math.abs(s.x-target.x)>length+s.r || Math.abs(s.z-target.z)>length+s.r) continue;
         const x=s.x-target.x, z=s.z-target.z;
         const along=(dx*x+dz*z)/length, side=(dx*z-dz*x)/length;
@@ -23403,8 +23574,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const top=height(s.x,s.z)+(s.r>1.8?5.8:s.r*5.8);
         if (target.y+(eye.y-target.y)*hit/length<top) limit=hit;
       }
-      if (limit<length) {
-        const f=Math.max(1.5,limit-.23)/length;
+      const safe = limit < length ? Math.max(1.5, limit - .23) / length : 1;
+      viewScale = Math.min(safe, lerp(viewScale, 1, 1 - Math.exp(-dt * 5.5)));
+      if (viewScale < .999) {
+        const f = viewScale;
         eye.x=target.x+dx*f;
         eye.z=target.z+dz*f;
         eye.y=Math.max(ground(eye.x,eye.z)+.55,lerp(target.y,eye.y,f)+.45*(1-f));
@@ -23412,6 +23585,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function camera(dt) {
       dragT -= dt;
+      if (centerTime > 0) {
+        if (canGesture() && !panelOn) {
+          const blend = 1 - Math.exp(-dt * 12);
+          cy += adiff(centerYaw, cy) * blend;
+          cp = lerp(cp, .22, blend);
+          centerTime -= dt;
+        } else centerTime = 0;
+      }
       const t = U.time.value;
       if (mode !== 'foto' || !phV) {
         const wide = !still && mode==='play' && !ward && !panelOn && !F;
@@ -23465,6 +23646,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         d = cd + (boatOn ? 2.6 : 0),
         p = cp,
         y = cy;
+      const buddy = nearbyCompanion(dt);
+      if (buddy && !arrival && !tut && sayT <= 0) {
+        const dx = buddy.x - pl.x, dz = buddy.z - pl.z;
+        const gap = Math.hypot(dx, dz);
+        const weight = sm(clamp((7 - gap) / 2.5));
+        tx += dx * .43 * weight;
+        tz += dz * .43 * weight;
+        // Reservar más margen al jugar en vertical sin modificar el zoom elegido.
+        const margin = innerWidth < innerHeight ? 1.7 : .85;
+        d += Math.max(0, 4 + gap * margin - d) * weight;
+      }
       if (F && F.st !== 'charge') {
         tx = lerp(tx, F.x, 0.33);
         tz = lerp(tz, F.z, 0.33);
@@ -23579,7 +23771,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       cpos.lerp(o, area === 'feria' && fer.duro ? 1 : area === 'pirata' && pir.can ? 1 - Math.exp(-dt * 14) : k);
       cam.position.copy(cpos);
       if (mode==='play' && !ward && !boatOn && !nad.on && !F && !obra && cueK<.1 &&
-          (area==='lago' || area==='puerto' || area==='hielo')) clearView(ctar,cam.position);
+          (area==='lago' || area==='puerto' || area==='hielo')) clearView(ctar,cam.position,dt);
+      else viewScale = 1;
       cam.lookAt(ctar);
       if (area === 'mar') {
         cam.rotation.z += brv.roll * 0.45;
@@ -23591,6 +23784,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
     }
     function snap() {
+      centerTime = duoDelay = 0;
+      viewScale = 1;
       ctar.set(pl.x, ground(pl.x, pl.z) + 1.65, pl.z);
       cpos.set(pl.x + Math.sin(cy) * 9, ground(pl.x, pl.z) + 4, pl.z + Math.cos(cy) * 9);
       pl.y = ground(pl.x, pl.z);
@@ -24152,6 +24347,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function help() {
       open(
         hd2('Cómo se juega', 'help') +
+          `<div class="row"><div><b>Cámara</b><small>Arrastra para girar. Usa la rueda o separa dos dedos para acercar. Al caminar, pulsa V o toca dos veces el paisaje para volver detrás de tu personaje.</small></div></div>
+          <div class="row"><div><b>Encuadrar a dos</b><small>Al explorar a pie, incluye al compañero más cercano. Se pausa cuando mueves la cámara.</small></div><button data-duo-cam aria-pressed="${!!S.duoCam}">${S.duoCam ? 'Activado' : 'Desactivado'}</button></div>` +
           `<div class="row"><div><b>Llegada y tutorial</b><small>El capitán te lo explica otra vez. No pierdes nada.</small></div><button data-tuto>Repetir</button></div><div class="row"><div><b>Moverte</b><small>${phone ? 'Palanca para caminar. Empújala al fondo o mantén la dirección y corres. Arrastra en la pantalla para mirar.' : 'WASD o flechas. Mantén la dirección y empiezas a correr; con Shift corres de una vez. Arrastra para mirar y usa la rueda para acercar.'}</small></div></div><div class="row"><div><b>Lanzar</b><small>Al acercarte al agua sacas la caña solo. Mantén ${phone ? 'el botón' : 'E o el botón en pantalla'} para cargar y suelta.</small></div></div><div class="row"><div><b>Cuando pica</b><small>Al ver el signo de exclamación, presiona ${phone ? 'el botón' : 'E'} enseguida.</small></div></div><div class="row"><div><b>Recoger</b><small>Mantén ${phone ? 'el botón' : 'E'} para acercar el pez. Si jala fuerte, suelta antes del rojo. No dejes la línea floja. Cada pez raro pelea a su manera: lee el aviso sobre la barra.</small></div></div><div class="row"><div><b>Carnada y anzuelo</b><small>Cada pez tiene su carnada favorita. Cámbiala en Equipo${phone ? '' : ' o con la tecla C'}, sin ir a la tienda. Los tenderos te dan consejos.</small></div></div><div class="row"><div><b>Encargos</b><small>Berta pide peces concretos y paga más del doble, con carnada de regalo. Entrégalos en la tienda.</small></div></div><div class="row"><div><b>Río y cueva</b><small>En bote, sigue la orilla oeste: el Río Bruma baja por unos rápidos hasta la Laguna Escondida. Y si cruzas la cascada por el centro, hay una cueva. Cada lugar tiene sus propios peces.</small></div></div><div class="row"><div><b>Islas</b><small>Cada isla esconde un cofre. Se llena otra vez al pasar un día del juego.</small></div></div><div class="row"><div><b>Mapa</b><small>Viaja entre islas o vuelve a tu casa desde cualquier lugar${phone ? '' : ', también con la tecla M'}.</small></div></div><div class="row"><div><b>Isla Nevada</b><small>Al pisar el hielo te pones los patines: toma impulso, deslízate y salta con ${phone ? 'el botón' : 'F'}. Hay rampas y copos con tiempo. Nilo te da un barreno para abrir agujeros y pescar.</small></div></div><div class="row"><div><b>Puerto Marea</b><small>La marea sube y baja cada 6 horas: con marea baja, excava almejas en la playa. Los barcos pagan cerca del doble por lo que buscan.</small></div></div><div class="row"><div><b>Nadar y bucear</b><small>En Puerto Marea entra al agua desde la playa, el muelle o el bote. ${phone ? 'Mantén el botón' : 'Mantén E'} para bajar y suelta para subir. Hay perlas en las ostras cuando se abren, almejas y seis objetos hundidos. Tila vende un tanque.</small></div></div><div class="row"><div><b>Isla Feria</b><small>Cada juego cuesta 5 monedas y da boletos; cámbialos por peluches en Premios. En los puestos apunta con ${phone ? 'la palanca, o toca directo donde quieres tirar' : 'el mouse o WASD y tira con clic o E'}. Juega todo para llenar el pasaporte de 13 sellos.</small></div></div><div class="row"><div><b>Isla Pirata</b><small>Junta los cuatro pedazos del mapa. En los duelos, bloquea cuando la espada brille y ataca cuando el rival quede mareado. En el fuerte, apunta el cañón con ${phone ? 'la palanca' : 'WASD'}. Hay cofres enterrados: camina y sigue el aviso de frío o caliente.</small></div></div><div class="row"><div><b>Mar Abierto</b><small>Sube a La Brava desde el Mapa. El timón está arriba de la escalera: navega al faro, al naufragio y a la isla, y fondea para bajarte. Las gaviotas marcan bancos de peces. Pesca desde la borda, baja y sube nasas con la grúa, y suelta cuando el mar jala. En tormenta, mantén ${phone ? 'el botón' : 'E'} para agarrarte de las olas. Si sube el pulpo, golpea sus tentáculos. Nori compra lo que pesques.</small></div></div><div class="row"><div><b>Pez del día</b><small>Cambia con la fecha y es el mismo para todos. Pesca uno grande y gana una medalla. Los días seguidos suman monedas.</small></div></div><div class="row"><div><b>Bote</b><small>${phone ? 'Usa el botón para subir y bajar, y la palanca para remar y girar.' : 'F para subir y bajar. W y S reman, A y D giran.'} Puedes pescar desde el bote.</small></div></div><div class="row"><div><b>Pasar el tiempo</b><small>Descansa en la fogata del puerto para saltar 6 horas. En una sala, la hora y el clima se comparten y el reloj no se puede adelantar.</small></div></div><div class="row"><div><b>Cámara</b><small>Abre Foto${phone ? '' : ', o la tecla P'}. Puedes mirar por la cámara o posar tú. Las fotos quedan en tu Álbum, y hay ocho retos que pagan monedas.</small></div></div><div class="row"><div><b>Mascota</b><small>Elígela en Personaje. Te sigue, sube al bote, avisa cuando pica y olfatea los tesoros cercanos.</small></div></div><div class="row"><div><b>Tu casa</b><small>Cuesta 300 monedas y se construye desde el Mapa, en el lugar que escojas. Adentro, Decorar te deja probar y arrastrar los muebles antes de comprarlos. Mudarla es gratis.</small></div></div><div class="row"><div><b>Jardín</b><small>Compra semillas donde Jacinta, en la pradera de la Isla del Lago. Siembra caminando alrededor de tu casa, riega y cosecha. Las plantas crecen mientras juegas; la lluvia las riega. Lo que cosechas se vende en cualquier tienda, y el maíz sirve de carnada.</small></div></div><div class="row"><div><b>Historias</b><small>Habla con quien tenga una marca amarilla encima. Roja quiere decir que ya puedes cumplirle.</small></div></div><div class="row"><div><b>Tesoros y minijuegos</b><small>Cada nivel esconde 3 tesoros; las pistas están en el Álbum y las cuenta la gente. Chelo, Ingrid y Lili ofrecen un minijuego por monedas.</small></div></div><div class="row"><div><b>Música</b><small>Apágala y deja solo los efectos.</small></div><button data-mus>${S.mus ? 'Apagar' : 'Encender'}</button></div><div class="row"><div><b>Sonido</b><small>${phone ? 'Música y efectos.' : 'También con la tecla N.'}</small></div><button data-snd>${S.mute ? 'Activar' : 'Silenciar'}</button></div><div class="row"><div><b>Gráficos: ${S.q === 'auto' ? 'automáticos, ahora en ' + QN[lvl].toLowerCase() : QN[lvl].toLowerCase()}</b><small><span id="renderStats">${renderStats()}</span>. En automático, el juego ajusta la calidad según la fluidez.</small></div><div>${[
             'auto',
             0,
@@ -24177,6 +24374,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if ('duoCam' in d) {
+        S.duoCam = !S.duoCam;
+        b.setAttribute('aria-pressed', String(S.duoCam));
+        b.textContent = S.duoCam ? 'Activado' : 'Desactivado';
+        save();
+        return;
+      }
       if (d.follow) return followFriend(d.follow);
       if (d.go) return sail(+d.go);
       if ('x' in d) return close();
@@ -24508,6 +24712,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           ult: S.ult,
           mute: S.mute,
           q: S.q,
+          duoCam: !!S.duoCam,
         };
         leaveArea();
         area = 'lago';
@@ -24628,6 +24833,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (k === 'n') snd();
       if (k === 'p' && free()) $('bFoto').click();
       if (k === 'q' && free()) album();
+      if (k === 'v' && !e.ctrlKey && !e.metaKey && !e.altKey) centerView();
       if (k === 'c' && free() && !drill && !busy) equipo();
     });
     addEventListener('keyup', (e) => {
@@ -24638,12 +24844,29 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     addEventListener('blur', () => {
       for (const k in keys) keys[k] = 0;
       hold = false;
+      cameraPointers.clear();
+      lastTap = null;
     });
-    let dr = null;
+    const cameraPointers = new Map();
+    let lastTap = null;
+    function manualView() {
+      centerTime = 0;
+      dragT = 2.2;
+    }
+    function pinchAllowed() {
+      return !panelOn && (mode === 'foto' || (free() && !fer.ride && !fer.g && !pir.du && !brv.tim));
+    }
     canvas.addEventListener('pointerdown', (e) => {
       canvas.focus();
-      if (mode === 'title') return;
-      dr = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (mode === 'title' || mode === 'edit' || cameraPointers.size >= 2) return;
+      const touch = e.pointerType === 'touch';
+      if (cameraPointers.size) {
+        if (!touch || !pinchAllowed()) return;
+        for (const pointer of cameraPointers.values()) pointer.tap = false;
+        lastTap = null;
+      }
+      cameraPointers.set(e.pointerId, { x: e.clientX, y: e.clientY, start: e.timeStamp,
+        travel: 0, tap: touch && !cameraPointers.size && canGesture() });
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointerdown', (e) => {
@@ -24665,7 +24888,22 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         ferPunta(e);
         return;
       }
-      if (!dr || dr.id !== e.pointerId) return;
+      const dr = cameraPointers.get(e.pointerId);
+      if (!dr || mode === 'edit') return;
+      dr.travel += Math.hypot(e.clientX - dr.x, e.clientY - dr.y);
+      if (cameraPointers.size === 2) {
+        for (const other of cameraPointers.values()) {
+          if (other === dr || !pinchAllowed()) continue;
+          const before = Math.max(18, Math.hypot(dr.x - other.x, dr.y - other.y));
+          const after = Math.max(18, Math.hypot(e.clientX - other.x, e.clientY - other.y));
+          if (mode === 'foto' && phV) phZ = clamp(phZ * after / before, .8, 4);
+          else cd = clamp(cd * before / after, mode === 'foto' ? 2.6 : 3.2, 13);
+          manualView();
+        }
+        dr.x = e.clientX;
+        dr.y = e.clientY;
+        return;
+      }
       cy -= (e.clientX - dr.x) * 0.0055;
       {
         const zo = mode === 'foto' && phV ? 1 / phZ : 1;
@@ -24674,9 +24912,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       dr.x = e.clientX;
       dr.y = e.clientY;
-      dragT = 2.2;
+      manualView();
     });
-    for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => (dr = null));
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, (e) => {
+      const dr = cameraPointers.get(e.pointerId);
+      if (!dr) return;
+      cameraPointers.delete(e.pointerId);
+      if (n !== 'pointerup' || !dr.tap || dr.travel > 10 || e.timeStamp - dr.start > 280) {
+        lastTap = null;
+        return;
+      }
+      if (lastTap && dr.start - lastTap.start < 340 && Math.hypot(dr.x-lastTap.x, dr.y-lastTap.y) < 35) {
+        centerView();
+        lastTap = null;
+      } else lastTap = dr;
+    });
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -24686,6 +24936,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           return;
         }
         cd = clamp(cd * (1 + Math.sign(e.deltaY) * 0.09), 3.2, 13);
+        if (canGesture()) manualView();
       },
       { passive: false },
     );
@@ -25070,6 +25321,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     });
     /* Bucle */
     function size() {
+      mirrorArea = '';
       rend.setPixelRatio(dpr);
       rend.setSize(innerWidth, innerHeight, false);
       cam.aspect = innerWidth / innerHeight;
@@ -25141,7 +25393,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       lvl = l;
       uDet.value = l < 3 ? 1 : 0;
       const [q, rf, sh, g] = QL[l];
-      dpr = Math.max(0.5, dpr0 * q);
+      // En automático reducir reflejos, sombras y hierba antes de perder nitidez.
+      // Conservar el mínimo original como último recurso en equipos modestos.
+      const scale = S.q === 'auto' && (l === 1 || l === 2) ? QL[l - 1][0] : q;
+      dpr = Math.max(0.5, dpr0 * scale);
       refl.setSize(rf, rf);
       sun.castShadow = sh > 0;
       if (sh && sun.shadow.mapSize.x !== sh) {
@@ -25153,10 +25408,6 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       thin.forEach((m) => (m.count = Math.ceil(m.userData.n * g)));
       size();
-      if (last) {
-        if (area !== 'casa') reflect();
-        draw();
-      }
     }
     const setQ = (q) => {
       S.q = q;
@@ -25203,7 +25454,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       last = n;
       const dt = clamp(raw / 1000, 0, 0.05);
       tick(dt);
-      if (area !== 'casa' && area !== 'mar' && area !== 'pirata' && area !== 'feria' && !sumK) reflect();
+      updateMirror(n);
       draw();
       if (shoot) {
         shoot = 0;

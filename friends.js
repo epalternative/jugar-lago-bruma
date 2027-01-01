@@ -409,7 +409,8 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
       g.name='roomPlayer';
       label.className='friendLabel';
       label.hidden=true;
-      document.body.append(label);
+      // Los avisos y controles del HUD deben quedar delante del nombre.
+      $('hud').before(label);
       p={g,look,boat:boat.clone(),label,target:new T.Vector3(),phase:0};
       equip(p);
       p.boat.visible=g.visible=false;
@@ -576,7 +577,9 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
       expression[0]=Math.pow(Math.max(0,Math.cos(p.phase*.54)),160);
       expression[2]=.55;
       g.rotation.x=act===4?1.1:0;
-      world.poseFriend(g,id,p.appearance,dt,true,act);
+      const special = p.pass || p.cast || (area==='feria' && p.ride && now()<p.ride.until)
+        || (match?.start && arenas(match.kind) && match.players.some(q=>q.id===id && !q.out));
+      world.poseFriend(g,id,p.appearance,dt,true,act,special);
       if(p.boat.visible && p.vessel)world.vesselPose(p.boat,p.vessel,dt);
       else if (p.boat.visible) {p.boat.position.copy(g.position);p.boat.rotation.y=g.rotation.y;}
       if(p.pass)world.passengerPose(g,p.pass,p.pass.id===me?world.localBoat():peers.get(p.pass.id)?.boat);
