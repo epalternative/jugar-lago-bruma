@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lago Bruma</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="./style.css" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Almendra:wght@700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="c" tabindex="0" aria-label="Mundo del juego"></canvas>
+
+    <section id="title">
+      <div>
+        <h1>Lago Bruma</h1>
+        <p>Llega en barco, lanza el anzuelo y llena tu álbum de peces.</p>
+      </div>
+      <div>
+        <button id="go" disabled>Preparando el lago…</button>
+        <div id="keys">WASD para caminar (mantén para correr), arrastra para mirar, E para pescar</div>
+      </div>
+    </section>
+
+    <div id="foto" hidden></div>
+    <div id="edit" hidden>
+      <div id="edTop">
+        <h2>Decorar</h2>
+        <span id="edCoins"></span>
+      </div>
+      <div id="edLow">
+        <p id="edMsg" role="status"></p>
+        <div id="edActs"></div>
+        <div id="edCat"></div>
+      </div>
+    </div>
+    <section id="hud" hidden>
+      <div id="stat">
+        <svg id="dial" viewBox="0 0 46 46"></svg>
+        <div><b id="clock"></b><small id="wx"></small></div>
+        <div id="coins"></div>
+      </div>
+      <div id="goal"></div>
+      <nav id="menu">
+        <button id="bMap">Mapa</button><button id="bMenu" aria-expanded="false">Menú</button
+        ><button id="bEq">Equipo</button><button id="bAlbum">Álbum</button><button id="bRopa">Personaje</button
+        ><button id="bFoto">Foto</button><button id="bHelp">Ayuda</button>
+      </nav>
+      <div id="bang" hidden>!</div>
+      <div id="toast" role="status"></div>
+      <div id="game" hidden></div>
+      <div id="copos" hidden></div>
+      <div id="torno" hidden></div>
+      <div id="rumbo" hidden></div>
+      <div id="duelo" hidden></div>
+      <div id="aire" hidden><i></i><span>Aire</span></div>
+      <div id="say" role="status" hidden></div>
+      <div id="tut" role="status" hidden></div>
+      <button id="salta" hidden>Saltar viaje</button>
+      <div id="power" hidden><i></i></div>
+      <div id="meter" hidden>
+        <p><span id="mTxt"></span><span id="mDist"></span></p>
+        <div class="bar"><i id="mPin"></i></div>
+        <div id="prog"><i id="mProg"></i></div>
+      </div>
+      <div id="stick" aria-hidden="true"><i></i></div>
+      <div id="obra" hidden>
+        <p id="obTxt"></p>
+        <div>
+          <button data-ob="giro">Girar</button><button data-ob="w">Pared</button><button data-ob="t">Techo</button
+          ><button data-ob="pra" hidden>Pradera</button>
+        </div>
+      </div>
+      <div id="acts"></div>
+    </section>
+
+    <div id="card" hidden></div>
+    <div id="panel" hidden><div id="sheet" role="dialog" aria-modal="true"></div></div>
+
+    <div id="saveWarning" role="alert" hidden></div>
+    <script src="./vendor/three.min.js"></script>
+    <script src="./persistence.js"></script>
+    <script src="./game.js"></script>
+  </body>
+</html>
