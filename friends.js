@@ -1,5 +1,5 @@
 // Una sala es opcional. No se envían ni se importan partidas.
-function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
+function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
   const $ = id => document.getElementById(id);
   const areas = {lago:'Lago', hielo:'Nevada', puerto:'Puerto', feria:'Feria', pirata:'Pirata', mar:'Mar', casa:'En casa'};
   const url = new URL(location.href);
@@ -26,8 +26,8 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
       <div id="roomChat" role="log" aria-label="Mensajes"></div>
       <div class="roomBar"><input form="sendChat" id="chatText" aria-label="Mensaje" placeholder="Escribe un mensaje…" maxlength="180" autocomplete="off">
       <button id="sayRoom" form="sendChat">Enviar</button></div>
-      <div id="voiceRoom"></div><details id="challenges"><summary>Retos entre amigos</summary>
-      <p id="challengeHint"></p><div class="roomBar"><button type="button" id="pescaRoom">Pesca</button><button type="button" id="regataRoom">Regata</button><button type="button" id="dueloRoom">Duelo</button><button type="button" id="choquesRoom">Chocones</button><button type="button" id="quitRoomGame">Retirarme</button></div></details>
+      <div id="voiceRoom"></div><div id="crewRoom"></div><details id="challenges"><summary>Retos entre amigos</summary>
+      <p id="challengeHint"></p><div class="roomBar"><button type="button" id="pescaRoom">Pesca</button><button type="button" id="regataRoom">Regata</button><button type="button" id="dueloRoom">Duelo</button><button type="button" id="choquesRoom">Chocones</button><button type="button" id="rutaRoom"></button><button type="button" id="bestiaRoom"></button><button type="button" id="feriaRoom"></button><button type="button" id="quitRoomGame">Retirarme</button></div></details>
       <p id="result" role="status"></p>
     </section>
     <details id="shareRoom" hidden open><summary>Invitar a la sala</summary><label for="roomLink">Enlace de invitación</label>
@@ -69,7 +69,8 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
     return 0;
   }
   const voice=makeVoice({post,toast});
-  const names={regata:'Regata',pesca:'Torneo de pesca',duelo:'Duelo pirata',choques:'Carros chocones'};
+  const crew=makeCrew({world,peers,me:()=>me,post,now,toast,ready:()=>ready,dialog,playing:()=>playing(),refresh,canOpen});
+  const names={ruta:'Tres gemas',bestia:'Guardián del Puerto',feria:'Copa de la Feria',regata:'Regata',pesca:'Torneo de pesca',duelo:'Duelo pirata',choques:'Carros chocones'};
   const arenas=k=>k==='duelo'||k==='choques';
   let active='',nextVoice=0;
   function quitArena(){
@@ -99,7 +100,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
   function gear(p,id,dt){
     const {pole,float,string,tip,sword}=p.tools, {g,cast}=p;
     const {a1,a2}=g.userData;
-    a2.rotation.z=0;
+    if(cast)a2.rotation.z=0;
     sword.visible=!!remotePose(id,g);
     const st=cast?.[0];
     pole.visible=!!st && st!=='show';
@@ -139,15 +140,22 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
   const playing=()=>$('title').hidden;
   const kind=m=>names[m.kind];
   function scores(m) {
-    return m.players.map(p=>p.name+' '+(p.out?'retirado':arenas(m.kind)?p.score+' pts':m.kind==='pesca'?
+    return m.players.map(p=>p.name+' '+(p.out?'retirado':['ruta','bestia','feria'].includes(m.kind)||arenas(m.kind)?p.score+' pts':m.kind==='pesca'?
       p.score+(p.cm?' ('+p.cm+' cm)':''):p.score?(p.score/1000).toFixed(2)+' s':'…')).join(' · ');
   }
+  const tips={
+    ruta:'Buscad las tres gemas en Lago, Nevada y Puerto. Al menos dos jugadores deben recoger una. Tenéis ocho minutos.',
+    bestia:'Id al bote del Puerto. Turnaos para tirar de la red en la ola. Doce tirones en 150 s.',
+    feria:'Jugad en los nueve puestos durante cuatro minutos. Suma el mejor premio de cada puesto.'
+  };
   function updateBoard(){
+    const task=world.adventure(match,me,now());
     board.hidden=!match?.start || !participant() || dialog.open || !playing();
     if(board.hidden)return;
     const t=now(), wait=t<match.start;
     const s=Math.max(0,Math.ceil(((wait?match.start:match.end)-t)/1000));
-    const label=kind(match)+(wait?' en ':' · ')+s+' s · '+scores(match);
+    const title=match.kind==='ruta'?'Gemas '+match.found.length+'/3':match.kind==='bestia'?'Guardián · '+match.hp+'/12':kind(match);
+    const label=title+(wait?' en ':' · ')+s+' s · '+(task||scores(match));
     if(board.textContent!==label) board.textContent=label;
   }
   function refreshContest(){
@@ -156,12 +164,12 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
     for(const k of Object.keys(names)){
       const btn=$(k+'Room');
       btn.hidden=!!(joined || match && (match.kind!==k || k==='duelo' && match.start || match.start && now()>=match.start));
-      btn.disabled= !playing() || (arenas(k)&&!canArena(k)) || (k==='regata' && !canRace());
+      btn.disabled= !playing() || (k==='feria' && snapshot()[0]!=='feria') || (k==='bestia'&&snapshot()[0]!=='puerto') || (arenas(k)&&!canArena(k)) || (k==='regata' && !canRace());
       btn.textContent=match?'Unirme a '+kind(match):names[k];
     }
     $('quitRoomGame').hidden=!joined;
     $('challengeHint').textContent=!playing()?'Empieza a jugar para competir.':
-      'Pesca durante 2 min en cualquier isla. Gana quien pesque más y desempata el pez mayor. Para la regata, reuníos en tierra en el Lago. Para el duelo de dos, id a Pirata. Para los chocones, a la Feria. Ambos duran 45 s.';
+      tips[match?.kind] || 'Tres gemas · expedición en equipo. Guardián · cooperativo en Puerto. Copa · nueve puestos en Feria. Pesca durante 2 min en cualquier isla. Gana quien pesque más y desempata el pez mayor. Para la regata, reuníos en tierra en el Lago. Para el duelo de dos, id a Pirata. Para los chocones, a la Feria. Ambos duran 45 s.';
   }
   function contest(m){
     const old=match;
@@ -169,7 +177,11 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
     match=m?.winners ? null : m;
     if(m?.winners){
       lastResult=(m.winners.length>1?'Empate · '+m.winners.join(', '):m.winners.length?'Ganó '+m.winners[0]:'Sin ganador')+' · '+scores(m);
-      toast(lastResult,7);
+      if(m.kind==='ruta'||m.kind==='bestia'){
+        lastResult=m.success?'¡Victoria en equipo!':'Fin de la expedición';
+        if(m.success&&m.players.some(p=>p.id===me&&!p.out))world.prize(m.kind);
+        else toast(lastResult,6);
+      }else toast(lastResult,7);
     } else if(!m && old) {
       lastResult='Reto cancelado';
       toast(lastResult);
@@ -206,7 +218,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
         }
       }else if(!old?.start || !old.players.some(p=>p.id===me)){
         if(dialog.open) dialog.close();
-        toast('Prepara la caña. ¡La pesca empieza en unos segundos!',5);
+        toast(tips[match.kind]||'Prepara la caña. ¡La pesca empieza en unos segundos!',5);
       }
     }
     refreshContest();
@@ -246,6 +258,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    crew.signal(m);
     if(m.type==='rider')rider(peers.get(m.id),m.ride);
     if(m.type==='seat'){
       const k=boarding;
@@ -285,6 +298,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
     $('social').hidden=!ready;
     if(unread) $('bFriends').lastChild.textContent+=' · '+unread+' ✉';
     refreshContest();
+    crew.update();
     $('roomList').replaceChildren();
     for (const [id,p] of peers) {
       const item = document.createElement('li');
@@ -311,6 +325,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
         btn.onclick=()=>visit(id);
         item.append(btn);
       }
+      if(playing())crew.seat(id,p,item);
       $('roomList').append(item);
     }
     $('leaveRoom').hidden = !socket && !retry;
@@ -372,18 +387,19 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
     const geometries = new Set();
     p.g.traverse(o => { if(o.geometry) geometries.add(o.geometry); });
     geometries.forEach(g => g.dispose());
+    world.clearFriend(id);
     peers.delete(id);
   }
   const item = (k,v) => {
     const c=clothes[k];
     return c.o[Object.hasOwn(c.o,v) ? v : c.base];
   };
-  function receive(id,data,inside,house,{lot,cast,social,ride}) {
+  function receive(id,data,inside,house,{lot,cast,social,ride,appearance,vessel,pass}) {
     let p=peers.get(id);
     const [a,x,y,z,r,,name,who,coat,pant,hat,scarf]=data;
     const look=data.slice(7).join('/');
     const landChanged=!p || p.data[6]!==name || JSON.stringify(p.lot)!==JSON.stringify(lot);
-    const changed = !p || p.house!==house || p.data[0]!==a || p.data[6]!==name || (p.data[5]===5)!==(data[5]===5);
+    const changed = !p || !!p.vessel!==!!vessel || p.house!==house || p.data[0]!==a || p.data[6]!==name || (p.data[5]===5)!==(data[5]===5);
     if (!p || p.look!==look) {
       remove(id);
       const c=item('coat',coat), h=item('hat',hat), s=item('scarf',scarf);
@@ -408,7 +424,8 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
       p.g.rotation.y=r;
     }
     p.inside=inside; p.house=house;
-    Object.assign(p,{id,data,lot,cast,social});
+    if(!p.data)crew.dirty();
+    Object.assign(p,{id,data,lot,cast,social,appearance,vessel,pass});
     rider(p,ride);
     if(landChanged)lots();
     if(changed) refresh();
@@ -421,7 +438,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
     old?.close();
     ready=false;
     clearTimeout(seatTimer);boarding="";
-    voice.disconnect();
+    voice.disconnect();crew.clear();world.adventure(null,me,now());
     active="";leaveArena();
     syncLots([]);
     setClock(null);
@@ -468,7 +485,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
         post({type:'sync'});
       } else if(left) {
         if(visiting()===id){exitVisit(); toast('El anfitrión salió de la sala');}
-        remove(id); lots(); refresh();
+        remove(id); crew.gone(id);lots(); refresh();
       } else if(data) receive(id,data,msg.inside,msg.house,msg);
       else socialEvent(msg);
     };
@@ -511,7 +528,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
       post({type:'clock'});
     }
     if(active && match.start<=now+offset)post({type:'input',key:active,...arenaInput()});
-    const text=JSON.stringify({type:'move',data,up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,house:hasHome()});
+    const text=JSON.stringify({type:'move',data,appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,house:hasHome()});
     if(text!==last || now-sent>20000) {
       socket.send(text);
       last=text; sent=now;
@@ -526,6 +543,7 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
       if(match.start && now()>=match.start && dialog.open && (!$('pescaRoom').hidden || !$('regataRoom').hidden)) refreshContest();
     }
     send(performance.now());
+    crew.tick(dt);
     if(performance.now()>=nextVoice){
       nextVoice=performance.now()+100;
       voice.step([...peers].filter(([,p])=>p.social && p.g.visible && p.data[0]===area && (area!=='casa'||(visiting()||me)===(p.inside||p.id)))
@@ -537,7 +555,8 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
       const {g,data,label}=p, act=data[5];
       const visible=area===data[0] && (area!=='casa' || (visiting()||me)===(p.inside||id)) && mode!=='title' && mode!=='viaje' && act!==5;
       g.visible=visible;
-      p.boat.visible=visible && act===2;
+      p.boat.visible=visible && act===2 && !p.pass;
+      if(!visible)world.poseFriend(g,id,p.appearance,dt,false,act);
       label.hidden=true;
       if (!visible) {p.tools.float.visible=p.tools.string.visible=false;continue;}
       const k=1-Math.exp(-dt*10);
@@ -557,7 +576,10 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
       expression[0]=Math.pow(Math.max(0,Math.cos(p.phase*.54)),160);
       expression[2]=.55;
       g.rotation.x=act===4?1.1:0;
-      if (p.boat.visible) {p.boat.position.copy(g.position);p.boat.rotation.y=g.rotation.y;}
+      world.poseFriend(g,id,p.appearance,dt,true,act);
+      if(p.boat.visible && p.vessel)world.vesselPose(p.boat,p.vessel,dt);
+      else if (p.boat.visible) {p.boat.position.copy(g.position);p.boat.rotation.y=g.rotation.y;}
+      if(p.pass)world.passengerPose(g,p.pass,p.pass.id===me?world.localBoat():peers.get(p.pass.id)?.boat);
       if(p.wasRiding){
         g.rotation.z=0;
         l1.rotation.z=l2.rotation.z=a1.rotation.z=a2.rotation.z=0;
@@ -574,7 +596,15 @@ function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterA
     }
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
-  return {step,action,quitArena,boardRide,trainStart,offRide:()=>post({type:'off'}),
+  return {step,action,quitArena,
+    now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
+    follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
+    pulse:type=>post({type}),
+    objective:type=>{if(match&&participant())post({type,key:match.key})},
+    booth(k,points){
+      if(match?.kind==='feria'&&participant()&&now()>=match.start)
+        post({type:'booth',key:match.key,k,points:Math.round(points)});
+    },boardRide,trainStart,offRide:()=>post({type:'off'}),
     visit(id){show();if(dialog.open)visit(id)},
     activeRace:key=>key===raceKey,
     raceEnd(key,quit){

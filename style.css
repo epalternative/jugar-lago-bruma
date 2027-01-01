@@ -1983,3 +1983,86 @@ body:has(#voiceRoom.speaking) #menu :is(#bFriends, #bMenu):not([aria-expanded="t
 @media (min-width:561px) and (max-height:500px) {
   body:has(#voiceLive:not([hidden])) #hud:has(#menu.open) #goal { display:none; }
 }
+
+/* La numeración del mapa se corresponde con las filas de la tripulación. */
+#chartList {
+  padding: 4px 12px;
+  margin-bottom: 12px;
+  border-left: 4px solid var(--deep2);
+  background: var(--sea-glass);
+  border-radius: 4px 12px 12px 4px;
+}
+.chartRow {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 9px;
+  align-items: center;
+  padding: 5px 0;
+}
+.chartRow + .chartRow { border-top: 1px dashed #113f4955; }
+.chartRow > span {
+  height: 28px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  text-align: center;
+  font-weight: 800;
+}
+.chartRow b, .chartRow small { display: block; overflow-wrap: anywhere; }
+.chartRow button {
+  padding: 6px 13px;
+  background: var(--deep);
+  color: var(--cream);
+}
+.chartRow button:disabled { opacity: .6; }
+#chartPins { pointer-events: none; }
+#map #chartPins text {
+  stroke: none;
+  fill: var(--ink);
+  font: 800 22px/1 system-ui, sans-serif;
+}
+#friendGuide {
+  position: absolute;
+  left: 50%;
+  bottom: 94px;
+  max-width: 82vw;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 24px;
+  text-align: left;
+  background: var(--marine);
+  color: var(--cream);
+  box-shadow: var(--trim);
+}
+#friendGuide span { overflow-wrap: anywhere; }
+#friendGuide b { font: 20px/1 system-ui, sans-serif; }
+#friendGuide i {
+  width: 18px;
+  height: 21px;
+  flex: none;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+}
+#hud:has(#say:not([hidden]),#torno:not([hidden]),#obra:not([hidden]),#duelo:not([hidden])) #friendGuide { display: none; }
+@media (pointer: coarse) and (max-height: 500px) {
+  #friendGuide { bottom: 98px; max-width: 46vw; font-size: 14px; }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  #friendGuide { bottom: 232px; font-size: 15px; }
+}
+@media (max-width: 560px) {
+  #chartList { padding-inline: 7px; }
+  .chartRow { gap: 6px; }
+  .chartRow button { font-size: 15px; max-width: 102px; }
+}
+
+#crewRoom select { display:block; width:100%; font:inherit; padding:9px; border:1px solid #a99876; border-radius:11px; background:#fffdf6; color:#153d42; margin:4px 0 10px; }
+#crewRoom .gestures { display:flex; gap:6px; margin-bottom:10px; }
+#rooms #crewRoom .gestures button { padding:9px 4px; font-size:15px; }
+#rooms #crewRoom p { font-size:15px; }
+#rooms #roomList li { flex-wrap:wrap; }
+#rooms #roomList .joinBoat { background:#e6b74b; color:#153d42; }
+#rooms #challenges :is(#rutaRoom,#bestiaRoom) { background:#9b4730; }
+#rooms #challenges button { overflow-wrap:anywhere; }

@@ -1271,6 +1271,10 @@
     F.ten >= 1 ? 'rota' : F.slack > (F.sl || 1.5) || F.D > F.D0 + 9 ? 'suelta' : F.D <= 1.6 ? 'win' : '';
 
   const newGame = () => ({
+    pack: 0,
+    mood: 0,
+    hair: 0,
+    cut: 0,
     aug: 0,
     cris: {},
     faro: 0,
@@ -2350,6 +2354,7 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
       night: { value: 0 },
       aur: { value: 0 },
       rainbow: { value: 0 },
+      starTime: { value: 0 },
       cloud: { value: 0.4 },
       time: U.time,
       lit: { value: C(0) },
@@ -2365,7 +2370,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         uniforms: skyU,
         vertexShader:
           'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunC,sun,moon,lit;uniform float night,cloud,time,aur,rainbow;${NOISE}
+        fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunC,sun,moon,lit;uniform float night,cloud,time,aur,rainbow,starTime;${NOISE}
  void main(){vec3 n=normalize(d);float y=max(n.y,0.);vec3 c=mix(hor,top,pow(y,.55));float s=max(dot(n,sun),0.);
  c+=sunC*(pow(s,7.)*.16+pow(s,60.)*.3);c=mix(c,vec3(1.,.97,.85),smoothstep(.9988,.9992,s)*(1.-night));
  float m=dot(n,moon);float md=smoothstep(.9985,.9988,m);c=mix(c,vec3(.95,.96,.86)-.12*step(.55,vn(n.xy*90.)),md*night);c+=vec3(.3,.4,.6)*pow(max(m,0.),50.)*.5*night;
@@ -2378,13 +2383,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
    vec3 arc=.52+.48*cos(6.283*(band*.76+vec3(.0,-.33,-.64)));
    c+=arc*rainbow*(1.-smoothstep(.27,.53,abs(band-.5)))*smoothstep(0.,.18,y)*.38;
  }
- if(night>.02){
-   float u=fract(time/22.)*16.;
-   vec3 meteor=normalize(vec3(-.7+u,.59-.35*u,-1.));
-   vec3 v=n-meteor;
-   float streak=abs(v.y+.35*v.x);
-   c+=vec3(1.,.89,.68)*night*(1.-smoothstep(.62,.95,u))*smoothstep(0.,.16,u)*
-      (1.-smoothstep(.0004,.004,streak))*(1.-smoothstep(.0,.15,length(v)))*step(v.x,.0);
+ if(night>.12 && starTime>0. && y>.055){
+   float u=mod(starTime,11.)*.62;
+   if(u<1.){
+     float turn=floor(starTime/11.)*2.4;
+     vec2 axis=vec2(sin(turn),cos(turn));
+     float depth=-dot(n.xz,axis);
+     vec2 offset=vec2(dot(n.xz,vec2(axis.y,-axis.x)),n.y)/max(.01,depth)-vec2(-.58+.98*u,.49-.36*u);
+     float trail=abs(offset.y+.367*offset.x);
+     float tail=(1.-smoothstep(.001,.005,trail))*(1.-smoothstep(0.,.32,abs(offset.x)))*step(offset.x,.0);
+     float core=1.-smoothstep(.001,.014,length(offset));
+     float halo=1.-smoothstep(.0,.044,length(offset));
+     c+=vec3(1.,.9,.7)*night*(1.-a*.94)*(1.-smoothstep(.68,1.,u))*smoothstep(0.,.14,u)*(tail+2.*core+.26*halo);
+   }
  }
  if(aur>.01){vec2 k=n.xz/(n.y+.42);for(int i=0;i<3;i++){float fi=float(i);float cv=k.y+.55+fi*.42-.34*sin(k.x*1.5+time*.09+fi*2.1)-.4*vn(k*1.6+vec2(time*.04,fi*7.));
   float b=smoothstep(-.03,.02,cv)*exp(-max(cv,0.)*3.4);b*=.45+.55*vn(vec2(k.x*13.+time*.35,fi*9.));c+=1.25*aur*b*smoothstep(.03,.2,n.y)*mix(vec3(.12,.95,.55),vec3(.55,.3,1.),clamp(cv*2.6+fi*.12,0.,1.))*(1.-.6*a);}}gl_FragColor=vec4(c,1.);
@@ -3483,9 +3494,20 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       flyB.push([x, Math.max(0, height(x, z)) + 0.6 + rnd() * 1.8, z]);
     }
     flyG.setAttribute('position', new T.BufferAttribute(flyP, 3));
+    const fireGlow = document.createElement('canvas');
+    fireGlow.width = fireGlow.height = 64;
+    const fireCtx = fireGlow.getContext('2d');
+    const fireGradient = fireCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (const [r, alpha] of [[0,1],[.18,1],[.3,.5],[.6,.16],[1,0]])
+      fireGradient.addColorStop(r, 'rgba(255,255,255,' + alpha + ')');
+    fireCtx.fillStyle = fireGradient;
+    fireCtx.fillRect(0,0,64,64);
+    const flyLight = new T.BufferAttribute(new Float32Array(flyN*3), 3);
+    flyG.setAttribute('color', flyLight);
     const flies = new T.Points(
       flyG,
-      new T.PointsMaterial({ color: 0xfff39a, size: 0.16, transparent: true, depthWrite: false }),
+      new T.PointsMaterial({ map: new T.CanvasTexture(fireGlow), vertexColors: true, blending: T.AdditiveBlending,
+        size: 0.52, transparent: true, depthWrite: false }),
     );
     flies.frustumCulled = false;
     scene.add(flies);
@@ -3514,7 +3536,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const hero = new T.Group(),
       torso = new T.Group(),
       head = new T.Group();
-    const bodyP = (k) => [
+    const bodyP = () => [
         P(
           lathe([
             [0.0, -0.02],
@@ -3541,26 +3563,65 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           P(ball(0.1, 8), coat2, s * 0.205, 0.18, 0.263, 0, s * 0.66, s * 0.18, 0.93, 0.23, 0.16),
           P(ball(0.075, 8), coat, s * 0.205, 0.14, 0.271, 0, s * 0.66, s * 0.18, 1, 0.69, 0.21),
         ]),
-        ...(k
-          ? [
-              // Mochila de lona, solapa de cuero y manta con correas de viaje.
-              P(ball(0.23, 12), '#785039', 0, 0.34, -0.307, 0, 0, 0, 1.02, 1.12, 0.64),
-              P(ball(0.2, 12), '#bd7342', 0, 0.29, -0.36, 0, 0, 0, 1.04, 0.9, 0.59),
-              P(ball(0.205, 12), '#e39d5c', 0, 0.408, -0.397, 0, 0, 0, 1.02, 0.54, 0.47),
-              P(cyl(0.091, 0.091, 0.475, 12), '#36888b', 0, 0.569, -0.337, 0, 0, Math.PI / 2),
-              ...[-1, 1].flatMap((s) => [
-                P(new T.TorusGeometry(0.169, 0.026, 5, 14), '#73462f', s * 0.179, 0.47, -0.031, 0, Math.PI / 2, 0, 1.45, 1.05, 1),
-                P(cyl(0.097, 0.097, 0.042, 12), '#6e4938', s * 0.14, 0.569, -0.337, 0, 0, Math.PI / 2),
-                P(new T.TorusGeometry(0.055, 0.012, 5, 12), '#89d6c5', s * 0.238, 0.569, -0.337, 0, Math.PI / 2),
-                P(box(0.032, 0.124, 0.024), '#7d4d36', s * 0.097, 0.34, -0.467),
-                P(box(0.05, 0.033, 0.027), '#ffd375', s * 0.097, 0.331, -0.474),
-              ]),
-              P(ball(0.043, 8), '#264e5c', 0, 0.414, -0.495, 0, 0, 0, 1, 1, 0.25),
-              P(box(0.013, 0.057, 0.01), '#fff1c4', 0, 0.414, -0.506, 0, 0, -0.45),
-            ]
-          : []),
       ],
-      body = mk(bodyP(1), OUT);
+      body = mk(bodyP(), OUT);
+    const packStyles = [
+      ['Senderista', '#785039', '#bd7342', '#e39d5c', '#36888b'],
+      ['Marinera', '#143c58', '#22567b', '#398fb2', '#ff6748'],
+      ['Flor del bosque', '#2d594d', '#428567', '#8ebd62', '#ffd577'],
+      ['Cielo nocturno', '#322756', '#624482', '#8968ae', '#6bcbda'],
+    ];
+    const moods = ['Natural', 'Alegre', 'Concentrado', 'Asombro'];
+    const styleIndex = (i) => Number.isInteger(i) && i >= 0 && i < 4 ? i : 0;
+    function equipPack(to, index) {
+      const k = styleIndex(index);
+      if (to.userData.packIndex === k) return;
+      const old = to.userData.packMesh;
+      if (old) {
+        to.remove(old);
+        old.geometry.dispose();
+      }
+      const [, trim, bag, flap, roll] = packStyles[k];
+      const parts = [
+        P(ball(0.23, 12), trim, 0, 0.34, -0.307, 0, 0, 0, 1.02, 1.12, 0.64),
+        P(ball(0.2, 12), bag, 0, 0.29, -0.36, 0, 0, 0, 1.04, 0.9, 0.59),
+        P(ball(0.205, 12), flap, 0, 0.408, -0.397, 0, 0, 0, 1.02, 0.54, 0.47),
+        P(cyl(0.091, 0.091, 0.475, 12), roll, 0, 0.569, -0.337, 0, 0, Math.PI / 2),
+        ...[-1, 1].flatMap((s) => [
+          P(new T.TorusGeometry(0.169, 0.028, 5, 14), trim, s * 0.179, 0.47, -0.031, 0, Math.PI / 2, 0, 1.45, 1.05, 1),
+          P(cyl(0.097, 0.097, 0.042, 12), trim, s * 0.14, 0.569, -0.337, 0, 0, Math.PI / 2),
+          P(new T.TorusGeometry(0.055, 0.012, 5, 12), '#fff4cf', s * 0.238, 0.569, -0.337, 0, Math.PI / 2),
+          P(box(0.032, 0.124, 0.024), trim, s * 0.119, 0.34, -0.46),
+          P(box(0.05, 0.033, 0.027), '#ffd375', s * 0.119, 0.331, -0.467),
+        ]),
+      ];
+      if (!k) parts.push(
+        P(ball(0.072, 10), '#264e5c', 0, 0.39, -0.495, 0, 0, 0, 1, 1, 0.25),
+        P(new T.TorusGeometry(0.072, 0.012, 5, 14), '#ffcd72', 0, 0.39, -0.502),
+        P(box(0.018, 0.1, 0.01), '#fff1c4', 0, 0.39, -0.516, 0, 0, -0.45),
+      );
+      else if (k === 1) {
+        parts.push(P(new T.TorusGeometry(0.096, 0.036, 7, 18), roll, 0, 0.369, -0.501));
+        for (let i = 0; i < 4; i++)
+          parts.push(P(new T.TorusGeometry(0.096, 0.039, 7, 4, 0.57), '#fffaed', 0, 0.369, -0.501, 0, 0, i * TAU / 4 - 0.285));
+      } else if (k === 2) {
+        for (let i = 0; i < 7; i++) {
+          const a = i * TAU / 7;
+          parts.push(P(ball(0.042, 7), '#fff5da', Math.cos(a) * 0.072, 0.382 + Math.sin(a) * 0.072, -0.5, 0, 0, a, 1.38, 0.74, 0.43));
+        }
+        parts.push(P(ball(0.048, 9), '#ffb82d', 0, 0.382, -0.52, 0, 0, 0, 1, 1, 0.6));
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const a = i * TAU / 5;
+          parts.push(P(cone(0.063, 0.123, 4), '#ffe089', -Math.sin(a) * 0.066, 0.369 + Math.cos(a) * 0.066, -0.5, 0, 0, a, 1, 1, 0.42));
+        }
+        parts.push(P(ball(0.06, 8), '#ffe089', 0, 0.369, -0.507, 0, 0, 0, 1, 1, 0.43));
+      }
+      const mesh = mk(parts, OUT);
+      to.userData.packIndex = k;
+      to.userData.packMesh = mesh;
+      to.add(mesh);
+    }
     // Los párpados, las cejas y la boca comparten una malla. Cada cara conserva
     // sus propias expresiones aunque varios vecinos compartan geometría.
     const faceShapes = new Map();
@@ -3622,12 +3683,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       weights[2] = mood;
     }
     /* Cabeza según el personaje: piel, peinado y rasgos */
-    function headOf(q) {
+    const hairDyes = [null, '#c4522b', '#f1bd64', '#6c51a0'];
+    function headOf(q, hair = 0, cut = 0) {
       const g = new T.Group(),
-        H = q.h,
+        H = hairDyes[hair] || q.h,
         sh = C(q.sk).multiplyScalar(0.8).getStyle(),
         ck = C(q.sk).lerp(C('#ff6a5a'), 0.38).getStyle(),
-        st = q.st,
+        st = [q.st, 'fleco', 'rodete', 'trenzas'][cut],
         X = [P(ball(0.27, 18), q.sk, 0, 0, 0, 0, 0, 0, 1, 0.95, 0.95), P(ball(0.275, 16), H, 0, 0.04, -0.045)],
         Y = [];
       const lock = C(H).lerp(C('#e5ad7a'), 0.075).getStyle();
@@ -3635,7 +3697,35 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         X.push(P(ball(0.054, 8), q.sk, s * 0.257, -0.033, 0.018, 0, 0, -s * 0.2, 0.72, 1.13, 0.79));
         Y.push(P(ball(0.029, 7), ck, s * 0.274, -0.034, 0.054, 0, 0, 0, 0.63, 1.2, 0.5));
       }
-      if (st !== 'lacio' && st !== 'afro') {
+      if (st === 'fleco') {
+        for (let i = 0; i < 5; i++) {
+          const x = (i - 2) * 0.081;
+          X.push(P(ball(0.083, 10), i === 2 ? lock : H, x, 0.178 + i * 0.009,
+            0.184 - x * x * 2.4, 0.35, x * 2, -0.52, 0.79, 1.27, 0.73));
+        }
+        for (const side of [-1, 1])
+          X.push(P(ball(0.12, 9), H, side * 0.221, 0.07, 0, 0, 0, 0, 0.51, 1.14, 1));
+      }
+      if (st === 'rodete') {
+        for (const side of [-1, 1]) {
+          X.push(P(ball(0.12, 10), H, side * 0.249, 0.04, -0.17),
+            P(new T.TorusGeometry(0.106, 0.023, 6, 14), '#63d5bf', side * 0.275, 0.044, -0.183, 0, -side * 0.82),
+            P(ball(0.139, 12), H, side * 0.344, 0.038, -0.245),
+            P(ball(0.091, 10), lock, side * 0.369, 0.055, -0.314));
+        }
+      }
+      if (st === 'trenzas') {
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 8; i++) {
+            const r = 0.099 - i * 0.006, d = i % 2 ? -1 : 1;
+            X.push(P(ball(r, 9), i % 2 ? H : lock, side * (0.261 + d * 0.014), 0.056 - i * 0.072,
+              -0.027 + i * 0.036, -0.31, 0, side * d * 0.61, 0.85, 1.3, 1));
+          }
+          X.push(P(ball(0.059, 9), '#f16d58', side * 0.252, -0.505, 0.24, 0, 0, 0, 1, 0.61, 1),
+            P(ball(0.056, 9), H, side * 0.249, -0.578, 0.257, -0.13, 0, 0, 1.03, 1.32, 0.91));
+        }
+      }
+      if (st !== 'lacio' && st !== 'afro' && st !== 'fleco') {
         X.push(
           P(ball(0.086, 9), H, -0.078, 0.198, 0.148, 0.18, -0.28, 0.42, 1.68, 0.69, 0.7),
           P(ball(0.078, 9), lock, 0.066, 0.207, 0.146, 0.24, 0.3, -0.44, 1.44, 0.7, 0.83),
@@ -3675,6 +3765,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             P(ball(0.105, 10), H, k * 0.235, -0.43, 0.13, -0.22, 0, k * -0.1, 0.8, 2.2, 0.72),
             P(ball(0.07, 9), H, k * 0.2, -0.66, 0.2, -0.1, 0, k * -0.25, 0.8, 1.5, 0.7),
           );
+      }
+      if (q.st === 'lacio') {
         for (const k of [-1, 1]) {
           Y.push(
             P(box(0.15, 0.026, 0.03), '#3b281f', k * 0.105, 0.078, 0.268, 0, k * 0.28, k * 0.05),
@@ -3702,24 +3794,24 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         );
       }
       if (st === 'mono') X.push(P(ball(0.14, 10), H, 0, 0.02, -0.33), P(ball(0.1, 8), H, 0, -0.14, -0.24));
-      if (st === 'barba') X.push(P(ball(0.2, 12), H, 0, -0.18, 0.1, 0, 0, 0, 1.18, 0.95, 0.8));
+      if (q.st === 'barba') X.push(P(ball(0.2, 12), H, 0, -0.18, 0.1, 0, 0, 0, 1.18, 0.95, 0.8));
       Y.push(
         P(ball(0.045, 8), sh, 0, -0.03, 0.265),
         P(ball(0.05, 7), ck, -0.17, -0.07, 0.19, 0, 0, 0, 1, 0.6, 0.4),
         P(ball(0.05, 7), ck, 0.17, -0.07, 0.19, 0, 0, 0, 1, 0.6, 0.4),
       );
-      if (st === 'barba' || st === 'bigote')
+      if (q.st === 'barba' || q.st === 'bigote')
         for (const k of [-1, 1])
           Y.push(
             P(ball(0.06, 8), H, k * 0.055, -0.095, 0.255, 0, 0, k * -0.3, 1.25, 0.5, 0.5),
           );
-      if (st === 'largo' || st === 'afro')
+      if (q.st === 'largo' || q.st === 'afro')
         for (const k of [-1, 1])
           Y.push(
             P(box(0.06, 0.014, 0.02), '#22333b', k * 0.145, 0.065, 0.225, 0, -k * 0.5, k * 0.5),
-            P(ball(0.028, 7), st === 'afro' ? '#ff6a4d' : '#ffd166', k * 0.265, -0.12, 0.06),
+            P(ball(0.028, 7), q.st === 'afro' ? '#ff6a4d' : '#ffd166', k * 0.265, -0.12, 0.06),
           );
-      if (st === 'colitas')
+      if (q.st === 'colitas')
         for (const [x, y] of [
           [-0.15, -0.03],
           [-0.19, -0.05],
@@ -3735,7 +3827,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             P(new T.TorusGeometry(0.066, 0.011, 5, 14), '#22505c', k * 0.1, 0.02, 0.268),
             P(box(0.05, 0.012, 0.012), '#22505c', k * 0.02, 0.03, 0.27),
           );
-      g.userData.expression = faceMesh(q);
+      Object.assign(g.userData, { base: q, hair, cut, expression: faceMesh({ ...q, h: H }) });
       g.add(mk(X, OUT), mk(Y), g.userData.expression);
       g.userData.locks = [];
       if (st === 'largo' || st === 'colitas') {
@@ -3747,6 +3839,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
       }
       return g;
+    }
+    function styleHead(model, hair, cut) {
+      const before = model.userData;
+      hair = styleIndex(hair);
+      cut = styleIndex(cut);
+      if (before.hair === hair && before.cut === cut) return before.expression;
+      const updated = headOf(before.base, hair, cut);
+      // Los ojos y la boca usan el caché de caras compartido.
+      for (const mesh of model.children) if (mesh !== before.expression) mesh.geometry.dispose();
+      model.clear();
+      model.add(...updated.children.slice());
+      model.userData = updated.userData;
+      return model.userData.expression;
     }
     const heads = {};
     for (const k in CHARS) {
@@ -4134,6 +4239,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       g: regs(m.geometry),
     }));
     function dress(f = S.fit) {
+      equipPack(torso, S.pack);
       const it = (k) => ROPA[k].o[f[k]] || ROPA[k].o[ROPA[k].base],
         w = CHARS[S.who] ? S.who : 'nico',
         ink = CHARS[w].ink && f.coat === 'crema',
@@ -4150,6 +4256,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       tinta.forEach((m) => (m.visible = !!ink));
       for (const k in hatM) hatM[k].visible = k === (ROPA.hat.o[f.hat] ? f.hat : 'paja');
       for (const k in heads) heads[k].visible = k === w;
+      styleHead(heads[w], S.hair, S.cut);
       const b = CHARS[w].b;
       hero.scale.set(1.12 * b[0], 1.12 * b[1], 1.12 * b[2]);
       if (cola[0]) {
@@ -4159,7 +4266,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
     }
     /* Gente del mundo: mismas piezas, otros colores */
-    const nBody = merge(bodyP(0)),
+    const nBody = merge(bodyP()),
       nBR = regs(nBody);
     function person(q, R, hat) {
       const g = new T.Group(),
@@ -5348,12 +5455,34 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     snow.visible = false;
     scene.add(snow);
     noRefl.push(snow);
-    const fpG = new T.CircleGeometry(0.15, 10).rotateX(-Math.PI / 2);
-    fpG.scale(0.75, 1, 1.35);
+    // Dibujo de la suela en relieve, con talón y tacos independientes.
+    const sole = document.createElement('canvas');
+    sole.width = 64;
+    sole.height = 112;
+    const soleCtx = sole.getContext('2d');
+    for (const [dy, fill] of [[3, '#ffffff'], [0, '#96adc4']]) {
+      soleCtx.fillStyle = fill;
+      for (const [y, rx, ry] of [[34,26,32],[87,21,19]]) {
+        soleCtx.beginPath();
+        soleCtx.ellipse(32,y+dy,rx,ry,0,0,TAU);
+        soleCtx.fill();
+      }
+    }
+    soleCtx.globalCompositeOperation = 'destination-out';
+    soleCtx.lineWidth = 4;
+    for (const y of [18,34,50,80,94]) {
+      soleCtx.beginPath();
+      soleCtx.moveTo(9,y);
+      soleCtx.lineTo(32,y+7);
+      soleCtx.lineTo(55,y);
+      soleCtx.stroke();
+    }
+    const soleTexture = new T.CanvasTexture(sole);
+    const fpG = new T.PlaneGeometry(.27,.45).rotateX(-Math.PI / 2);
     const prints = Array.from({ length: 46 }, () => {
       const m = new T.Mesh(
         fpG,
-        new T.MeshBasicMaterial({ color: 0x7f9fc4, transparent: true, opacity: 0, depthWrite: false }),
+        new T.MeshBasicMaterial({ map: soleTexture, transparent: true, opacity: 0, depthWrite: false }),
       );
       m.visible = false;
       scene.add(m);
@@ -5363,12 +5492,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     noRefl.push(...prints);
     const footprint = (x, z, yaw, s) => {
       const m = prints[fpi++ % 46];
-      m.position.set(x + Math.cos(yaw) * 0.14 * s, height(x, z) + 0.03, z - Math.sin(yaw) * 0.14 * s);
+      x += Math.cos(yaw) * .14 * s;
+      z -= Math.sin(yaw) * .14 * s;
+      m.position.set(x, height(x, z) + 0.034, z);
       const e = 0.18;
-      m.rotation.set(-Math.atan2(height(x,z+e)-height(x,z-e),2*e),yaw,
+      m.rotation.set(-Math.atan2(height(x,z+e)-height(x,z-e),2*e),yaw + Math.PI + .1*s,
         Math.atan2(height(x+e,z)-height(x-e,z),2*e),'ZXY');
-      m.material.color.set(area === 'hielo' ? 0x7f9fc4 : 0xb98f58);
-      m.material.opacity = 0.6;
+      m.material.color.set(area === 'hielo' ? 0xc8e2ff : 0xd8ab71);
+      m.material.opacity = 0.84;
       m.visible = true;
     };
     const nearHole = (x, z) =>
@@ -5395,7 +5526,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const fd = Math.hypot(pl.x - FOX.x, pl.z - FOX.z);
       fxH.rotation.y =
         fd < 10 ? clamp(adiff(Math.atan2(pl.x - FOX.x, pl.z - FOX.z), 0.9), -1, 1) : Math.sin(t * 0.7) * 0.3;
-      for (const m of prints) if (m.visible && (m.material.opacity -= dt * 0.022) <= 0) m.visible = false;
+      for (const m of prints) if (m.visible && (m.material.opacity -= dt * (0.018 + 0.062 * U.rain.value)) <= 0) m.visible = false;
       for (const m of iceShoal) {
         const u = m.userData;
         let v = u.v;
@@ -7304,6 +7435,35 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         0.085 * hello + 0.052 * talk - stride * 0.045,
       );
     }
+    // Los recorridos públicos se evalúan con la hora de sala. El tutorial
+    // y las escenas que controlan a un personaje mantienen sus propios pasos.
+    function routeAt(p,time){
+      if(p.follow){
+        const m=GENTE[1];
+        p.x=m.x-Math.sin(m.yaw)*1.5;p.z=m.z-Math.cos(m.yaw)*1.5;
+        p.yaw=m.yaw;p.sp=m.sp;
+        return;
+      }
+      if(!p.schedule){
+        const list=p.loop?[...p.path,p.path[0]]:[...p.path,...p.path.slice(0,-1).reverse()];
+        let end=0;
+        const legs=[];
+        for(let i=1;i<list.length;i++){
+          const a=list[i-1],b=list[i],dx=b[0]-a[0],dz=b[1]-a[1],d=Math.hypot(dx,dz);
+          if(!d)continue;
+          const start=end,duration=d/(p.v||1);
+          end+=duration+(!p.loop&&(i===p.path.length-1||i===list.length-1)?2.2:.25);
+          legs.push({a,b,start,duration,end,yaw:Math.atan2(dx,dz)});
+        }
+        p.schedule={legs,end};
+      }
+      const {legs,end}=p.schedule;
+      if(!end)return;
+      const at=(time+p.rhythm)%end;
+      const leg=legs.find(q=>at<q.end)||legs[0],k=clamp((at-leg.start)/leg.duration);
+      p.x=lerp(leg.a[0],leg.b[0],k);p.z=lerp(leg.a[1],leg.b[1],k);
+      p.yaw=leg.yaw;p.sp=k<1?(p.v||1):0;
+    }
     function folk(dt) {
       const t = U.time.value;
       for (const p of GENTE) {
@@ -7332,7 +7492,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           sayT = 0;
           $('say').hidden = true;
         }
-        if (p.ctl) {
+        const routed=sharedNow&&!p.ctl&&!p.host&&!p.sea&&(p.path?.length>1||p.follow)&&pir.du?.p!==p;
+        if(routed){
+          routeAt(p,sharedNow()/1000);
+          tv=p.sp;ty=p.yaw;
+        }else if (p.ctl) {
           const dx = p.ctl.x - p.x,
             dz = p.ctl.z - p.z,
             l = Math.hypot(dx, dz);
@@ -7372,8 +7536,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
         p.sp += (tv - p.sp) * (1 - Math.exp(-dt * 7));
         p.yaw += adiff(ty, p.yaw) * (1 - Math.exp(-dt * 6));
-        p.x += Math.sin(p.yaw) * p.sp * dt;
-        p.z += Math.cos(p.yaw) * p.sp * dt;
+        if(!routed){
+          p.x += Math.sin(p.yaw) * p.sp * dt;
+          p.z += Math.cos(p.yaw) * p.sp * dt;
+        }
         p.ph += dt * (p.k ? 5 + p.sp * 4 : 3 + p.sp * 2.1) * (p.sp > 0.08 ? 1 : 0);
         p.g.position.set(p.x, ground(p.x, p.z), p.z);
         p.g.rotation.y = p.yaw;
@@ -8334,19 +8500,22 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         g.position.set(pet.x, pet.y + hop + (bed && pet.idle > 0.1 ? 0.13 : 0), pet.z);
         g.rotation.set(0, pet.yaw, 0);
       }
+      pet.sleeping = area === 'casa' && muHas('camita') && pet.idle > 5 ? 1 : 0;
+      posePaws(pet, u, t, sniffT > 22, F?.st === 'bite' || mode === 'show');
+    }
+    function posePaws(pet, u, t, sniff, alert) {
       const k = clamp(pet.sp / 3) * 0.75,
         st = pet.sit,
-        sl = area === 'casa' && muHas('camita') && pet.idle > 5 ? 1 : 0;
-      const happy = Math.sin(pet.affection * Math.PI / 1.6) ** 2,
-        breathe = Math.sin(t * (sl ? 1.5 : 3.2)) * 0.01,
-        alert = F?.st === 'bite' || mode === 'show';
+        sl = pet.sleeping,
+        happy = Math.sin(pet.affection * Math.PI / 1.6) ** 2,
+        breathe = Math.sin(t * (sl ? 1.5 : 3.2)) * 0.01;
       u.eyes.scale.y = 1 - 0.91 * Math.max(sl, blinkAt(t + 1.8), happy);
       u.bd.position.set(0, u.by - 0.09 * st - 0.1 * sl * st + breathe + happy * 0.045, -0.02 * st);
       u.bd.rotation.x = -0.52 * st * (1 - sl) + Math.sin(pet.ph * 2) * 0.03 * k;
       u.legs.forEach((l, i) => {
         l.rotation.x = Math.sin(pet.ph + (i % 3 ? Math.PI : 0)) * k + (i > 1 ? -1.25 * st : sl * st * -1.3);
       });
-      u.h.rotation.x = 0.5 * st * (1 - sl) + sl * st * 0.35 - (sniffT > 22 ? -0.5 + Math.sin(t * 14) * 0.12 : 0);
+      u.h.rotation.x = 0.5 * st * (1 - sl) + sl * st * 0.35 - (sniff ? -0.5 + Math.sin(t * 14) * 0.12 : 0);
       u.h.rotation.y = st > 0.5 && !sl ? Math.sin(t * 0.7) * 0.35 : 0;
       u.h.rotation.z = st > 0.5 ? Math.max(0, Math.sin(t * 0.31) - 0.85) * 2 : 0;
       u.h.rotation.x -= happy * 0.41 + (alert ? 0.24 : 0);
@@ -8416,6 +8585,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       pet.x = g.position.x;
       pet.z = g.position.z;
       g.rotation.set(k * 0.5, pet.fy, 0);
+      poseWings(pet, u, k, t);
+    }
+    function poseWings(pet, u, k, t) {
       const f = Math.sin(t * 19);
       u.w[0].rotation.set(0, (1 - k) * 1.25, k * (-f * 0.95) + (1 - k) * 1.2);
       u.w[1].rotation.set(0, -(1 - k) * 1.25, k * (f * 0.95) - (1 - k) * 1.2);
@@ -8504,6 +8676,29 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (mode === 'foto') photoOff();
       if (panelOn && !$('panel').hidden) close();
       travel(visit.back, null, null, visit.atDoor ? visit.id : '');
+    }
+    function updateVisit(id, snapshot) {
+      const guest = pendingVisit || visit;
+      if (!guest || id !== guest.id) return false;
+      if (snapshot === null) {
+        exitVisit();
+        return false;
+      }
+      const next = readVisit(snapshot);
+      if (!next) return false;
+      if (JSON.stringify(next) === JSON.stringify(guest.house)) return true;
+      if(guest===visit)seat=null;
+      guest.house = next;
+      if (guest !== visit || area !== 'casa') return true;
+      buildHome();
+      // El anfitrión puede haber colocado un mueble justo donde estamos.
+      if (homeHit(pl.x, pl.z - HZ)) {
+        pl.x = 0;
+        pl.z = HZ + 3.9;
+        pl.v = 0;
+        snap();
+      }
+      return true;
     }
     // convierte las casas compradas antes de poder acomodar los muebles
     function migrateHome() {
@@ -9702,7 +9897,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     };
     /* Patinaje: el personaje lleva velocidad propia y la inercia manda */
     const pat = { on: 0, x: 0, z: 0, ph: 0, jy: 0, jv: 0, sp: 0, giro: 0, dx: 0, dz: 0, lean: 0, tr: 0, frena: 0 },
-      cuch = [lL, lR].map((l) => {
+      cuch = [lL, lR].map(skateBlade);
+    function skateBlade(l) {
         const m = mk(
           [
             P(box(0.05, 0.05, 0.36), '#c9d6dd', 0, -0.505, 0.05),
@@ -9714,7 +9910,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         m.visible = false;
         l.add(m);
         return m;
-      });
+    }
     const HN = phone ? 160 : 320,
       hue = new T.InstancedMesh(
         new T.PlaneGeometry(0.045, 1).rotateX(-Math.PI / 2),
@@ -10051,10 +10247,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       hue.visible = area === 'hielo';
       if (!on) return;
       const y = rampY(pl.x, pl.z),
-        sp = pat.sp,
-        go = clamp(sp / 9),
-        s = Math.sin(pat.ph),
-        e = Math.min(1, sp / 2.5),
+        go = clamp(pat.sp / 9),
         air = pat.jy > 0.02;
       hero.position.y += 0.075 + (air ? pat.jy - y : 0);
       const w = adiff(hero.rotation.y, pat.ya || 0) / Math.max(dt, 0.008);
@@ -10068,6 +10261,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const q = clamp(pat.spin / (pat.vuelta > 1 ? 1.05 : 0.72));
         hero.rotation.y = pl.yaw + sm(q) * TAU * pat.vuelta;
         pat.ya = pl.yaw;
+      }
+      skateStride(localRig, hero, pat, air, rodHand);
+    }
+    function skateStride({ to: torso, hd: head, a1: aL, a2: aR, l1: lL, l2: lR, joints: jL }, hero, pat, air, rodHand) {
+      const go = clamp(pat.sp / 9), s = Math.sin(pat.ph), e = clamp(pat.sp / 2.5);
+      if (air) {
         aL.rotation.set(-0.5, 0, -0.55);
         aR.rotation.set(-0.5, 0, 0.55);
         lL.rotation.set(0.12, 0, -0.04);
@@ -10881,9 +11080,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         dv = hold && ba ? 1 : 0,
         to = nad.cae ? 0 : clamp(mv + (ba ? 0.55 : 0));
       nad.pi += ((nad.cae ? -0.25 : to * 1.32 + dv * 0.42) - nad.pi) * (1 - Math.exp(-dt * 4));
-      const p = nad.pi,
-        s = Math.sin(nad.ph),
-        c = Math.cos(nad.ph);
+      const p = nad.pi;
       hero.rotation.y += 0;
       hero.rotation.x = p;
       hero.rotation.z = 0;
@@ -10896,6 +11093,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         nad.cae ? nad.y : nad.y - cp2 * L * (ba ? 0.85 : 1.02) + (ba ? 0 : 0.12) * sp + bob,
         pl.z - Math.cos(hero.rotation.y) * L * sp * 0.8,
       );
+      swimStroke(localRig, nad, ba);
+    }
+    function swimStroke({ to: torso, hd: head, a1: aL, a2: aR, l1: lL, l2: lR, joints: jL }, nad, ba) {
+      const mv = clamp(nad.sp / 2.2), p = nad.pi, s = Math.sin(nad.ph), c = Math.cos(nad.ph);
       const kk = Math.sin(nad.ph * 2.1) * (0.22 + 0.2 * mv);
       lL.rotation.set(kk, 0, 0.06);
       lR.rotation.set(-kk, 0, -0.06);
@@ -12598,7 +12799,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       mU.fogN.value = scene.fog.near;
       mU.fogF.value = scene.fog.far;
       B.ray = Math.max(0, B.ray - dt * 3.2);
-      if (B.tor > 0.55 && (B.rayT -= dt) < 0) {
+      if(sharedNow && B.tor>.55){
+        const ms=sharedNow(), slot=Math.floor(ms/9800);
+        if(B.skySlot!==slot){
+          B.skySlot=slot;
+          if(ms%9800<500){B.ray=still?0:1;trueno()}
+        }
+      }else if (B.tor > 0.55 && (B.rayT -= dt) < 0) {
         B.rayT = 5 + Math.random() * 9;
         B.ray = 1;
         trueno();
@@ -12723,7 +12930,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         e.innerHTML = `<i style="width:${Q.p * 100}%"></i><span>${Q.jal > 0 ? '¡Jala el mar! Suelta' : 'Subiendo la nasa'}</span>`;
         if (Q.p >= 1) subeNasa();
       }
-      // olas que barren la cubierta
+      // En sala, todos reciben el mismo aviso desde el mismo costado.
+      const swell=sharedNow?.(),waveSlot=Math.floor(swell/19000);
       if (
         juega &&
         !B.en &&
@@ -12734,9 +12942,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         !B.torno &&
         !B.pul &&
         !busy &&
-        (B.olaT -= dt) < 0
+        (sharedNow ? swell%19000<700 && B.waveSlot!==waveSlot : (B.olaT -= dt)<0)
       ) {
-        B.ola = { t: -2.4, s: Math.random() < 0.5 ? -1 : 1 };
+        if(sharedNow)B.waveSlot=waveSlot;
+        B.ola = { t:-2.4, s:sharedNow?(waveSlot%2?1:-1):Math.random()<.5?-1:1 };
         toast(`¡Ola por ${B.ola.s > 0 ? 'estribor' : 'babor'}! Agárrate`, 2.2);
         tone(98, 0, 1.6, 0.18, 'sawtooth', 62);
         tone(660, 0, 0.18, 0.12, 'square');
@@ -16423,6 +16632,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
                     ? g.pt * 3
                     : [22, 13, 7, 3][g.pos];
       const re = g.pt > (S.frec[k] || 0) && k !== 'agua';
+      friends.booth(k,b);
       if (re) S.frec[k] = g.pt;
       S.bol += b;
       [523, 659, 784].forEach((q, i) => tone(q, i * 0.1, 0.4, 0.12, 'triangle'));
@@ -16724,6 +16934,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             if (g.n < 1 && !g.fin) {
               g.fin = 1;
               const b = Math.round(g.pt / 16) + (g.ca || 0) * 7;
+              friends.booth('mazo',b);
               if (g.pt > (S.frec.mazo || 0)) S.frec.mazo = g.pt;
               S.bol += b;
               toast(`${g.pt} de fuerza en total. Ganaste ${b} boletos`, 3.2);
@@ -16755,6 +16966,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         fer.rul = null;
         const a = (((Math.PI / 2 - rulG.rotation.z) % TAU) + TAU) % TAU,
           n = fer.pr[(12 - Math.floor(a / (TAU / 12)) - 1 + 12) % 12];
+        friends.booth('ruleta',n);
         S.bol += n;
         goal();
         save();
@@ -16818,6 +17030,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               g.fin = 1;
               const p = g.ll.indexOf(g.yo),
                 b = [20, 8, 3, 1][p < 0 ? 3 : p];
+              friends.booth('cerditos',b);
               S.bol += b;
               toast(
                 `${['¡Ganó tu cerdito!', 'Segundo lugar.', 'Tercer lugar.', 'Llegó último, pero feliz.'][p < 0 ? 3 : p]} ${b} boletos`,
@@ -17141,20 +17354,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     fgM.frustumCulled = false;
     ferG.add(fgM);
     let fgI = 0;
-    function cohete() {
+    function cohete(seed) {
+      const random=seed===undefined?Math.random:()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
       const b = fgI++ % 5,
-        x = (Math.random() - 0.5) * 110,
-        y = 34 + Math.random() * 22,
-        z = (Math.random() < 0.5 ? -1 : 1) * (70 + Math.random() * 40),
-        c = C(['#ff5a5a', '#ffd84d', '#5fe0ff', '#ff7fe0', '#7fff9a', '#ffb347'][(Math.random() * 6) | 0]);
+        x = (random() - 0.5) * 110,
+        y = 34 + random() * 22,
+        z = (random() < 0.5 ? -1 : 1) * (70 + random() * 40),
+        c = C(['#ff5a5a', '#ffd84d', '#5fe0ff', '#ff7fe0', '#7fff9a', '#ffb347'][(random() * 6) | 0]);
       for (let i = 0; i < 70; i++) {
         const n = b * 70 + i,
-          a = Math.acos(2 * Math.random() - 1),
-          p = Math.random() * TAU,
-          s = 9 + Math.random() * 4;
+          a = Math.acos(2 * random() - 1),
+          p = random() * TAU,
+          s = 9 + random() * 4;
         fgP.set([x, y, z], n * 3);
         fgV[n].set(Math.sin(a) * Math.cos(p) * s, Math.cos(a) * s, Math.sin(a) * Math.sin(p) * s);
-        fgT[n] = 1.7 + Math.random() * 0.6;
+        fgT[n] = 1.7 + random() * 0.6;
         fgC.set([c.r, c.g, c.b], n * 3);
       }
       if (!fer.g) {
@@ -17597,7 +17811,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           tone(440 * Math.pow(2, (n[0] - 69) / 12), 0, n[1] ? 0.2 : 0.34, vo * (n[1] ? 0.8 : 1), 'triangle');
       }
       if (fer.fue > 0) fer.fue -= dt;
-      if ((ni > 0.5 || fer.fue > 0) && (fer.fT -= dt) < 0) {
+      if(sharedNow){
+        const t=sharedNow(), festival=nextEvent(t)===0;
+        if(fer.fue>0 && !fer.sentFire)friends.pulse('fireworks');
+        fer.sentFire=fer.fue>0;
+        const show=festival||fer.fue>0||fer.sharedFire>t;
+        const slot=Math.floor(t/(show?750:4800));
+        if((show||ni>.5) && slot!==fer.flare){fer.flare=slot;cohete(slot)}
+      }else if ((ni > 0.5 || fer.fue > 0) && (fer.fT -= dt) < 0) {
         fer.fT = fer.fue > 0 ? 0.5 : 3.5 + Math.random() * 4;
         cohete();
       }
@@ -17741,7 +17962,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         vida.add(g);
         marip.push(g);
       }
-      const hg = new T.PlaneGeometry(0.2, 0.11);
+      const leafShape = new T.Shape();
+      leafShape.moveTo(-.15,0);
+      leafShape.quadraticCurveTo(.02,.16,.16,0);
+      leafShape.quadraticCurveTo(.02,-.16,-.15,0);
+      const hg = new T.ShapeGeometry(leafShape, 4);
       for (let i = 0; i < (phone ? 9 : 20); i++) {
         const m = new T.Mesh(
           hg,
@@ -17794,7 +18019,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       saltoF = null;
     function vidaStep(dt) {
       vida.visible = area === 'lago' && mode !== 'edit';
-      const t = U.time.value;
+      const t = sharedNow?sharedNow()/1000:U.time.value;
       mecen.forEach((b, i) => {
         b.position.y = -0.05 + waterY(b.position.x, b.position.z) * 1.3;
         b.rotation.x = Math.sin(t * 1.05 + i * 2) * 0.03;
@@ -17815,24 +18040,38 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         u.a.rotation.z = q;
         u.b.parent.rotation.z = -q;
       }
-      for (const m of hojas) {
+      for (const [index, m] of hojas.entries()) {
         const u = m.userData;
-        if (lvl > 1 || cueK > 0.2) {
+        if (still || lvl === 3 || (lvl === 2 && index >= 6) || cueK > 0.2) {
           m.visible = false;
           u.y = -1;
           continue;
         }
         if (u.y < 0 || Math.hypot(m.position.x - pl.x, m.position.z - pl.z) > 22) {
-          m.position.set(pl.x + (Math.random() - 0.5) * 32, 0, pl.z + (Math.random() - 0.5) * 32);
-          u.y = 2 + Math.random() * 6;
+          const close = index < 5, radius = close ? 5 : 32;
+          m.position.set(pl.x + (Math.random() - 0.5) * radius, 0, pl.z + (Math.random() - 0.5) * radius);
+          u.y = close ? .15 + Math.random() : 2 + Math.random() * 6;
+          u.vx = u.vz = u.spin = 0;
+          u.rest = 1.8;
           u.g = Math.max(0, ground(m.position.x, m.position.z));
           m.visible = landD(m.position.x, m.position.z) > 4;
         }
-        u.y -= dt * 0.75;
-        m.position.x += dt * (0.9 + Math.sin(t * 1.3 + u.p) * 0.8);
-        m.position.z += dt * Math.cos(t * 1.1 + u.p) * 0.7;
+        const dx = m.position.x - pl.x, dz = m.position.z - pl.z;
+        if (!boatOn && pl.v > .65 && u.y < 1.35 && u.spin < .15 && dx*dx+dz*dz < 1.9) {
+          u.spin = 1;
+          u.vx = dx * 2.5 + Math.sin(pl.yaw) * pl.v * .32;
+          u.vz = dz * 2.5 + Math.cos(pl.yaw) * pl.v * .32;
+          u.rest = 1.2;
+        }
+        u.spin = Math.max(0, u.spin - dt * 1.35);
+        u.y = Math.max(.035, u.y + dt * (u.spin*u.spin*5 - .75));
+        if (u.y > .04) {
+          m.position.x += dt * (.72 + Math.sin(t * 1.3 + u.p) * .8 + u.vx*u.spin);
+          m.position.z += dt * (Math.cos(t * 1.1 + u.p) * .7 + u.vz*u.spin);
+        } else if ((u.rest -= dt) < 0) u.y = -1;
+        if (u.y < 1.35 && m.visible) u.g = Math.max(0,ground(m.position.x, m.position.z));
         m.position.y = u.g + u.y;
-        m.rotation.set(t * 1.7 + u.p, t * 1.1 + u.p, Math.sin(t * 2 + u.p));
+        m.rotation.set(u.y < .04 ? -Math.PI/2 : t * 1.7 + u.p + 5*u.spin, u.y < .04 ? 0 : t * 1.1 + u.p, Math.sin(t * 2 + u.p));
       }
       for (const m of peces) {
         const u = m.userData,
@@ -18138,9 +18377,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       return (semG[id] = merge(W));
     }
-    const garAt = (o) => {
-      const L = S.lot,
-        c = Math.cos(L.r),
+    const garAt = (o, L = S.lot) => {
+      const c = Math.cos(L.r),
         n = Math.sin(L.r);
       return [L.x + o.x * c + o.z * n, L.z - o.x * n + o.z * c];
     };
@@ -18196,8 +18434,91 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const g = q.o.g;
       return q.st === 0 ? 0.7 + g * 2 : q.st === 1 ? 0.55 + (0.45 * (g - 0.28)) / 0.72 : 1;
     };
+    // Coordenadas relativas para conservar el jardín si hubo que desplazar el solar.
+    function myGarden() {
+      if (!S.home || !S.lot) return [];
+      return S.gar.slice(0, GMAX).map(o => [o.k, Math.round(o.x * 100) / 100,
+        Math.round(o.z * 100) / 100, Math.floor(clamp(o.g) * 100), o.w > 0 ? 1 : 0]);
+    }
+    const gardens = new Map();
+    function syncGardens(rows) {
+      if (!Array.isArray(rows)) return;
+      const keep = new Set();
+      for (const {id, garden} of rows.slice(0, 2)) {
+        if (!id || !Array.isArray(garden) || !garden.length || garden.length > GMAX) continue;
+        if (!garden.every(row => Array.isArray(row) && row.length === 5 &&
+          typeof row[0] === 'string' && Object.hasOwn(SEM, row[0]) &&
+          row.slice(1).every(Number.isFinite) && Math.hypot(row[1], row[2]) <= 14.02 &&
+          Number.isInteger(row[3]) && row[3] >= 0 && row[3] <= 100 && (row[4] === 0 || row[4] === 1))) continue;
+        keep.add(id);
+        let entry = gardens.get(id);
+        if (!entry) {
+          const group = new T.Group(), beds = new T.InstancedMesh(soilG, toon, GMAX);
+          beds.frustumCulled = group.visible = false;
+          beds.receiveShadow = true;
+          group.name = 'neighborGarden';
+          group.add(beds);
+          scene.add(group);
+          noRefl.push(group);
+          entry = {group, beds, plants: []};
+          gardens.set(id, entry);
+        }
+        const key = JSON.stringify(garden);
+        if (entry.key !== key) {
+          entry.key = key;
+          entry.rows = garden;
+          entry.parcel = null;
+        }
+      }
+      for (const [id, entry] of gardens) if (!keep.has(id)) {
+        scene.remove(entry.group);
+        const index = noRefl.indexOf(entry.group);
+        if (index >= 0) noRefl.splice(index, 1);
+        entry.beds.dispose();
+        gardens.delete(id);
+      }
+    }
+    function gardenStep() {
+      for (const [id, entry] of gardens) {
+        const p = neighborHouses.find(q => q.id === id);
+        const {group, beds, plants, rows} = entry;
+        group.visible = !!p?.g.visible && Math.hypot(pl.x - p.L.x, pl.z - p.L.z) < 95;
+        if (!group.visible) continue;
+        group.position.y = p.L.a === 'puerto' ? -tide : 0;
+        if (entry.parcel !== p) {
+          entry.parcel = p;
+          let count = 0;
+          for (const [k, dx, dz, growth, wet] of rows) {
+            const [x, z] = garAt({ x: dx, z: dz }, p.L);
+            const y = height(x, z) - group.position.y;
+            if (y < 0 || onDeck(x, z) || (S.lot?.a === area && Math.hypot(S.lot.x - x, S.lot.z - z) < 3.5)) continue;
+            const g = growth / 100, st = gStage(g), geometry = semGeo(k, st);
+            if (!plants[count]) {
+              plants[count] = new T.Mesh(geometry, toon);
+              group.add(plants[count]);
+            }
+            const m = plants[count];
+            m.geometry = geometry;
+            m.position.set(x, y + 0.06, z);
+            m.rotation.y = p.L.r + hash(dx, dz) * 0.8 - 0.4;
+            m.scale.setScalar(garScale({o:{g}, st}));
+            beds.setMatrixAt(count, M4.makeTranslation(x, y, z));
+            beds.setColorAt(count++, C(wet ? '#6b4630' : '#b98a62'));
+          }
+          while (plants.length > count) group.remove(plants.pop());
+          beds.count = count;
+          beds.instanceMatrix.needsUpdate = true;
+          if (beds.instanceColor) beds.instanceColor.needsUpdate = true;
+        }
+        if (!still && lvl < 3) for (const m of plants) {
+          m.rotation.z = Math.sin(U.time.value * 1.5 + m.position.x) * .035;
+          m.rotation.x = Math.sin(U.time.value * 1.2 + m.position.z) * .03;
+        }
+      }
+    }
     let garTick = 0;
     function garStep(dt) {
+      gardenStep();
       gar.visible = !!S.lot && area === S.lot.a && !obra;
       garRing.visible = false;
       if (!panelOn && mode !== 'title' && mode !== 'foto') {
@@ -20545,6 +20866,170 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           );
     }
 
+    const localRig = { to: torso, hd: head, a1: aL, a2: aR, l1: lL, l2: lR, joints: jL };
+    let socialPose = null;
+    function canGesture() {
+      return free() && !boatOn && !passage && !nad.on && !pat.on && !drill && !ward && !fer.g && !fer.ride &&
+        !pir.du && !pir.can && !pir.tir && !pir.nido && !pir.pala && !brv.tim;
+    }
+    function gesture(k) {
+      const id = typeof k === 'number' ? styleIndex(k) : ['', 'saludo', 'abrazo', 'baile'].indexOf(k);
+      if (id <= 0 || !canGesture()) return false;
+      pl.v = 0;
+      socialPose = { id, start: U.time.value, duration: id === 3 ? 3.6 : 2, progress: 0 };
+      return true;
+    }
+    function personalFace(mesh, t, mood) {
+      const i = styleIndex(mood);
+      express(mesh, t, i === 1 ? 0.45 : i === 3 ? 1 : 0, i === 1 ? 1 : i === 2 ? -1 : i === 3 ? 0.4 : 0);
+    }
+    function animateGesture({ to, hd, a1, a2, l1, l2, joints }, face, id, phase) {
+      const w = sm(clamp(Math.min(phase, 1 - phase) * 6)),
+        t = still ? 0.12 : phase * TAU,
+        beat = Math.sin(t * 5),
+        swing = Math.cos(t * 5);
+      express(face, U.time.value, w * (id === 3 ? 0.62 : 0.28), w);
+      if (id === 1) {
+        a1.rotation.set(-0.35 * w, -0.4 * w, (2.22 + beat * 0.35) * w);
+        joints[2].value = -0.48 * w;
+        hd.rotation.z = -0.19 * w;
+        to.rotation.y = -0.25 * w;
+      } else if (id === 2) {
+        const squeeze = sm(clamp((phase - 0.22) * 4)) * sm(clamp((0.92 - phase) * 6));
+        for (const side of [1, -1]) {
+          const arm = side === 1 ? a1 : a2;
+          arm.rotation.set((-1.55 + side * 0.12) * w, side * 0.15 * w, side * (0.93 - squeeze * 1.68) * w);
+          joints[side === 1 ? 2 : 3].value = -0.38 * w;
+        }
+        to.rotation.x = 0.17 * squeeze;
+        hd.rotation.z = 0.29 * squeeze;
+        face.morphTargetInfluences[0] = squeeze;
+      } else {
+        const lift = Math.abs(swing) * w;
+        a1.rotation.set(-0.6 * w, 0, (1.42 + beat * 0.97) * w);
+        a2.rotation.set(-0.6 * w, 0, (-1.42 + beat * 0.97) * w);
+        joints[2].value = joints[3].value = -0.85 * w;
+        l1.rotation.x = -Math.max(beat, 0) * w * 0.74;
+        l2.rotation.x = Math.min(beat, 0) * w * 0.74;
+        joints[0].value = -l1.rotation.x;
+        joints[1].value = -l2.rotation.x;
+        to.position.y = 0.44 - 0.06 * lift;
+        to.rotation.set(0.1 * lift, 0.32 * swing * w, beat * w * 0.22);
+        hd.rotation.set(0.2 * lift, 0, -beat * w * 0.35);
+      }
+    }
+    // Solo enviamos la pose visual. Las decisiones de movimiento y compañía siguen siendo locales.
+    function lookState() {
+      const skating = pat.on && area === 'hielo',
+        motion = nad.on ? nad.cae ? 5 : bajoN() ? 4 : 0 : skating ? pat.jy > 0.02 ? 2 : pat.frena ? 3 : 1 : 0,
+        hasPet = pet?.g.visible && (!nad.on || pet.g.userData.bird),
+        sq = (v) => Math.round(clamp(v || 0, 0, 15) * 10),
+        look = [hasPet ? pet.id : '', styleIndex(S.pack), styleIndex(S.mood), socialPose?.id || 0,
+          Math.round((socialPose?.progress || 0) * 100), motion,
+          Math.round(clamp(nad.on ? nad.pi : skating ? pat.lean : 0, -0.5, 2) * 100),
+          sq(nad.on ? nad.sp : skating ? pat.sp : pl.v)];
+      const hair = styleIndex(S.hair), cut = styleIndex(S.cut);
+      if (!hasPet) return look.concat(0, 0, 0, 0, 0, 0, hair, cut);
+      const pos = pet.g.position, round = (v) => Math.round(v * 100) / 100;
+      return look.concat(round(pos.x), round(pos.y), round(pos.z), round(adiff(pet.g.rotation.y, 0)),
+        sq(pet.sp), pet.affection > 0 ? 2 : pet.sleeping ? 3 : pet.sit > 0.5 || pet.pc > 0.5 ? 1 : 0, hair, cut);
+    }
+    const remoteLooks = new Map();
+    function clearFriend(id) {
+      const p = remoteLooks.get(id);
+      if (p?.animal) {
+        const geometries = new Set();
+        p.animal.removeFromParent();
+        p.animal.traverse((o) => {
+          if (!o.isMesh) return;
+          geometries.add(o.geometry);
+          if (o.material !== toon && o.material !== OUT && o.material !== OUT2 && o.material.side === T.BackSide)
+            o.material.dispose();
+        });
+        geometries.forEach((geo) => geo.dispose());
+      }
+      remoteLooks.delete(id);
+    }
+    function poseFriend(g, id, look, dt, visible, act) {
+      let p = remoteLooks.get(id);
+      if (!visible || !Array.isArray(look) || (look.length !== 16 && look.length !== 14) ||
+          typeof look[0] !== 'string' || !look.every((v, i) => !i || (Number.isFinite(v) && Math.abs(v) <= 20000))) {
+        if (p?.animal) p.animal.visible = false;
+        return;
+      }
+      const [petId, pack, mood, action, progress, motion, tilt, speed, x, y, z, yaw, pace, pose] = look,
+        u = g.userData, { a1, a2, l1, l2, hd, to } = u, t = U.time.value, ease = 1 - Math.exp(-dt * 10);
+      if (p && p.petId !== petId) { clearFriend(id); p = null; }
+      if (!p) {
+        p = { petId, ph: 0, target: new T.Vector3(), pet: { sit: 0, ph: 0, affection: 0 } };
+        remoteLooks.set(id, p);
+      }
+      equipPack(to, pack);
+      const face = hd.children[0];
+      u.expression = styleHead(face, look[14], look[15]);
+      for (const { mesh, s } of face.userData.locks) {
+        mesh.rotation.x = still ? 0 : Math.sin(t * 2.7 + s) * 0.037 + clamp(speed / 65) * 0.19;
+        mesh.rotation.z = still ? 0 : (act === 1 ? l1.rotation.x * 0.14 : 0) + Math.sin(t * 1.7) * 0.04;
+      }
+      personalFace(u.expression, t + 0.8, mood);
+      u.joints ??= [l1, l2, a1, a2].map((limb) => limb.userData.j);
+      u.joints.forEach((j) => j.value = 0);
+      for (const part of [a1, a2, l1, l2]) part.rotation.set(part.rotation.x, 0, 0);
+      to.rotation.set(0, 0, 0);
+      hd.rotation.set(0, 0, hd.rotation.z);
+      g.rotation.set(g.rotation.x, g.rotation.y, 0, 'YXZ');
+      const skating = motion >= 1 && motion <= 3 && area === 'hielo';
+      if (skating && !u.skates) u.skates = [l1, l2].map(skateBlade);
+      u.skates?.forEach((m) => m.visible = skating);
+      p.sp = speed / 10;
+      if (act === 4) {
+        p.ph += dt * (1.6 + p.sp * 1.5);
+        p.pi = g.rotation.x = tilt / 100;
+        p.cae = motion === 5;
+        to.position.y = 0.44;
+        swimStroke(u, p, motion === 4);
+      } else if (skating && act !== 3) {
+        p.ph += dt * (1.5 + p.sp * 0.32);
+        p.lean = tilt / 100;
+        p.frena = motion === 3;
+        skateStride(u, g, p, motion === 2, false);
+      } else if (action && act <= 1) {
+        const goal = progress / 100;
+        p.progress = p.action !== action || p.progress == null || goal < p.progress ? goal : p.progress + (goal - p.progress) * (1 - Math.exp(-dt * 21));
+        animateGesture(u, u.expression, action, p.progress);
+      } else if (act === 1) {
+        const stride = l1.rotation.x;
+        to.rotation.set(0.15 * clamp(p.sp / 7), stride * 0.2, stride * 0.07);
+        u.joints[0].value = Math.max(0, -stride);
+        u.joints[1].value = Math.max(0, stride);
+        u.joints[2].value = u.joints[3].value = -0.42;
+      }
+      p.action = action;
+      if (!petId || !Object.hasOwn(PETS, petId)) return;
+      if (!p.animal) {
+        p.animal = petMesh(petId);
+        p.animal.name = 'roomPet';
+        p.animal.visible = false;
+        scene.add(p.animal);
+      }
+      const m = p.animal, body = m.userData, buddy = p.pet;
+      p.target.set(x, y, z);
+      const follow = !m.visible || m.position.distanceToSquared(p.target) > 25 ? 1 : ease;
+      m.visible = true;
+      m.position.lerp(p.target, follow);
+      m.rotation.y += adiff(yaw, m.rotation.y) * follow;
+      buddy.sp = pace / 10;
+      buddy.sit += ((pose === 1 || pose === 3 ? 1 : 0) - buddy.sit) * ease;
+      buddy.sleeping = pose === 3 ? 1 : 0;
+      buddy.affection += ((pose === 2 ? 0.8 : 0) - buddy.affection) * ease;
+      if (body.bird) {
+        m.rotation.x = (1 - buddy.sit) * 0.5;
+        poseWings(buddy, body, 1 - buddy.sit, t);
+      } else {
+        if (buddy.sp > 0.15) buddy.ph += dt * (4 + buddy.sp * 3.6);
+        posePaws(buddy, body, t, false, false);
+      }
+    }
     const reaction = { gaze: 0, rain: 0, cold: 0, loss: 0, trophy: 0, rarity: 1 };
     function petGreeting() {
       return pet && pet.affection > 0 && mode === 'play' && pl.v < 0.35 && !G && !F && !dig && !boatOn && !ward
@@ -20567,6 +21052,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       express(face.expression, t + 0.8,
         bite ? 1 : show ? 0.72 : pull * 0.55 + run * 0.2,
         show || mode === 'foto' || ward ? 1 : greet - pull - slump);
+      if (styleIndex(S.mood) && !bite && !show && !pull && !slump && !greet)
+        personalFace(face.expression, t + 0.8, S.mood);
       for (const { mesh, s } of face.locks) {
         mesh.rotation.x = still ? 0 : stride * (0.17 + Math.sin(pl.ph * 2 - 0.8) * 0.085) + Math.sin(t * 2.7 + s) * 0.037;
         mesh.rotation.z = still ? 0 : giro * 0.52 + s * stride * (0.21 + 0.13 * Math.cos(pl.ph)) + Math.sin(t * 1.7) * 0.04;
@@ -20826,7 +21313,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       glowMat.color.set('#fff0b8').multiplyScalar(lerp(0.75, 1.25, n));
       winMat.color.set('#4d7b88').lerp(C('#ffd070'), clamp(night * 1.3));
       lights.forEach((l) => (l.intensity = 26 * night));
-      flies.material.opacity = night * (1 - U.rain.value) * (0.7 + 0.3 * Math.sin(U.time.value * 3));
+      skyU.starTime.value = still ? 0 : (Number.isFinite(now) ? now / 1000 : U.time.value) % 176;
+      flies.material.opacity = night * (1 - U.rain.value);
     }
 
     /* ───────── Sonido ───────── */
@@ -21223,6 +21711,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           : 1;
     };
     function pick(x, z, bait) {
+      if(sharedNow && area==='lago' && !tut && [1,4].includes(nextEvent(sharedNow())) && S.rod>=2 &&
+          Math.abs(x)<35 && Math.abs(z-PZ)<68 && Math.random()<.17)return byId('abuelo');
       const zs = zones(x, z),
         ph = phase(),
         b = bait ? BAITS[bait].boost : 0.75;
@@ -21255,6 +21745,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let A = null,
       B = null;
     function context() {
+      if(passage && !panelOn){
+        A=null;B={l:exitSpot()?'Bajar a tierra':'Volver al embarque',f:()=>leavePassenger()};
+        return;
+      }
+      if(task && mission && !panelOn && !busy && mode==='play' && !F && !seat && !G && !obra && !dig && !tut && !nad.on && !drill && !fer.g && !fer.ride){
+        A=task;B=boatOn && exitSpot()?{l:'Bajar a tierra',f:leave}:null;
+        return;
+      }
       if(seat && !panelOn) {
         A={l:'Levantarse',f:()=>{seat=null}};
         B=null;
@@ -21266,14 +21764,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(area==='lago' && !B && !F && !G && !busy && !tut && !panelOn && !boatOn && !obra && !dig && mode==='play') {
         if (Math.abs(pl.x)<3.5 && pl.z<PZ-35 && pl.z>PZ-37 && pl.v<.3) {
           B={l:'Sentarse en el muelle',f:()=>{
-            seat={x:pl.x,z:PZ-36.72,y:DECK-.51,r:Math.PI};
+            const others=friends.roster().filter(q=>q.area==='lago'&&q.act===6);
+            const x=[pl.x,-2.4,-1.2,0,1.2,2.4].find(x=>others.every(q=>Math.abs(q.x-x)>1));
+            seat={x:x??pl.x,z:PZ-36.72,y:DECK-.51,r:Math.PI};
             cy=0; cp=.13;
           }};
           return;
         }
         if(Math.abs(pl.x)<2.2 && Math.abs(pl.z-PZ+7)<2.6)
           B={l:'Dar de comer a los patos',f:()=>{
-            scenery.feed();
+            scenery.feed();friends.pulse('feed');
             pl.yaw=-Math.PI/2;
             toast('¡Mira a la izquierda del muelle!');
           }};
@@ -21281,6 +21781,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           B={l:'Leer la botella',f:()=>open(hd2('Carta a la deriva')+
             '<p>Quien encuentre esta carta, sigue la orilla hacia el oeste. Busca el río que se esconde entre los árboles. Al otro lado de los rápidos hay una laguna donde hasta el viento se queda en silencio.</p><p>Con cariño, una pescadora que se perdió a propósito.</p>')};
       }
+    }
+    function chairAction(){
+      if(pl.v>=.3)return null;
+      const chair=furnishing().mu.find(o=>['sillon','butaca','silla'].includes(o.k)&&
+        Math.hypot(pl.x-o.x-Math.sin(o.r)*.9,pl.z-HZ-o.z-Math.cos(o.r)*.9)<1.05);
+      if(!chair)return null;
+      const x=chair.x+.13*Math.sin(chair.r),z=HZ+chair.z+.13*Math.cos(chair.r);
+      const offsets=chair.k==='sillon'?[-.48,.48]:[0];
+      const taken=friends.roster().filter(p=>p.area==='casa'&&p.act===6&&(p.inside||p.id)===(visiting()||friends.self()));
+      const spots=offsets.map(d=>({x:x+Math.cos(chair.r)*d,z:z-Math.sin(chair.r)*d}));
+      const spot=spots.find(q=>taken.every(p=>Math.hypot(q.x-p.x,q.z-p.z)>.68));
+      if(spot)return {l:'Sentarse',f:()=>{seat={...spot,r:chair.r,y:chair.k==='silla'?.02:.13}}};
+      return null;
     }
     function context1() {
       if (viaje) {
@@ -21319,6 +21832,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if (panelOn || busy || mode !== 'play') return;
         if (visit) {
           A = { l: 'Salir de visita', f: exitVisit };
+          B=chairAction();
           return;
         }
         if (pl.z > HZ + 3.1) A = { l: 'Salir', f: () => travel(5) };
@@ -21333,14 +21847,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               Math.abs(dx * Math.sin(o.r) + dz * Math.cos(o.r)) < 2.45;
           })) A = { l: 'Dormir 6 horas', f: rest };
         }
-        if(!A && pl.v<.3) {
-          const chair=S.mu.find(o=>['sillon','butaca','silla'].includes(o.k) &&
-            Math.hypot(pl.x-o.x-Math.sin(o.r)*.9,pl.z-HZ-o.z-Math.cos(o.r)*.9)<1.05);
-          if(chair) A={l:'Sentarse',f:()=>{
-            seat={x:chair.x+.13*Math.sin(chair.r),z:HZ+chair.z+.13*Math.cos(chair.r),
-              r:chair.r,y:chair.k==='silla'?.02:.13};
-          }};
-        }
+        if(!A)A=chairAction();
         B = { l: 'Decorar', f: decorar };
         return;
       }
@@ -21666,6 +22173,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Viajes: 0 lago, 1 hielo, 2 puerto, 3 casa, 4 puerta de la cabaña, 5 salir de la casa */
     let lakeB = null;
     function leaveArea() {
+      if(passage)leavePassenger(true);
       visit = null;
       seat=null;
       if (area === 'feria') ferFuera();
@@ -21876,6 +22384,144 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         area === 'casa' ? (visit?.house.a || S.lot?.a || 'lago') : area
       ];
     let sailing = false;
+    // El plano usa el mismo norte (-Z) en todas las islas. Los puntos son solo
+    // indicadores visuales, nunca modifican el movimiento del jugador.
+    const islandBounds = {
+      lago: [0, 0, 243, 212], hielo: [IX, 0, 142, 142], puerto: [PX, -48, 158, 172],
+      mar: [0, MZ, 60, 67], pirata: [0, PTZ, 120, 105], feria: [0, FZ, 130, 130],
+    };
+    const friendGuide = document.createElement('button');
+    friendGuide.type = 'button';
+    friendGuide.id = 'friendGuide';
+    friendGuide.title = 'Dejar de seguir';
+    friendGuide.hidden = true;
+    friendGuide.innerHTML = '<i aria-hidden="true"></i><span></span><b aria-hidden="true">×</b>';
+    $('hud').append(friendGuide);
+    let following = '', guideAt = 0, chartKey = '';
+    const chartRows = new Map();
+    friendGuide.onclick = () => {
+      following = '';
+      friendGuide.hidden = true;
+      canvas.focus();
+    };
+    const chartColors = ['#fdcc51', '#ff829e'];
+    function samePlace(p) {
+      return p.act !== 5 && p.area === area &&
+        (area !== 'casa' || (p.inside || p.id) === (visiting() || friends.self()));
+    }
+    function chartPosition(p) {
+      if (p.act === 5) return null;
+      if (p.area !== 'casa') return p;
+      const owner = p.inside || p.id;
+      const L = owner === friends.self() ? S.lot : neighborHouses.find(q => q.id === owner)?.L;
+      return L && { area: L.a, x: L.x, z: L.z };
+    }
+    function chartLabel(p) {
+      if (p.act === 5) return 'Llegando…';
+      const name = ISLAS.find(I => I.a === chartPosition(p)?.area)?.n;
+      return p.area === 'casa' ? 'En casa' + (name ? ' · ' + name : '') : name || 'En camino';
+    }
+    function chartMark(p, index) {
+      const point = chartPosition(p);
+      const island = ISLAS.find(I => I.a === point?.area);
+      if (!island) return;
+      const [cx, cz, w, h] = islandBounds[point.area];
+      const x = island.x + clamp((point.x - cx) / w, -1, 1) * 96;
+      const y = island.y + clamp((point.z - cz) / h, -1, 1) * 49;
+      const item = chartRows.get(p.id);
+      const other = index && [...chartRows.values()][0];
+      const shift = other && Math.hypot(other.x - x, other.y - y) < 34 ? 30 : 0;
+      item.x = x;
+      item.y = y;
+      item.pin.setAttribute('transform', 'translate(' + (x + shift).toFixed(2) + ' ' + y.toFixed(2) + ')');
+      item.pin.firstChild.setAttribute('d', 'M0-16L' + (-shift) + ' 0');
+      item.pin.removeAttribute('display');
+    }
+    function friendChart(rows) {
+      const list = $('chartList'), pins = $('chartPins');
+      if (!list || !pins) return;
+      const key = JSON.stringify(rows.map(p => p.id));
+      if (chartKey !== key) {
+        chartRows.clear();
+        list.replaceChildren();
+        pins.replaceChildren();
+        list.hidden = !rows.length;
+        rows.forEach((p, index) => {
+          const row = document.createElement('div'), pin = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          const color = chartColors[index];
+          row.className = 'chartRow';
+          row.innerHTML = '<span></span><div><b></b><small></small></div><button type="button"></button>';
+          row.firstChild.style.backgroundColor = color;
+          row.firstChild.textContent = index + 1;
+          row.lastChild.dataset.follow = p.id;
+          list.append(row);
+          pin.innerHTML = `<path d="M0-16V0" stroke="#16383d" stroke-width="6" stroke-linecap="round"/><circle cy="-22" r="17" fill="${color}" stroke="#16383d" stroke-width="4"/><text y="-14">${index + 1}</text>`;
+          pins.append(pin);
+          chartRows.set(p.id, { row, pin });
+        });
+        chartKey = key;
+      }
+      rows.forEach((p, i) => {
+        const { row, pin } = chartRows.get(p.id);
+        const here = samePlace(p), tracked = following === p.id;
+        const b = row.lastChild;
+        const label = p.name, detail = chartLabel(p) + (here ? ' · ' + Math.round(Math.hypot(p.x-pl.x, p.z-pl.z)) + ' m' : '');
+        const action = tracked ? 'Dejar de seguir' : here ? 'Seguir' : p.area === 'casa' ? 'Seguir' : 'Ir y seguir';
+        const name = row.querySelector('b'), line = row.querySelector('small');
+        if (name.textContent !== label) name.textContent = label;
+        if (line.textContent !== detail) line.textContent = detail;
+        if (b.textContent !== action) b.textContent = action;
+        b.disabled = !tracked && p.act === 5;
+        pin.setAttribute('display','none');
+        chartMark(p, i);
+      });
+    }
+    function followFriend(id) {
+      const p = friends.roster().find(p => p.id === id);
+      if (!p || id === following) {
+        following = '';
+        friendGuide.hidden = true;
+        friendChart(friends.roster());
+        return;
+      }
+      following = id;
+      const target = ISLAS.find(I => I.a === p.area);
+      if (samePlace(p) || p.act === 5) close();
+      else if (target) sail(target.k);
+      else if (p.area === 'casa') {
+        const owner = p.inside || p.id;
+        if (owner === friends.self() && S.home) sail(3);
+        else {
+          close();
+          if (!visiting()) friends.visit(owner);
+          else toast('Sal de esta casa para visitar otra.');
+        }
+      } else close();
+    }
+    function guideStep() {
+      const chart = panelOn && view === 'mapa' && !$('panel').hidden;
+      if (!following && !chart) return;
+      const now = performance.now();
+      if (now < guideAt) return;
+      guideAt = now + (chart ? 160 : 65);
+      const rows = friends.roster?.() || [];
+      if (chart && !sailing) friendChart(rows);
+      const p = rows.find(q => q.id === following);
+      friendGuide.hidden = !p || panelOn || mode !== 'play' || !!G || !!F || busy || !!tut;
+      if (!p) { following = ''; return; }
+      if (friendGuide.hidden) return;
+      const here = samePlace(p), dx = p.x - pl.x, dz = p.z - pl.z;
+      const distance = Math.round(Math.hypot(dx, dz));
+      const label = p.name + ' · ' + (here ? distance + ' m' : chartLabel(p));
+      if (friendGuide.children[1].textContent !== label) friendGuide.children[1].textContent = label;
+      const arrow = friendGuide.firstChild;
+      arrow.hidden = !here || distance < 2;
+      if (!arrow.hidden) {
+        const m = cam.matrixWorld.elements;
+        const angle = Math.atan2(dx * m[0] + dz * m[2], dx * m[2] - dz * m[0]);
+        arrow.style.transform = 'rotate(' + angle + 'rad)';
+      }
+    }
     function mapa() {
       if (sailing) return;
       const h = hereK(),
@@ -21891,6 +22537,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       open(
         hd2('Mapa', 'map') +
+          '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
           `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Por 300 monedas puedes construir en Isla del Lago, Isla Nevada o Puerto Marea.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
           `<svg id="map" viewBox="0 0 900 560" role="group" aria-label="Mapa de las islas">
             <defs>
@@ -21927,6 +22574,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             .map(row)
             .join(''),
       );
+      const pins = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      pins.id = 'chartPins';
+      $('map').append(pins);
+      chartKey = '';
+      friendChart(friends.roster?.() || []);
     }
     function sail(k) {
       if (sailing) return;
@@ -22416,6 +23068,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Movimiento */
     let runT = 0;
     function move(dt) {
+      if(passage)return;
       const lock =
           (area === 'mar' && marMove(dt)) ||
           (area === 'feria' && (fer.g || fer.ride)) ||
@@ -22558,6 +23211,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       poseFer();
       if (viaje) viajePose();
       if (mode === 'foto') photoPose();
+      if (socialPose) {
+        const p = socialPose;
+        p.progress = clamp((U.time.value - p.start) / p.duration);
+        if (p.progress >= 1 || !canGesture() || pl.v > 0.5) socialPose = null;
+        else {
+          rod.visible = false;
+          animateGesture(localRig, (heads[S.who] || heads.nico).userData.expression, p.id, p.progress);
+        }
+      }
       if(seat) {
         if(pl.v>.1 || mode!=='play' || panelOn || G || F || busy) seat=null;
         else {
@@ -22595,7 +23257,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!still && petGreeting() && !pet.g.userData.bird)
         yaw += adiff(Math.atan2(pet.x - pl.x, pet.z - pl.z), yaw) * sm(clamp(petGreeting() * 3));
       if (mode === 'show') yaw = cy;
-      if (ward) yaw = cy + 0.25 + Math.sin(t * 0.5) * 0.5;
+      if (ward) {
+        yaw = cy + (ward.backUntil > t ? Math.PI : 0.25) + Math.sin(t * 0.5) * 0.5;
+        if (ward.hairUntil) {
+          if (t < ward.hairUntil) {
+            for (const k in hatM) hatM[k].visible = false;
+          } else {
+            ward.hairUntil = 0;
+            dress(ward.fit);
+          }
+        }
+      }
       hero.rotation.y += adiff(yaw, hero.rotation.y) * (1 - Math.exp(-dt * 14));
       const v = boatOn ? 0 : clamp(pl.v / 7),
         s = Math.sin(pl.ph),
@@ -22982,13 +23654,18 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         u.w[1].rotation.z = f;
         g.visible = !isNight() && wx !== 'lluvia';
       });
-      if (flies.material.opacity > 0.01) {
+      flies.visible = area === 'lago' && flies.material.opacity > 0.01;
+      if (flies.visible) {
+        const fireTime = still ? 0 : (sharedNow ? sharedNow()/1000 : t);
         for (let i = 0; i < flyN; i++) {
           const b = flyB[i];
-          flyP[i * 3] = b[0] + Math.sin(t * 0.6 + i) * 1.4;
-          flyP[i * 3 + 1] = b[1] + Math.sin(t * 0.9 + i * 2) * 0.5;
-          flyP[i * 3 + 2] = b[2] + Math.cos(t * 0.5 + i * 3) * 1.4;
+          const pulse = .24 + .96 * Math.pow(.5 + .5 * Math.sin(fireTime * (1.8 + (i%5)*.16) + i*2.4), 3);
+          flyLight.setXYZ(i,pulse,pulse*.94,pulse*.29);
+          flyP[i * 3] = b[0] + Math.sin(fireTime * 0.6 + i) * 1.4;
+          flyP[i * 3 + 1] = b[1] + Math.sin(fireTime * 0.9 + i * 2) * 0.5;
+          flyP[i * 3 + 2] = b[2] + Math.cos(fireTime * 0.5 + i * 3) * 1.4;
         }
+        flyLight.needsUpdate = true;
         flyG.attributes.position.needsUpdate = true;
       }
       for (const m of shoal) {
@@ -23395,6 +24072,32 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             : n === 'fondo'
               ? Object.keys(S.fon).length > 5
               : S.album[n];
+    function wardrobeOptions() {
+      function row(key, title, names, icon) {
+        const index = styleIndex(S[key]);
+        return `<div class="slot"><p><span><b>${title}</b><br>${names[index]}</span></p><div class="sw av">${names.map((name, i) =>
+          `<button data-trim="${key}:${i}" class="${i === index ? 'on' : ''}" aria-label="${name}" aria-pressed="${i === index}" title="${name}"><svg viewBox="0 0 44 44" aria-hidden="true">${icon(i)}</svg></button>`).join('')}</div></div>`;
+      }
+      const baseHair = (CHARS[S.who] || CHARS.nico).h;
+      return row('cut', 'Peinado', ['Original', 'Flequillo', 'Dos moños', 'Trenzas'], (i) => {
+        const hair = hairDyes[styleIndex(S.hair)] || baseHair;
+        const styles = [
+          '<path d="M8 22Q4 3 22 4Q39 3 36 23L26 12Q22 18 8 22"/>',
+          '<path d="M8 24Q4 3 22 4Q39 3 36 24L28 16L29 22L20 15L21 21L13 16Z"/>',
+          '<circle cx="8" cy="13" r="7"/><circle cx="36" cy="13" r="7"/><path d="M8 22Q4 3 22 4Q39 3 36 23L22 12Z"/>',
+          '<path d="M8 22Q4 3 22 4Q39 3 36 23L22 12Z"/><path d="M9 19v17M35 19v17" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 5"/><path d="M6 35h6M32 35h6" stroke="#ee6b55" stroke-width="3"/>',
+        ];
+        return `<circle cx="22" cy="22" r="22" fill="#d2eddf"/><circle cx="22" cy="23" r="14" fill="#ffcc94"/><g fill="${hair}" color="${hair}">${styles[i]}</g><g fill="#33292a"><circle cx="16" cy="24" r="2"/><circle cx="28" cy="24" r="2"/></g>`;
+      }) + row('hair', 'Color de pelo', ['Original', 'Cobre', 'Miel', 'Violeta'], (i) =>
+        `<circle cx="22" cy="22" r="22" fill="${hairDyes[i] || baseHair}"/><path d="M5 21Q9 8 21 6M8 26Q12 13 28 8" fill="none" stroke="#fff" stroke-opacity=".36" stroke-width="3" stroke-linecap="round"/>`
+      ) + row('pack', 'Mochila', packStyles.map((style) => style[0]), (i) => {
+        const [, edge, bag, flap, roll] = packStyles[i];
+        return `<circle cx="22" cy="22" r="22" fill="#e4f1e2"/><g stroke="${edge}" stroke-width="2"><rect x="10" y="12" width="24" height="25" rx="7" fill="${bag}"/><rect x="10" y="12" width="24" height="13" rx="6" fill="${flap}"/><rect x="8" y="6" width="28" height="8" rx="4" fill="${roll}"/><path d="M15 6v8M29 6v8M15 23v7M29 23v7"/></g><circle cx="22" cy="24" r="4" fill="#fff3b3" stroke="${edge}"/>`;
+      }) + row('mood', 'Expresión', moods, (i) => {
+        const mouths = ['M17 28q5 4 10 0','M15 27q7 13 14 0Z','M18 29h8','M19 30a3 4 0 1 0 6 0a3 4 0 1 0-6 0'];
+        return `<circle cx="22" cy="22" r="22" fill="#ffdc8b"/><g fill="#573c38"><circle cx="15" cy="20" r="2.5"/><circle cx="29" cy="20" r="2.5"/><g stroke="#573c38" stroke-linecap="round" stroke-width="2.3"><path d="${mouths[i]}"/>${i === 2 ? '<path d="M11 13l8 3M33 13l-8 3"/>' : ''}</g></g><path d="M8 25h4M32 25h4" stroke="#f89b79" stroke-width="3" stroke-linecap="round"/>`;
+      });
+    }
     function ropa(buy) {
       if (boatOn || nad.on) return toast('Sal del agua para cambiarte');
       const y = ward ? $('sheet').scrollTop : 0;
@@ -23423,7 +24126,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             )
             .join(
               '',
-            )}</div></div><p>Toca un color para probártelo. Lo tuyo se guarda solo; lo nuevo, al comprarlo. Tienes <b>${S.coins} monedas</b>.</p>${nue.length ? `<button class="big" data-call ${S.coins < sum ? 'disabled' : ''}>${S.coins < sum ? `Te faltan ${sum - S.coins} monedas` : `Comprar lo que me probé: ${sum}`}</button>` : ''}` +
+            )}</div></div>${wardrobeOptions()}<p>Toca un color para probártelo. Lo tuyo se guarda solo; lo nuevo, al comprarlo. Tienes <b>${S.coins} monedas</b>.</p>${nue.length ? `<button class="big" data-call ${S.coins < sum ? 'disabled' : ''}>${S.coins < sum ? `Te faltan ${sum - S.coins} monedas` : `Comprar lo que me probé: ${sum}`}</button>` : ''}` +
           Object.entries(ROPA)
             .map(([k, v]) => {
               const id = ward.fit[k],
@@ -23474,6 +24177,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if (d.follow) return followFriend(d.follow);
       if (d.go) return sail(+d.go);
       if ('x' in d) return close();
       if (d.fp) return premio(d.fp);
@@ -23684,6 +24388,18 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         acuario();
         return;
       }
+      if (d.trim && ward) {
+        const [key, v] = d.trim.split(':');
+        if (!['pack', 'mood', 'hair', 'cut'].includes(key)) return;
+        S[key] = styleIndex(+v);
+        ward.backUntil = key === 'pack' ? U.time.value + 2.4 : 0;
+        ward.hairUntil = key === 'hair' || key === 'cut' ? U.time.value + 3 : 0;
+        dress(ward.fit);
+        save();
+        ropa();
+        $('sheet').querySelector(`[data-trim="${key}:${S[key]}"]`)?.focus({ preventScroll: true });
+        return;
+      }
       if (d.ch) {
         S.who = d.ch;
         const cf = CHARS[d.ch].fit;
@@ -23703,6 +24419,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (d.w) {
         const [k, i] = d.w.split(':'),
           o = ROPA[k].o[i];
+        ward.hairUntil = ward.backUntil = 0;
         ward.fit[k] = i;
         if (!o.$ || S.own[k + i]) {
           S.fit[k] = i;
@@ -23777,6 +24494,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         // Mantener el personaje, las preferencias y las recompensas diarias.
         S = {
           ...newGame(),
+          pack: S.pack,
+          mood: S.mood,
+          hair: S.hair,
+          cut: S.cut,
           pet: S.pet,
           gift: S.gift,
           nov: 11,
@@ -24008,7 +24729,301 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
 
     const scenery = makeScenery({T,scene,P,mk,box,cyl,height,hash,PZ,IX,PX,PTZ,FZ,MZ,HZ,
       CABIN,ENTRY,lampAt,shoreR,still,ring,phone,marY});
+    // Las fichas de la expedición se pueden volver a buscar incluso con el álbum completo.
+    let mission=null, task=null, monster=null, crystal=null, rivalHit=0;
+    const boothNames={patos:'Patitos',latas:'Latas',globos:'Globos',topos:'Topos',basquet:'Básquet',agua:'Agua',mazo:'Mazo',ruleta:'Ruleta',cerditos:'Cerditos'};
+    const nextEvent=t=>Math.floor(t/88000)%6;
+    function agenda(t){
+      const n=nextEvent(t), sec=Math.ceil((88000-t%88000)/1000);
+      return ['Festival de luces en la Feria','Cardumen legendario en el Lago','Bruma sobre las islas','Temporal en alta mar','Cardumen legendario en el Lago','Calma en el archipiélago'][n]+' · '+sec+' s. Los cardúmenes atraen al Abuelo al muelle. Necesitas caña de nivel 3.';
+    }
+    function encounter(){
+      const g=new T.Group();
+      const eye=x=>[
+        P(ball(.47,14),'#fff4cd',x,1.9,.95),
+        P(ball(.26,12),'#143552',x,1.86,1.26),
+        P(ball(.08,8),'#fffaf4',x-.05,1.97,1.49),
+      ];
+      g.add(mk([P(ball(1.6,24),'#4c4985',0,1.62,0,0,0,0,1,1.16,.87),
+        P(ball(1.3,18),'#62c7cb',0,.67,.12,0,0,0,1,.52,.94),
+        ...eye(-.65),...eye(.65),
+        ...[-1,0,1].map(i=>P(cone(.32,.86,6),'#ffcf6f',i*.54,3.5-Math.abs(i)*.15,0,0,0,-i*.36))
+      ],OUT));
+      for(let i=0;i<8;i++){
+        const arm=new T.Group();
+        arm.rotation.y=TAU*i/8;
+        let joint=arm;arm.userData.segments=[];
+        for(let j=0;j<5;j++){
+          const seg=new T.Group(),r=.43-j*.066;
+          seg.position.z=j?.64:.84;
+          seg.add(mk([P(cyl(r*.85,r,.76,8),'#625495',0,0,.32,Math.PI/2),
+            P(ball(r,9),'#625495',0,0,0),P(ball(r*.52,7),'#ffb9ac',0,-r,.25)],0));
+          joint.add(seg);arm.userData.segments.push(seg);joint=seg;
+        }
+        g.add(arm);
+      }
+      const mesh=new T.Mesh(new T.SphereGeometry(2.32,14,10,0,TAU,Math.PI*.36,Math.PI*.64),
+        new T.MeshBasicMaterial({color:0xffe493,transparent:true,opacity:.56,wireframe:true}));
+      mesh.position.y=1.35;
+      g.add(mesh);g.userData.net=mesh;
+      scene.add(g);g.name='Guardián de Marea';return g;
+    }
+    function adventure(m,id,t){
+      mission=m;task=null;
+      if(monster)monster.visible=false;
+      if(crystal)crystal.visible=false;
+      if(!m||!m.start)return '';
+      const me=m.players.find(p=>p.id===id&&!p.out),live=me&&t>=m.start&&t<m.end;
+      if(m.kind==='ruta'){
+        const spots={lago:'brujula',hielo:'guante',puerto:'ancla'};
+        const remaining=Object.keys(spots).filter(a=>!m.found.includes(a));
+        if(!remaining.includes(area))return 'Faltan '+remaining.map(a=>({lago:'Lago',hielo:'Nevada',puerto:'Puerto'})[a]).join(' y ');
+        const q=TES.find(o=>o.id===spots[area]);
+        if(!q)return '';
+        const d=Math.hypot(q.x-pl.x,q.z-pl.z);
+        if(!crystal){
+          crystal=mk([P(new T.OctahedronGeometry(.5),'#ffcc53',0,0,0,0,0,0,1,1.7,1),
+            P(new T.TorusGeometry(.78,.055,6,32),'#7effea',0,0,0)],OUT);
+          scene.add(crystal);
+        }
+        crystal.visible=true;
+        crystal.position.set(q.x,ground(q.x,q.z)+1.6+Math.sin(t*.003)*.18,q.z);
+        crystal.rotation.y=t*.002;
+        if(m.found.length===2 && me?.score===2 && !m.players.some(p=>p.id!==id&&!p.out&&p.score))
+          return 'Otro compañero debe recoger la última gema';
+        if(live && d<3.2)task={l:'Recoger gema',f:()=>friends.objective('checkpoint')};
+        return q.c+' · '+Math.ceil(d)+' m';
+      }
+      if(m.kind==='bestia'){
+        if(area!=='puerto')return 'Viaja al Puerto y acércate al bote';
+        monster ||= encounter();
+        monster.visible=true;
+        const phase=(t-m.start)%2800,hit=phase>=970&&phase<2100&&t-(m.struck||0)>1600;
+        const d=Math.hypot(pl.x-PDOCK.x,pl.z-PDOCK.z);
+        monster.position.set(PX-7,.5+Math.sin(t*.003)*.33-(12-m.hp)*.073,-25);
+        monster.rotation.y=.5+Math.sin(t*.001)*.35;
+        monster.children.forEach((arm,i)=>{
+          if(!i||!arm.userData.segments)return;
+          for(const [j,seg] of arm.userData.segments.entries()){
+            seg.rotation.x=.42*Math.sin(t*.004+i-j*.74)-(hit?.13:0);
+            seg.rotation.y=.23*Math.cos(t*.002+i+j);
+          }
+        });
+        monster.userData.net.scale.setScalar(.8+m.hp*.025+.04*Math.sin(t*.006));
+        monster.userData.net.material.opacity=hit?.8:.32;
+        if(rivalHit!==m.hp){
+          rivalHit=m.hp;splash(PX-7,-23,16,2);tone(340,0,.16,.09,'triangle',690);
+        }
+        if(d>15)return 'Acércate al bote del Puerto · '+Math.ceil(d)+' m';
+        if(live){
+          const wait=m.last===id;
+          task={l:wait?'Turno de tu compañero':hit?'¡Tirar de la red!':'Prepara la red',
+            f:()=>{if(hit&&!wait)friends.objective('strike')}};
+        }
+        return m.last===id?'Turno de tu compañero':hit?'¡Tira ahora!':'Espera la ola';
+      }
+      return '';
+    }
+    function modelsAt(k){
+      switch(k){
+        case 'patos':return pat5;
+        case 'latas':return lat;
+        case 'globos':return glo;
+        case 'topos':return top5;
+        case 'basquet':return [aroG,balo];
+        case 'agua':return [blan,...cer.map(c=>c.a)];
+        case 'mazo':return [dis];
+        case 'ruleta':return [rulG];
+        case 'cerditos':return cer.map(c=>c.m);
+        default:return [];
+      }
+    }
+    function standSnapshot(){
+      if(area!=='feria')return;
+      const k=fer.g?.k||(fer.rul?'ruleta':null);
+      if(!Object.hasOwn(boothNames,k))return;
+      const values=[fer.g?.pt||0];
+      for(const m of modelsAt(k)){
+        values.push(m.visible?1:0,...[m.position.x,m.position.y,m.position.z,m.rotation.z,m.rotation.y].map(n=>Math.round(n*100)/100));
+      }
+      return {k,values};
+    }
+    const viewed=new Set();
+    function observeStands(rows){
+      if(area!=='feria')rows=[];
+      const used=new Set();
+      for(const {k,values} of rows){
+        if(used.has(k)||k===fer.g?.k||(k==='ruleta'&&fer.rul))continue;
+        const models=modelsAt(k);
+        if(values.length!==1+models.length*6)continue;
+        used.add(k);
+        models.forEach((m,i)=>{
+          const j=1+i*6;
+          m.visible=!!values[j];
+          m.position.set(values[j+1],values[j+2],values[j+3]);
+          m.rotation.z=values[j+4];m.rotation.y=values[j+5];
+        });
+      }
+      for(const k of viewed){
+        if(used.has(k)||fer.g?.k===k)continue;
+        if(k==='latas')lat.forEach(m=>{m.userData.on=0;m.visible=true});
+        if(k==='basquet')balo.visible=false;
+        if(k==='mazo')dis.position.y=1;
+      }
+      viewed.clear();for(const k of used)viewed.add(k);
+    }
+    // El pasajero conserva el lugar y el bote con los que llegó.
+    let passage=null;
+    const finishes=['#ff6a4d','#16afa9','#f5b731','#b692db','#348466','#345582'];
+    const hulls=[boat.children[0]];
+    function paintHull(model,index){
+      if(!Number.isInteger(index)||!finishes[index])index=0;
+      if(model.userData.finish===index)return;
+      hulls[index] ||= hull(finishes[index],'#fff6dc');
+      const old=model.children[0],part=hulls[index].clone();
+      model.remove(old);
+      model.add(part);
+      model.children.pop();
+      model.children.unshift(part);
+      model.userData.finish=index;
+    }
+    function deckSpot(g,index,x,y,z,yaw){
+      const dz=index===1?.68:-1.43;
+      g.position.set(x+Math.sin(yaw)*dz,y+.04,z+Math.cos(yaw)*dz);
+      g.rotation.set(0,yaw,0);
+      const {l1,l2,a1,a2}=g===hero?{l1:lL,l2:lR,a1:aL,a2:aR}:g.userData;
+      l1.rotation.x=l2.rotation.x=-1.42;
+      a1.rotation.x=a2.rotation.x=-.55;
+    }
+    function leavePassenger(returning=false){
+      if(!passage)return;
+      const {back,local}=passage;
+      const point=returning?null:exitSpot();
+      passage=null;
+      boatOn=false;
+      boat.visible=true;
+      Object.assign(bt0,local);
+      Object.assign(pl,point||back,{v:0});
+      snap();
+      if(!returning)toast(point?'Ya estás en tierra.':'De vuelta al punto de embarque.');
+    }
+    function followPilot(state,dt){
+      if(!passage)return;
+      if(!state || area!==passage.area){leavePassenger();return}
+      const [x,z,yaw,v,row]=state,k=1-Math.exp(-dt*12);
+      bt0.x=lerp(bt0.x,x,k);bt0.z=lerp(bt0.z,z,k);
+      bt0.yaw+=adiff(yaw,bt0.yaw)*k;bt0.v=v;bt0.row=row;
+      pl.x=bt0.x;pl.z=bt0.z;pl.yaw=bt0.yaw;pl.v=0;
+      if(dragT<=0)cy+=adiff(bt0.yaw+Math.PI,cy)*(1-Math.exp(-dt*1.6));
+    }
+    function wake(x,z,yaw,speed,owner,t){
+      if(Math.abs(speed)<1.4 || (owner.wakeAt||0)>t)return;
+      owner.wakeAt=t+.19;
+      const s=Math.sin(yaw),c=Math.cos(yaw);
+      for(const side of [-1,1])ring(x-s*1.65+c*side*.62,z-c*1.65-s*side*.62,.86,1.05);
+    }
+    let omen=null,eventSlot=-1;
+    function eventStep(time){
+      const slot=Math.floor(time/88000),n=nextEvent(time);
+      if(eventSlot!==slot&&mode==='play'&&!tut){
+        eventSlot=slot;
+        if([0,1,3,4].includes(n))toast(agenda(time).split(' · ')[0]+' · Mira la agenda en Amigos',4);
+      }
+      const visible=area==='lago' && (n===1||n===4) && mode!=='title' && !tut;
+      if(!visible){if(omen)omen.visible=false;return}
+      if(!omen){
+        omen=fishMesh(byId('abuelo'));
+        omen.scale.setScalar(2.9);
+        scene.add(omen);
+      }
+      omen.visible=true;
+      const a=time*.00065;
+      omen.position.set(11+Math.cos(a)*4,-.16+Math.max(0,Math.sin(2*a))**10*1.25,PZ-30+Math.sin(a)*4);
+      omen.rotation.y=-a;
+      omen.rotation.z=.28*Math.cos(2*a);
+      if(omen.position.y>.35)wake(omen.position.x,omen.position.z,-a,3,omen.userData,U.time.value);
+    }
+    const crewWorld={
+      myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,
+      feed:()=>scenery.feed(),
+      fireworks:time=>{if(area==='feria')fer.sharedFire=time+6500},
+      paint(index){
+        if(Number.isInteger(index)&&finishes[index]){
+          S.paint=index;paintHull(boat,index);save();
+        }
+        return Number.isInteger(S.paint)&&finishes[S.paint]?S.paint:0;
+      },
+      vessel(){
+        if(!boatOn||passage||G||!['lago','puerto'].includes(area))return null;
+        return [bt0.x,bt0.z,bt0.yaw,bt0.v,bt0.row%TAU,this.paint()].map(n=>Math.round(n*100)/100);
+      },
+      pilot:()=>passage?.id||'',
+      canJoin:a=>a===area&&!boatOn&&!tut&&!nad.on&&!sailing&&!seat,
+      embark(pass,state){
+        if(!this.canJoin(pass.area)||!state||!free())return false;
+        passage={...pass,back:{x:pl.x,z:pl.z,yaw:pl.yaw},local:{...bt0}};
+        boatOn=true;boat.visible=false;
+        followPilot(state,2);
+        snap();toast('A bordo. Puedes bajar con F o desde el botón de acción.',4);
+        return true;
+      },
+      followPilot,disembark:leavePassenger,
+      vesselPose(model,state,dt){
+        const [x,z,yaw,speed,row,paint]=state,k=1-Math.exp(-dt*12);
+        paintHull(model,paint);
+        if(Math.hypot(x-model.position.x,z-model.position.z)>9){
+          model.position.set(x,0,z);model.rotation.y=yaw;
+        }
+        model.position.x=lerp(model.position.x,x,k);
+        model.position.z=lerp(model.position.z,z,k);
+        model.position.y=waterY(model.position.x,model.position.z)-.02;
+        model.rotation.y+=adiff(yaw,model.rotation.y)*k;
+        model.rotation.x=-speed*.008;
+        for(const i of [1,2]){
+          const sign=i===1?-1:1;
+          model.children[i].rotation.set(0,Math.cos(row*2)*.5*sign,sign*(-.22+Math.sin(row*2)*.17));
+        }
+        wake(x,z,yaw,speed,model.userData,U.time.value);
+      },
+      passengerPose(g,pass,target){
+        if(!target)return;
+        deckSpot(g,pass.seat,target.position.x,target.position.y,target.position.z,target.rotation.y);
+      },
+      localBoat:()=>boat,
+      inventory(){
+        return [...S.bag.map(q=>['fish',q.id,q.cm]),...Object.keys(BAITS).filter(k=>S.bait[k]>0).map(k=>['bait',k,1])];
+      },
+      catalog:()=>[...FISH.map(f=>['fish',f.id,1]),...Object.keys(BAITS).map(k=>['bait',k,1])],
+      valid(t,any=false){
+        if(!t)return false;
+        if(t[0]==='bait')return Object.hasOwn(BAITS,t[1])&&t[2]===1;
+        const f=byId(t[1]);
+        return !!f && (any || t[2]>=f.cm[0]&&t[2]<=f.cm[1]);
+      },
+      owned(t,any=false){
+        return this.inventory().find(v=>t[0]===v[0]&&t[1]===v[1]&&(any||v[2]===t[2]));
+      },
+      describe(t,any=false){
+        return t[0]==='fish'?byId(t[1]).n+(any?'':' · '+t[2]+' cm'):BAITS[t[1]].n;
+      },
+      transfer(out,incoming){
+        if((out&&!this.owned(out))||(incoming&&!this.valid(incoming)))return false;
+        if(out?.[0]==='fish')S.bag.splice(S.bag.findIndex(v=>v.id===out[1]&&v.cm===out[2]),1);
+        else if(out)S.bait[out[1]]--;
+        if(incoming?.[0]==='fish')S.bag.push({id:incoming[1],cm:incoming[2]});
+        else if(incoming)S.bait[incoming[1]]=(S.bait[incoming[1]]||0)+1;
+        goal();save();return true;
+      },
+      agenda,boothNames,stand:standSnapshot,observe:observeStands,
+      adventure,prize(k){
+        const n=k==='ruta'?180:120;
+        S.coins+=n;goal();save();
+        toast('¡Misión completada! +'+n+' monedas para cada participante.',6);
+      }
+    };
+    paintHull(boat,crewWorld.paint());
     const friends = makeFriends({
+      world:crewWorld,
       T,scene,cam,boat,person,characters:CHARS,clothes:ROPA,toast,
       seatPeer,takeSeat:r=>monta(r.k,r),handsUp:()=>!!fer.ride?.up,
       myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,remotePose,
@@ -24064,6 +25079,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     addEventListener('resize', size);
     size();
     function tick(dt) {
+      friends.follow(dt);
       U.time.value += dt;
       if (!panelOn) {
         if (mode !== 'title') skyStep(mode === 'show' || mode === 'foto' || mode === 'edit' ? 0 : dt);
@@ -24078,12 +25094,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           pose(dt);
         }
       }
+      if(passage){
+        deckSpot(hero,passage.seat,bt0.x,boat.position.y,bt0.z,bt0.yaw);
+        rod.visible=false;
+      }
       ambient(dt);
       camera(dt);
       U.feet.value.set(pl.x,pl.z);
-      scenery.step({area,pl,time:U.time.value,dt,night:skyU.night.value,rain:U.rain.value,
+      scenery.step({sharedTime:sharedNow?.()/1000,area,pl,time:U.time.value,dt,night:skyU.night.value,rain:U.rain.value,
         quality:lvl,house:casaG,mode,hero,boat:boatOn,swimming:nad.on||!!seat,rarity:reaction.rarity,tide,storm:brv.tor});
+      if(sharedNow)eventStep(sharedNow());
+      else if(omen)omen.visible=false;
       friends.step(dt,area,mode);
+      guideStep();
       if (mode !== 'title' && mode !== 'foto' && mode !== 'edit') hud(dt);
       music(dt);
     }
@@ -24283,7 +25306,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     });
     window.lago = {
       friends: friends.count,
-      weather:()=>wx, visiting, neighborHouses, vago, caba, cabs,
+      passenger:()=>passage?.seat, weather:()=>wx, visiting, neighborHouses, vago, caba, cabs,
       hero,
       cam3: cam,
       lat,

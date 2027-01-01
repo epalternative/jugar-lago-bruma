@@ -226,9 +226,62 @@ function makeScenery({T, scene, P, mk, box, cyl, height, hash, PZ, IX, PX, PTZ, 
     dust.push(s);
   }
   const burst = Array.from({length:18},()=>halo(scene,0xffce5a,true));
-  let displayTime=0, wake=0;
-  function step({area,pl,time,dt,night,rain,quality,house,mode,hero,boat,swimming,rarity,tide,storm}) {
-    const t=still?0:time;
+  // Un solo lote para las dos franjas de espuma. Las crestas se quedan donde
+  // pasó el casco y se abren hacia los lados aunque el bote ya esté girando.
+  const foamCount = phone ? 24 : 42;
+  const foam = new T.InstancedMesh(pebble, new T.MeshBasicMaterial({
+    transparent:true, opacity:.68, color:0xd6fff4, depthWrite:false,
+  }), foamCount);
+  const wakes = Array.from({length:foamCount/2},()=>({age:3}));
+  const crest = new T.Object3D();
+  let lastBoat = null, wakeIndex = 0, wakeDistance = 0;
+  foam.frustumCulled = false;
+  foam.visible = false;
+  scene.add(foam);
+  function wakeStep(area, pl, boat, dt, quality) {
+    if (still || quality===3 || (area!=='puerto' && area!=='lago')) {
+      if (foam.visible) for (const wave of wakes) wave.age=3;
+      foam.visible = false;
+      lastBoat = null;
+      wakeDistance=0;
+      return;
+    }
+    if (!boat && !foam.visible) { lastBoat=null; return; }
+    if (boat && lastBoat && lastBoat.area===area) {
+      const dx=pl.x-lastBoat.x, dz=pl.z-lastBoat.z, d=Math.hypot(dx,dz);
+      if (d<2 && d>dt*1.1 && (wakeDistance+=d)>.47) {
+        wakeDistance=0;
+        Object.assign(wakes[wakeIndex++%wakes.length], {
+          area, age:0, x:pl.x-dx/d*1.42,z:pl.z-dz/d*1.42,yaw:Math.atan2(dx,dz),
+        });
+      }
+    }
+    lastBoat=boat?{x:pl.x,z:pl.z,area}:null;
+    let i=0;
+    for(const wave of wakes) {
+      if((wave.age+=dt)>1.6 || wave.area!==area)continue;
+      const f=wave.age/1.6, offset=.48+1.65*f;
+      for(const side of [-1,1]) {
+        crest.position.set(wave.x+side*cos(wave.yaw)*offset,.078+.045*sin(f*PI),wave.z-side*sin(wave.yaw)*offset);
+        crest.rotation.y=wave.yaw-side*.44;
+        crest.scale.set(.105*(1-f),.05*(1-f),(.34+f*.38)*(1-f));
+        crest.updateMatrix();
+        foam.setMatrixAt(i++,crest.matrix);
+      }
+    }
+    foam.visible=!!i;
+    foam.count=i;
+    if (i) foam.instanceMatrix.needsUpdate=true;
+  }
+  let displayTime=0, wake=0, lastTime;
+  function step({area,pl,time,dt,night,rain,quality,house,mode,hero,boat,swimming,rarity,tide,storm,sharedTime}) {
+    const synced=Number.isFinite(sharedTime);
+    const t=still?0:synced?sharedTime:time;
+    // El tiempo de la comida sigue transcurriendo incluso en otra isla o pestaña.
+    const elapsed = synced && Number.isFinite(lastTime) ? Math.max(0,sharedTime-lastTime) : dt;
+    lastTime=sharedTime;
+    food=Math.max(0,food-elapsed);
+    wakeStep(area,pl,boat,dt,quality);
     for(const a in zones)zones[a].visible=a===area;
     shadow.visible=hero.visible && !boat && !swimming && !['title','viaje','edit'].includes(mode) && area!=='mar';
     if(shadow.visible) {
@@ -237,7 +290,6 @@ function makeScenery({T, scene, P, mk, box, cyl, height, hash, PZ, IX, PX, PTZ, 
     }
     if (lake.visible) {
       bottle.rotation.y=sin(t*.93)*.27;
-      food=Math.max(0,food-dt);
       const feeding=Math.min(1,food/3,(12-food)/3);
       const blend=feeding*feeding*(3-2*feeding);
       grain.visible=food>3;
