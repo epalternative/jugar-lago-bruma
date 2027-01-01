@@ -15,12 +15,14 @@ const lagoRoom = (() => {
       for(const storage of ['sessionStorage','localStorage']){
         try{window[storage].setItem(key,JSON.stringify(room));stored=true}catch{}
       }
+      if(stored)dispatchEvent(new Event('lago-room-change'));
       return stored;
     },
     forget(code){
       for(const storage of ['sessionStorage','localStorage']){
         try{if(read(storage)?.code===code)window[storage].removeItem(key)}catch{}
       }
+      dispatchEvent(new Event('lago-room-change'));
     }
   };
 })();
@@ -201,5 +203,6 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
       status('Para jugar sin conexión, abre el juego de nuevo cuando tengas internet.');
     });
   }
-  return {show,recover};
+  const cloud=setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique,warnings});
+  return {show,recover,changed:cloud.changed};
 }

@@ -1,3 +1,9 @@
+#cloud { border-block:1px solid #bb9a66; padding:0 0 10px; }
+#cloud summary { cursor:pointer; font-weight:700; padding:10px 0; }
+#cloud input { width:100%; font:16px monospace; padding:10px; border:1px solid #aa905f; border-radius:8px; background:#fffdf6; color:#153d42; user-select:text; }
+#appPanel #cloudCreate,#appPanel #cloudJoin { background:var(--gold); color:var(--ink); }
+#appPanel #cloudOff { background:#ead9af; color:var(--ink); }
+#cloudStatus { font-weight:700; }
 #rooms {
   width: min(92vw, 420px);
   padding: 22px;

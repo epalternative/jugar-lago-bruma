@@ -1368,6 +1368,11 @@
     if (reason) warnings.set(kind, kind + ' sin guardar. ' + messages[reason]);
     else warnings.delete(kind);
     const el = $('saveWarning');
+    if(!warnings.size && el.hasAttribute('data-cloud')){
+      el.hidden=false;
+      el.textContent='Nube · Revisar';
+      return;
+    }
     el.hidden = !warnings.size;
     el.textContent = reason === 'conflict' ? '⚠ Revisar guardado' : '⚠ Sin guardar · Revisar';
   }
@@ -1385,7 +1390,7 @@
   const save = () => {
     if(!started)return false;
     const data=snapshotSave();
-    if(gameStore.write(data))return true;
+    if(gameStore.write(data)){app.changed();return true}
     if(warnings.has('Partida'))app.recover(data);
     return false;
   };
@@ -1933,8 +1938,17 @@
     const canvas = $('c'),
       rend = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     const phone = matchMedia('(pointer:coarse)').matches;
-    let dpr = Math.min(devicePixelRatio || 1, phone ? 1.4 : 1.75);
-    rend.setPixelRatio(dpr);
+    const filtering=Math.min(8,rend.capabilities.getMaxAnisotropy());
+    let renderScale=1;
+    function pixelRatio(){
+      const compact=phone && Math.min(innerWidth,innerHeight)<600;
+      const native=devicePixelRatio||1;
+      // Limitar el total de píxeles en vez de tratar una tableta como un teléfono.
+      const budget=Math.sqrt(4200000/Math.max(1,innerWidth*innerHeight));
+      const target=compact?Math.min(native,1.4):Math.min(2,Math.max(1.15,native));
+      return Math.max(.5,Math.min(budget,target*renderScale));
+    }
+    rend.setPixelRatio(pixelRatio());
     rend.shadowMap.enabled = true;
     rend.shadowMap.type = T.PCFSoftShadowMap;
     const scene = new T.Scene(),
@@ -1978,7 +1992,7 @@
       const t = new T.CanvasTexture(c);
       t.wrapS = t.wrapT = T.RepeatWrapping;
       t.colorSpace = T.SRGBColorSpace;
-      t.anisotropy = 4;
+      t.anisotropy = filtering;
       return t;
     })();
 
@@ -2740,6 +2754,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       t.colorSpace = T.SRGBColorSpace;
       return t;
     })();
+    hojaT.anisotropy=filtering;
     const hojaMat = sway(
       new T.MeshToonMaterial({ vertexColors: true, gradientMap: G3, map: hojaT, alphaTest: 0.45, side: T.DoubleSide }),
       '.026',
@@ -13618,6 +13633,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           q.stroke();
         }
         const tx = new T.CanvasTexture(cv);
+        tx.anisotropy=filtering;
         tx.colorSpace = T.SRGBColorSpace;
         const m = new T.Mesh(g, new T.MeshToonMaterial({ map: tx, side: T.DoubleSide, gradientMap: toon.gradientMap }));
         m.position.set(x, y, z);
@@ -15501,7 +15517,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       q.fillText(tx, 256, cv.height * 0.54);
       const t = new T.CanvasTexture(cv);
       t.colorSpace = T.SRGBColorSpace;
-      t.anisotropy = 4;
+      t.anisotropy = filtering;
       return new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t }));
     };
     // vía de la montaña rusa
@@ -20691,7 +20707,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const FMAX = 30;
     const photoStore = openLagoStore('lago-bruma-fotos', Array.isArray, (reason) => warnSave('Álbum', reason));
     const FOTOS = photoStore.value || [];
-    const fSave = () => photoStore.write(FOTOS);
+    const fSave = () => {
+      if(!photoStore.write(FOTOS))return false;
+      app.changed();
+      return true;
+    };
     // La elección se conserva en el álbum. La partida nunca duplica el JPEG.
     let photoMat, memoryURL;
     function memoryMaterial() {
@@ -25509,8 +25529,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Bucle */
     function size() {
       mirrorArea = '';
-      rend.setPixelRatio(dpr);
-      rend.setSize(innerWidth, innerHeight, false);
+      rend.setDrawingBufferSize(innerWidth,innerHeight,pixelRatio());
       cam.aspect = innerWidth / innerHeight;
       cam.fov = innerWidth < innerHeight ? 64 : 52;
       cam.updateProjectionMatrix();
@@ -25561,8 +25580,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         [0.66, 320, 1024, 0.4],
         [0.52, 224, 0, 0.22],
       ],
-      QN = ['Alta', 'Media', 'Baja', 'Mínima'],
-      dpr0 = dpr;
+      QN = ['Alta', 'Media', 'Baja', 'Mínima'];
     thin.forEach((m) => (m.userData.n = m.count));
     let last = 0,
       ema = 16,
@@ -25581,9 +25599,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       uDet.value = l < 3 ? 1 : 0;
       const [q, rf, sh, g] = QL[l];
       // En automático reducir reflejos, sombras y hierba antes de perder nitidez.
-      // Conservar el mínimo original como último recurso en equipos modestos.
-      const scale = S.q === 'auto' && (l === 1 || l === 2) ? QL[l - 1][0] : q;
-      dpr = Math.max(0.5, dpr0 * scale);
+      renderScale = S.q === 'auto' ? [1,1,.86,.72][l] : q;
       refl.setSize(rf, rf);
       sun.castShadow = sh > 0;
       if (sh && sun.shadow.mapSize.x !== sh) {

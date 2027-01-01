@@ -1,0 +1,233 @@
+// La clave solo se introduce al vincular. Las revisiones evitan que una
+// partida sin conexión sobrescriba cambios de otro dispositivo.
+function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique,warnings}){
+  const $=id=>document.getElementById(id);
+  const endpoint='https://lago-bruma-salas.epenalba0.workers.dev/cloud';
+  const account='lago-bruma-cloud-1', photos='lago-bruma-fotos';
+  const encode=s=>new TextEncoder().encode(s);
+  const hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
+  const hash=async s=>hex(await crypto.subtle.digest('SHA-256',encode(s)));
+  const read=()=>JSON.parse(localStorage.getItem(account));
+  let user=null,busy=false,queued=false,conflict=null,paused=false,timer,albumCache;
+  try{
+    const saved=read();
+    if(typeof saved?.secret==='string' && /^[a-f0-9]{32}$/.test(saved.secret) &&
+      Number.isSafeInteger(saved.version) && saved.version>0)user=saved;
+  }catch{}
+  function display(){
+    $('cloudStart').hidden=!!user;
+    $('cloudLinked').hidden=!user;
+    $('cloudConflict').hidden=!conflict;
+    $('cloudKey').value=user && $('cloudSecret').open?user.secret.match(/.{4}/g).join('-'):'';
+    for(const b of $('cloud').querySelectorAll('button'))b.disabled=busy;
+  }
+  function status(text,alert=false){
+    $('cloudStatus').textContent=text;
+    $('saveWarning').toggleAttribute('data-cloud',alert);
+    if(alert){
+      $('saveWarning').hidden=false;
+      $('saveWarning').textContent='Nube · Revisar';
+    }else if(!warnings.size && $('saveWarning').textContent==='Nube · Revisar')$('saveWarning').hidden=true;
+  }
+  function check(ok,message='El guardado cambió. Abre de nuevo el juego para revisarlo.'){
+    if(!ok)throw new Error(message);
+  }
+  function current(){
+    check(!paused && JSON.stringify(read())===JSON.stringify(user) && store.current() && !warnings.size);
+  }
+  function capture(){
+    return {
+      raw:localStorage.getItem(key),
+      album:localStorage.getItem(photos)||'[]',
+      room:JSON.stringify(lagoRoom.last()||null)
+    };
+  }
+  function unchanged(before){
+    current();
+    const now=capture();
+    check(now.raw===before.raw && now.album===before.album && now.room===before.room);
+  }
+  async function credentials(secret){
+    const material=await crypto.subtle.digest('SHA-256',encode('lago/data/'+secret));
+    const aes=await crypto.subtle.importKey('raw',material,'AES-GCM',false,['encrypt','decrypt']);
+    const auth=await hash('lago/auth/'+secret);
+    const params=(iv,label)=>({name:'AES-GCM',iv,additionalData:encode(label)});
+    return {
+      auth,
+      async seal(text,label){
+        const iv=crypto.getRandomValues(new Uint8Array(12));
+        return new Blob([iv,await crypto.subtle.encrypt(params(iv,label),aes,encode(text))]);
+      },
+      async open(bytes,label){
+        return new TextDecoder().decode(await crypto.subtle.decrypt(params(bytes.slice(0,12),label),aes,bytes.slice(12)));
+      }
+    };
+  }
+  async function request(auth,version,album,game,images){
+    const body=game?new Blob(images?[game,images]:[game]):null;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),body?.size>60000?45000:15000);
+    try{
+      const res=await fetch(endpoint,{method:'POST',cache:'no-store',credentials:'omit',
+        signal:controller.signal,referrerPolicy:'no-referrer',keepalive:!!body && body.size<60000,
+        headers:{Authorization:'Bearer '+auth,'X-Version':String(version),'X-Album':album,'X-Game':String(game?.size||0)},body});
+      if(res.status===404)throw Error('No se encontró la partida. Revisa tu clave personal.');
+      if(res.status===413)throw Error('La partida supera el espacio disponible en la nube.');
+      if(res.status===409)return {stale:true};
+      check(res.ok,'La nube no está disponible. Se conserva tu partida local.');
+      return {version:Number(res.headers.get('X-Version')),size:Number(res.headers.get('X-Game')),
+        album:res.headers.get('X-Album'),bytes:new Uint8Array(await res.arrayBuffer())};
+    }finally{clearTimeout(timeout)}
+  }
+  function parse(raw){
+    return JSON.parse(raw,(k,v)=>{
+      check(!['__proto__','constructor','prototype'].includes(k) && !/[<>"'&]/.test(k) &&
+        !(typeof v==='string' && /[<>"'&]/.test(v)),'Formato de partida incompatible.');
+      return v;
+    });
+  }
+  function validate(data,images,room){
+    check(data?.v===1 && Number.isFinite(data.coins) && Array.isArray(data.bag) &&
+      data.bag.every(f=>validFish(f.id)&&Number.isFinite(f.cm)) && data.bait && data.album &&
+      data.fit && Array.isArray(data.ords) && [0,1,2].includes(data.rod) &&
+      ['auto',0,1,2,3,undefined].includes(data.q) && Array.isArray(images) && images.length<=30 &&
+      images.every(f=>typeof f.c==='string' && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(f.u)) &&
+      (!room || (/^[a-f0-9]{24}$/.test(room.code) && /^[\p{L}\p{N} ._-]{1,18}$/u.test(room.nick))),
+      'Partida incompatible. El guardado local sigue intacto.');
+  }
+  function remember(meta){
+    localStorage.setItem(account,JSON.stringify(meta));
+    user=meta;
+    conflict=null;
+    status('Sincronizada · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+  }
+  async function sync(mode='check',secret=user?.secret){
+    if(paused || !secret)return;
+    if(busy){queued=true;return}
+    if(conflict && !['push','pull','check'].includes(mode))return;
+    busy=true;
+    display();
+    status('Sincronizando…',!!conflict);
+    try{
+      current();
+      const local=capture(), creating=mode==='create', linking=mode==='link';
+      check(local.raw || linking || creating,'No se encontró el guardado local. Vuelve a vincular tu clave.');
+      const raw=local.raw||JSON.stringify(snapshot());
+      const room=JSON.parse(local.room);
+      const game=JSON.stringify({data:JSON.parse(raw),room:room?{code:room.code,nick:room.nick}:null});
+      const base=await hash(game);
+      if(albumCache?.raw!==local.album||albumCache.secret!==secret)
+        albumCache={raw:local.album,secret,id:await hash('lago/photos/'+secret+local.album)};
+      const album=albumCache.id;
+      const dirty=base!==user?.base || album!==user?.album;
+      if(mode==='save' && !dirty){status('Sincronizada');return}
+      const crypt=await credentials(secret);
+      const version=mode==='push'?conflict.version:user?.version||0;
+      const previous=mode==='push'?conflict.album:user?.album;
+      if(mode==='push' || (dirty && !linking && mode!=='pull' && !conflict)){
+        validate(parse(raw),album===previous?[]:parse(local.album),room);
+        const payload=await crypt.seal(game,'game/'+(version+1)+'/'+album);
+        const images=album===previous?null:await crypt.seal(local.album,'photos/'+album);
+        current();
+        const sent=await request(crypt.auth,version,album,payload,images);
+        if(!sent.stale){
+          current();
+          check(sent.version===version+1);
+          if(!local.raw){unchanged(local);check(store.write(JSON.parse(raw)))}
+          remember({secret,version:sent.version,base,album});
+          if(creating)$('cloudSecret').open=true;
+          return;
+        }
+      }
+      const remote=await request(crypt.auth,user?.version||0,album);
+      current();
+      if(!remote.bytes.length){status('Sincronizada');return}
+      const decoded=await crypt.open(remote.bytes.subarray(0,remote.size),'game/'+remote.version+'/'+remote.album);
+      const {data,room:there}=parse(decoded);
+      const albumRaw=remote.album===album?local.album:await crypt.open(remote.bytes.subarray(remote.size),'photos/'+remote.album);
+      validate(data,parse(albumRaw),there);
+      const next={secret,version:remote.version,base:await hash(decoded),album:remote.album};
+      unchanged(local);
+      if(next.base===base && album===next.album && local.raw){remember(next);return}
+      if(linking){
+        if(!confirm('¿Vincular esta partida? '+describe(data)+'. Se usará también su álbum de fotos y su última sala.')) {
+          status('Solo en este dispositivo');return;
+        }
+      }else if((dirty || (playing() && mode!=='resume')) && !(mode==='pull' && conflict?.version===remote.version)){
+        conflict=next;
+        $('cloudCompare').textContent='Aquí · '+describe(JSON.parse(raw))+' / Nube · '+describe(data);
+        status('Hay dos versiones. Elige cuál conservar.',true);
+        return;
+      }
+      if(playing() && linking)throw Error('Vincula la partida desde la portada.');
+      unchanged(local);
+      const oldUser=user;
+      try{
+        if(local.raw && (linking||dirty))localStorage.setItem(unique(),local.raw);
+        if(local.album!==albumRaw && local.album!=='[]' && (linking||dirty))
+          localStorage.setItem('lago-bruma-album-rescate-'+Date.now(),local.album);
+        localStorage.setItem(photos,albumRaw);
+        localStorage.setItem(key,JSON.stringify(data));
+        if(there)check(lagoRoom.save({...there,mic:room?.code===there.code && room.mic===true}));
+        else if(room)lagoRoom.forget(room.code);
+        remember(next);
+      }catch(err){
+        user=oldUser;
+        if(local.raw)localStorage.setItem(key,local.raw);else localStorage.removeItem(key);
+        localStorage.setItem(photos,local.album);
+        if(room)lagoRoom.save(room);else if(there)lagoRoom.forget(there.code);
+        throw err;
+      }
+      paused=true;freeze();location.reload();
+    }catch(err){
+      status(err.name==='QuotaExceededError'?'Falta espacio local para guardar la partida.':
+        err.name==='Error'?err.message:'Sin sincronizar. Se conserva la partida local. Revisa tu conexión.',!!user);
+    }finally{
+      busy=false;display();
+      if(queued){queued=false;changed()}
+    }
+  }
+  function changed(){
+    if(!user||paused||conflict)return;
+    clearTimeout(timer);
+    if(document.hidden)sync('save');
+    else timer=setTimeout(()=>sync('save'),500);
+  }
+  $('cloudCreate').onclick=()=>{
+    if(!store.write(snapshot()))return;
+    sync('create',hex(crypto.getRandomValues(new Uint8Array(16))));
+  };
+  $('cloudJoin').onclick=()=>{
+    if(playing())return status('Vincula tu otra partida desde la portada antes de jugar.');
+    const secret=$('cloudInput').value.replace(/[-\s]/g,'').toLowerCase();
+    if(!/^[a-f0-9]{32}$/.test(secret))return status('Introduce los 32 caracteres de tu clave personal.');
+    sync('link',secret);
+  };
+  $('cloudSync').onclick=()=>{if(!playing()||store.write(snapshot()))sync()};
+  $('cloudPull').onclick=()=>{if(confirm('¿Usar la versión de la nube y volver a la portada?'))sync('pull')};
+  $('cloudPush').onclick=()=>{
+    if(confirm('¿Reemplazar la partida de la nube con la de este dispositivo?') && (!playing()||store.write(snapshot())))sync('push');
+  };
+  $('cloudCopy').onclick=async()=>{
+    try{await navigator.clipboard.writeText($('cloudKey').value);status('Clave copiada. Guárdala en privado.')}
+    catch{$('cloudKey').select()}
+  };
+  $('cloudSecret').ontoggle=display;
+  $('cloudOff').onclick=()=>{
+    if(!confirm('Guarda tu clave antes de desvincular. Tu partida seguirá aquí y en la nube.'))return;
+    localStorage.removeItem(account);user=conflict=albumCache=null;
+    $('cloudSecret').open=false;
+    status('Solo en este dispositivo');display();
+  };
+  $('appPanel').addEventListener('close',()=>{$('cloudSecret').open=false;$('cloudInput').value=''});
+  addEventListener('online',()=>sync());
+  addEventListener('lago-room-change',changed);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync('resume')});
+  addEventListener('pagehide',()=>{if(user)queueMicrotask(()=>sync('save'))});
+  $('go').addEventListener('click',e=>{
+    if(busy || paused || conflict){e.stopImmediatePropagation();$('appOpen').click()}
+  },true);
+  display();
+  if(user)sync();
+  return {changed};
+}

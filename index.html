@@ -9,7 +9,7 @@
     <link rel="manifest" href="./app.webmanifest" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <link rel="stylesheet" href="./style.css?v=app9" />
+    <link rel="stylesheet" href="./style.css?v=nube12" />
     <link
       href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Almendra:wght@700&display=swap"
       rel="stylesheet"
@@ -133,11 +133,38 @@
     <dialog id="appPanel" aria-labelledby="appHeading">
       <form method="dialog"><button aria-label="Cerrar">×</button></form>
       <h2 id="appHeading">Lago Bruma</h2>
+      <section id="cloud">
+        <h3>Mi partida en la nube</h3>
+        <p id="cloudStatus" role="status">Solo en este dispositivo</p>
+        <div id="cloudStart">
+          <p>Sincroniza tu progreso, fotos y última sala. Primero activa la nube donde tengas tu partida más avanzada.</p>
+          <button id="cloudCreate">Activar con esta partida</button>
+          <details><summary>Ya tengo una clave personal</summary>
+            <label for="cloudInput">Clave privada de mi otro dispositivo</label>
+            <input id="cloudInput" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <button id="cloudJoin">Vincular este dispositivo</button>
+          </details>
+        </div>
+        <div id="cloudLinked" hidden>
+          <div id="cloudConflict" hidden>
+            <p id="cloudCompare"></p>
+            <button id="cloudPull">Usar la partida de la nube</button>
+            <button id="cloudPush">Conservar la de aquí en la nube</button>
+          </div>
+          <button id="cloudSync">Sincronizar ahora</button>
+          <details id="cloudSecret"><summary>Ver mi clave personal</summary>
+            <p>Guárdala en privado. Da acceso a toda tu partida. Nunca la pegues en el chat ni la uses como código de sala.</p>
+            <input id="cloudKey" aria-label="Clave personal" readonly>
+            <button id="cloudCopy">Copiar clave personal</button>
+          </details>
+          <button id="cloudOff">Desvincular este dispositivo</button>
+        </div>
+      </section>
       <section id="appInstall">
         <h3>Jugar como aplicación</h3>
         <p id="appSteps"></p>
         <button id="installNow" hidden>Instalar Lago Bruma</button>
-        <p>La app puede empezar con almacenamiento separado. Antes de instalar, descarga tu partida e impórtala si hace falta.</p>
+        <p>Si la app empieza vacía, vincúlala con tu clave personal desde la portada. También puedes importar una copia local.</p>
       </section>
       <section id="appConflict" hidden>
         <h3>Revisar guardado</h3>
@@ -150,18 +177,19 @@
       <button id="exportGame">Descargar copia de partida</button>
       <button id="importGame">Importar mi copia</button>
       <input type="file" id="gameFile" accept=".json,application/json" hidden>
-      <p>La copia incluye el progreso y el inventario. Las fotos se quedan en este dispositivo. Importa solo archivos propios.</p>
+      <p>La copia en archivo incluye progreso e inventario. Las fotos se sincronizan solo con la nube. Importa solo archivos propios.</p>
       <div id="recoverList"></div>
       <p id="appStatus" role="status"></p>
     </dialog>
     <script src="./vendor/three.min.js"></script>
     <script src="./persistence.js?v=app9"></script>
-    <script src="./app.js?v=sala11"></script>
+    <script src="./cloud.js?v=nube12"></script>
+    <script src="./app.js?v=nube12"></script>
     <script src="./scenery.js?v=equipo5"></script>
     <script src="./voice.js?v=app9"></script>
     <script src="./crew.js?v=equipo5"></script>
     <script src="./friends.js?v=sala11"></script>
     <script src="./pack.js?v=mochila7"></script>
-    <script src="./game.js?v=app9"></script>
+    <script src="./game.js?v=nube12"></script>
   </body>
 </html>
