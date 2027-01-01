@@ -1955,4 +1955,31 @@ body:has(#voiceRoom.speaking) #menu :is(#bFriends, #bMenu):not([aria-expanded="t
 #rooms #challenges button{padding:10px 5px}
 #rooms #quitRoomGame{grid-column:1/-1}
 
-#voiceLive { position:fixed; z-index:12; bottom:max(10px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); padding:7px 12px; color:#fff6dc; background:#923b32; border:2px solid #fff6dc; font-size:13px; white-space:nowrap; }
+#voiceLive {
+  position:fixed; top:calc(77px + env(safe-area-inset-top,0px)); right:16px;
+  z-index:12; padding:7px 12px; color:#fff6dc; background:#923b32;
+  border:2px solid #fff6dc; font-size:13px; white-space:nowrap;
+}
+#voiceLive[hidden] { display:none; }
+@media(max-width:1199px), (pointer:coarse) {
+  body:has(#menu.open) #voiceLive { right:216px; }
+}
+@media(max-width:600px), (max-height:500px) {
+  #voiceLive { right:10px; top:calc(72px + env(safe-area-inset-top,0px)); width:42px; height:42px; padding:0; font-size:0; }
+  #voiceLive::before { content:""; display:inline-block; width:9px; height:16px; border-radius:8px; background:currentColor; transform:translateY(-4px); }
+  #voiceLive::after { content:""; position:absolute; top:15px; left:10px; width:14px; height:10px; border:2px solid currentColor; border-top:none; border-radius:0 0 10px 10px; }
+  #voiceLive:not(.live) { background:#25454c; color:#ffe89b; }
+  #voiceLive:not(.live)::before { transform:translateY(-4px) rotate(45deg); }
+  body:has(#menu.open) #voiceLive { top:12px; right:10px; }
+  body:has(#voiceLive:not([hidden])) #goal { max-width:calc(100vw - 78px); }
+}
+@media(min-width:561px) and (max-height:500px) {
+  body:has(#menu.open) #voiceLive { top:78px; right:calc(100vw - 56px); }
+}
+
+@media (min-width:561px) and (max-width:600px) and (min-height:501px) {
+  body:has(#voiceLive:not([hidden])) #menu.open { top:72px; max-height:calc(100dvh - 84px); }
+}
+@media (min-width:561px) and (max-height:500px) {
+  body:has(#voiceLive:not([hidden])) #hud:has(#menu.open) #goal { display:none; }
+}

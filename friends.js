@@ -1,5 +1,5 @@
 // Una sala es opcional. No se envían ni se importan partidas.
-function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
+function makeFriends({ takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
   const $ = id => document.getElementById(id);
   const areas = {lago:'Lago', hielo:'Nevada', puerto:'Puerto', feria:'Feria', pirata:'Pirata', mar:'Mar', casa:'En casa'};
   const url = new URL(location.href);
@@ -43,6 +43,31 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
   let me, offset=0, ping=0, nextPing=0, pending='', timer, match=null, raceKey='', unread=0, lastResult='';
   const now=()=>performance.now()+offset;
   const post=msg=>{if(ready && socket?.readyState===1) socket.send(JSON.stringify(msg))};
+  const rides={montana:'Montaña rusa',rueda:'Rueda',carrusel:'Carrusel'};
+  let boarding='',seatTimer;
+  function boardRide(kind){
+    if(!ready || boarding)return;
+    boarding=kind;
+    post({type:'board',kind});
+    seatTimer=setTimeout(()=>{
+      boarding='';
+      post({type:'off'});
+      toast('No se pudo reservar asiento. Inténtalo otra vez.');
+    },6000);
+  }
+  function rider(p,ride){
+    if(!p)return;
+    const changed=p.ride?.start!==ride?.start || p.ride?.k!==ride?.k;
+    p.ride=ride;
+    if(!changed)return;
+    if(ride && playing() && snapshot()[0]==='feria' && !dialog.open && !boarding)
+      toast(p.data[6]+' · '+rides[ride.k]+'. Puedes subir desde Amigos.',4);
+    refresh();
+  }
+  function trainStart(){
+    for(const p of peers.values())if(p.ride?.k==='montana' && p.ride.until>now())return p.ride.start;
+    return 0;
+  }
   const voice=makeVoice({post,toast});
   const names={regata:'Regata',pesca:'Torneo de pesca',duelo:'Duelo pirata',choques:'Carros chocones'};
   const arenas=k=>k==='duelo'||k==='choques';
@@ -221,6 +246,14 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='rider')rider(peers.get(m.id),m.ride);
+    if(m.type==='seat'){
+      const k=boarding;
+      boarding='';
+      clearTimeout(seatTimer);
+      if(!m.ride)toast('Espera la próxima salida de la atracción.');
+      else if(m.ride.k!==k || !canOpen() || !takeSeat(m.ride))post({type:'off'});
+    }
     if(m.type==='voice')voice.signal(m.id,m.signal);
     if(m.type==='frame' && match?.key===m.match.key){
       match=m.match;
@@ -256,7 +289,22 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
     for (const [id,p] of peers) {
       const item = document.createElement('li');
       item.textContent = p.data[6]+' · '+(p.data[5]===5?'Llegando…':areas[p.data[0]]);
-      if(p.house && playing() && !visiting()){
+      if(p.ride && p.ride.until>now()){
+        item.textContent=p.data[6]+' · '+rides[p.ride.k];
+        if(playing() && snapshot()[0]==='feria' && (p.ride.k!=='montana'||now()+800<p.ride.start)){
+          const join=document.createElement('button');
+          join.type='button';
+          join.textContent='Subirme · 5';
+          join.className='joinRide';
+          join.onclick=()=>{
+            const k=p.ride.k;
+            dialog.addEventListener('close',()=>boardRide(k),{once:true});
+            dialog.close();
+          };
+          item.append(join);
+        }
+      }
+      if(!p.ride && p.house && playing() && !visiting()){
         const btn=document.createElement('button');
         btn.type='button';
         btn.textContent='Visitar casa';
@@ -330,7 +378,7 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
     const c=clothes[k];
     return c.o[Object.hasOwn(c.o,v) ? v : c.base];
   };
-  function receive(id,data,inside,house,{lot,cast,social}) {
+  function receive(id,data,inside,house,{lot,cast,social,ride}) {
     let p=peers.get(id);
     const [a,x,y,z,r,,name,who,coat,pant,hat,scarf]=data;
     const look=data.slice(7).join('/');
@@ -361,6 +409,7 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
     }
     p.inside=inside; p.house=house;
     Object.assign(p,{id,data,lot,cast,social});
+    rider(p,ride);
     if(landChanged)lots();
     if(changed) refresh();
   }
@@ -371,6 +420,7 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
     socket=null;
     old?.close();
     ready=false;
+    clearTimeout(seatTimer);boarding="";
     voice.disconnect();
     active="";leaveArena();
     syncLots([]);
@@ -461,7 +511,7 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
       post({type:'clock'});
     }
     if(active && match.start<=now+offset)post({type:'input',key:active,...arenaInput()});
-    const text=JSON.stringify({type:'move',data,lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,house:hasHome()});
+    const text=JSON.stringify({type:'move',data,up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,house:hasHome()});
     if(text!==last || now-sent>20000) {
       socket.send(text);
       last=text; sent=now;
@@ -508,7 +558,12 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
       expression[2]=.55;
       g.rotation.x=act===4?1.1:0;
       if (p.boat.visible) {p.boat.position.copy(g.position);p.boat.rotation.y=g.rotation.y;}
+      if(p.wasRiding){
+        g.rotation.z=0;
+        l1.rotation.z=l2.rotation.z=a1.rotation.z=a2.rotation.z=0;
+      }
       gear(p,id,dt);
+      p.wasRiding=area==='feria' && p.ride && now()<p.ride.until && seatPeer(g,p.ride);
       point.copy(g.position); point.y+=2.9;
       if(mode==='foto' || dialog.open || point.distanceToSquared(cam.position)>70*70)continue;
       point.project(cam);
@@ -519,7 +574,7 @@ function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,
     }
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
-  return {step,action,quitArena,
+  return {step,action,quitArena,boardRide,trainStart,offRide:()=>post({type:'off'}),
     visit(id){show();if(dialog.open)visit(id)},
     activeRace:key=>key===raceKey,
     raceEnd(key,quit){

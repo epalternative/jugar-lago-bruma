@@ -39,6 +39,8 @@ function makeVoice({ post, toast }) {
     lastUI = key;
     $('voiceState').textContent = state;
     indicator.hidden=!playing;
+    indicator.classList.toggle('live',playing && active());
+    indicator.title=state+' · Apagar voz';
     indicator.textContent=(active()?'● Micro activo':'Micro silenciado')+' · Apagar';
     indicator.setAttribute('aria-label',state+'. Apagar voz');
     root.classList.toggle('speaking', playing && active());

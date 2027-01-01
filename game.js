@@ -16966,10 +16966,60 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
     }
     /* Paseos */
-    function monta(k) {
+    // Una tabla de distancia a 60 Hz permite consultar la vía sin integrar el
+    // recorrido por separado en cada navegador. También sirve para espectadores.
+    let trainPath;
+    function trainAt(seconds){
+      if(!trainPath){
+        trainPath=[3];
+        let s=3,v=0;
+        while(s<viaL+3 && trainPath.length<3600){
+          v+=(vias(s)-v)*(1-Math.exp(-2.4/60));
+          s+=v/60;
+          trainPath.push(s);
+        }
+      }
+      const pos=clamp(seconds*60,0,trainPath.length-1);
+      const i=Math.floor(pos);
+      return lerp(trainPath[i],trainPath[i+1]??trainPath[i],pos-i);
+    }
+    function seatPeer(g,R){
+      const {a1,a2,l1,l2}=g===hero?{a1:aL,a2:aR,l1:lL,l2:lR}:g.userData;
+      l1.rotation.x=l2.rotation.x=-1.45;
+      if(R.k==='montana'){
+        const m=vago[R.i];
+        g.position.copy(m.position);
+        g.position.z+=FZ;
+        g.position.addScaledVector(v1.set(0,1,0).applyQuaternion(m.quaternion),.2);
+        g.quaternion.copy(m.quaternion);
+        const up=R.up?-2.9:-1.2;
+        a1.rotation.set(up,0,.2);
+        a2.rotation.set(up,0,-.2);
+      }else if(R.k==='rueda'){
+        const c=cabs[R.i];
+        g.position.set(c.position.x,c.position.y-1.72,FZ-18);
+        g.rotation.set(0,0,0);
+        a1.rotation.set(-.6,0,.4);
+        a2.rotation.set(-2.6+Math.sin(U.time.value*3)*.3,0,-.3);
+      }else{
+        const c=caba[R.i];
+        c.getWorldPosition(g.position);
+        g.position.y+=.98;
+        g.rotation.set(0,carG.rotation.y+c.rotation.y,0);
+        l1.rotation.set(-1,0,.55);
+        l2.rotation.set(-1,0,-.55);
+        a1.rotation.x=a2.rotation.x=-1.1;
+      }
+      return true;
+    }
+    function monta(k,reservation=null) {
+      if(fer.ride||fer.g||busy||area!=='feria')return false;
+      if(!reservation && sharedNow)return friends.boardRide(k);
+      if(reservation && S.coins<5){toast('Necesitas 5 monedas para subir.');return false}
+      const clock=sharedNow;
       fade(() => {
         cobra(5);
-        fer.ride = { k, t: 0, s: 3, v: 0, g: 0 };
+        fer.ride = { k, t: 0, s: 3, v: 0, g: 0, ...reservation, clock };
         if (k === 'montana') fer.tS = 3;
         cp = 0.18;
         pl.v = 0;
@@ -16982,6 +17032,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           3,
         );
       });
+      return true;
     }
     function baja() {
       const k = fer.ride.k;
@@ -16989,6 +17040,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       fer.ride.sal = 1;
       const b = k === 'montana' ? 4 + Math.min(12, Math.round(fer.ride.g * 2)) : 3;
       fade(() => {
+        if(fer.ride?.clock)friends.offRide();
         fer.ride = null;
         fer.duro = 0;
         const q = { montana: [24.6, 2, -Math.PI / 2], rueda: [-44, -13.6, 0], carrusel: [0, -14.4, 0] }[k];
@@ -17137,6 +17189,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       [72, 1],
     ];
     function ferFuera() {
+      if(fer.ride?.clock)friends.offRide();
       if(fer.g?.online)friends.quitArena();
       Object.assign(fer, { g: null, ride: null, duro: 0, rul: null });
       $('hud').classList.remove('jg');
@@ -17150,7 +17203,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const g = fer.g,
         R = fer.ride;
       if (R) {
-        if (R.k === 'montana') A = { l: '¡Manos arriba!', h: 1 };
+        if (R.k === 'montana') {
+          const wait=R.clock?Math.ceil((R.start-R.clock())/1000):0;
+          A={l:wait>0?'Salida en '+wait+' s':'¡Manos arriba!',h:1};
+        }
         else A = { l: 'Bajar', f: () => !busy && baja() };
         return;
       }
@@ -17284,15 +17340,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if (R) {
         if (R.k === 'montana') {
-          viaM(R.s - 5.2, vA);
+          viaM(R.s - (R.clock?9:5.2), vA);
           o.copy(vA.position).addScaledVector(V(0, 1, 0).applyQuaternion(vA.quaternion), 2.9);
+          if(R.clock)o.addScaledVector(V(1,0,0).applyQuaternion(vA.quaternion),3.4);
           o.z += FZ;
           viaAt(R.s + 4, v1);
           ctar.set(v1.x, v1.y + 1.1, v1.z + FZ);
           fer.duro = 1;
         } else {
           const y = hero.position.y;
-          const d = R.k === 'rueda' ? 6.6 : 6.2;
+          const d = R.k === 'rueda' ? (R.clock?13:6.6) : (R.clock?9:6.2);
           o.set(
             pl.x + Math.sin(cy) * Math.cos(cp) * d,
             y + 1.4 + Math.sin(cp) * d,
@@ -17378,22 +17435,27 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         m.scale.setScalar(u.s);
       }
       // atracciones que se mueven solas
-      const vr = t * 0.14;
+      const roomClock=R?.clock || sharedNow;
+      const rideTime=roomClock ? roomClock()/1000 : t;
+      const vr = (rideTime * .14)%TAU;
       rueG.rotation.z = vr;
       cabs.forEach((c, i) => {
         const a = vr + (i * TAU) / 12;
         c.position.set(-44 + Math.cos(a) * 16, G0 + 18 + Math.sin(a) * 16, -18);
-        c.rotation.z = Math.sin(t * 1.1 + i) * 0.05;
+        c.rotation.z = Math.sin(rideTime * 1.1 + i) * 0.05;
       });
-      carG.rotation.y = t * 0.42;
-      caba.forEach((c, i) => (c.position.y = 0.62 + Math.sin(t * 2.2 + i * 1.9) * 0.24));
-      if (ju) {
+      carG.rotation.y = (rideTime * .42)%TAU;
+      caba.forEach((c, i) => (c.position.y = 0.62 + Math.sin(rideTime * 2.2 + i * 1.9) * 0.24));
+      if(roomClock && R?.k!=='montana'){
+        const start=friends.trainStart();
+        fer.tS=start?trainAt((roomClock()-start)/1000):3;
+      }else if (ju) {
         let s = fer.tS ?? 3;
         if (R && R.k === 'montana') {
           const vo = vias(s);
           R.v += (vo - R.v) * (1 - Math.exp(-dt * 2.4));
-          R.t += dt;
-          s += R.v * dt;
+          R.t=R.clock?(R.clock()-R.start)/1000:R.t+dt;
+          s=R.clock?trainAt(R.t):s+R.v*dt;
           const cae = (() => {
             viaAt(s + 2, v1);
             viaAt(s, v2);
@@ -17428,7 +17490,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       vago.forEach((m, i) => viaM((fer.tS ?? 3) - i * 2.25, m));
       if (R && ju && R.k !== 'montana') {
-        R.t += dt;
+        R.t=R.clock?(R.clock()-R.start)/1000:R.t+dt;
         if (R.k === 'rueda') {
           if (R.i === undefined) {
             let b = 9;
@@ -17444,14 +17506,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           pl.z = FZ - 18;
           pl.yaw = 0;
         } else {
-          const c = caba[0];
+          const c = caba[R.i??0];
           c.getWorldPosition(v1);
           pl.x = v1.x;
           pl.z = v1.z;
-          pl.yaw = t * 0.42 + Math.PI / 2;
+          pl.yaw = carG.rotation.y+c.rotation.y;
           if (dragT <= 0) cy += adiff(pl.yaw + Math.PI * 0.75, cy) * (1 - Math.exp(-dt * 2));
         }
         if (R.t > (R.k === 'rueda' ? 46 : 24) && !R.sal) baja();
+      }
+      if(R?.clock && ju){
+        // Corregir también el asiento local después de mover la atracción este cuadro.
+        seatPeer(hero,R);
+        pl.x=hero.position.x;pl.y=hero.position.y;pl.z=hero.position.z;
       }
       // puestos en reposo
       if (!g || g.k !== 'patos' || 1)
@@ -17598,7 +17665,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (R) {
         sent();
         if (R.k === 'montana') {
-          const m = vago[0];
+          const m = vago[R.i??0];
           hero.position.copy(m.position);
           hero.position.z += FZ;
           hero.position.addScaledVector(V(0, 1, 0).applyQuaternion(m.quaternion), 0.2);
@@ -17621,7 +17688,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           aR.rotation.set(-2.6 + Math.sin(t * 3) * 0.3, 0, -0.3);
         }
         if (R.k === 'carrusel') {
-          caba[0].getWorldPosition(v1);
+          caba[R.i??0].getWorldPosition(v1);
           hero.position.set(v1.x, v1.y + 0.98, v1.z);
           hero.rotation.set(0, pl.yaw, 0);
           lL.rotation.set(-1, 0, 0.55);
@@ -23943,6 +24010,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       CABIN,ENTRY,lampAt,shoreR,still,ring,phone,marY});
     const friends = makeFriends({
       T,scene,cam,boat,person,characters:CHARS,clothes:ROPA,toast,
+      seatPeer,takeSeat:r=>monta(r.k,r),handsUp:()=>!!fer.ride?.up,
       myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,remotePose,
       updateArena:m=>{if(arenaSession?.m.key===m.key)arenaSession.m=m},
       loc:()=>hero.position,
@@ -24215,7 +24283,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     });
     window.lago = {
       friends: friends.count,
-      weather:()=>wx, visiting, neighborHouses,
+      weather:()=>wx, visiting, neighborHouses, vago, caba, cabs,
       hero,
       cam3: cam,
       lat,
