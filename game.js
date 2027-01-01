@@ -1370,7 +1370,11 @@
   const gameStore = openLagoStore(KEY, (o) => o?.v === 1, (reason) => warnSave('Partida', reason));
   load(gameStore.value);
   let started = false;
-  const save = () => started && gameStore.write(S);
+  // La hora de una sala nunca debe sustituir al reloj personal en el guardado.
+  let personalClock = null;
+  const save = () => started && gameStore.write(
+    personalClock?.owner === S ? { ...S, hour: personalClock.hour } : S,
+  );
   addEventListener('storage', (event) => {
     if (event.key === KEY || event.key === null) gameStore.current();
   });
@@ -6488,7 +6492,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             : tideAt(S.hour + 0.2) > tide
               ? 'Marea subiendo'
               : 'Marea bajando';
-    const digCyc = () => Math.round((S.t - S.hour + 8.2) / 24) * 2 + (S.hour >= 16 || S.hour < 4 ? 1 : 0);
+    const digCyc = () => {
+      const hour = personalClock?.owner === S ? personalClock.hour : S.hour;
+      return Math.round((S.t - hour + 8.2) / 24) * 2 + (hour >= 16 || hour < 4 ? 1 : 0);
+    };
     let digC = -9,
       horn = null;
     function portStep(dt) {
@@ -7743,10 +7750,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           `<p>${p.n}: “${M.d}”</p><div class="row"><b>Oro</b><span>${gtx(k, g[2])}</span></div><div class="row"><b>Plata</b><span>${gtx(k, g[1])}</span></div><div class="row"><b>Bronce</b><span>${gtx(k, g[0])}</span></div><p>${b ? `Tu mejor marca: ${gtx(k, b.best)}, ${b.lv ? 'medalla de ' + MEDAL[b.lv].toLowerCase() : 'sin medalla'}.` : 'La primera vez que ganas cada medalla hay premio extra.'}</p><button class="big" data-g="${k}">Jugar</button>`,
       );
     }
-    function startG(k) {
+    function startG(k, race=null) {
       $('say').hidden = true;
       fade(() => {
-        G = { k, t: -3, i: 0, n: 0, c: COURSE[k], bk: { x: pl.x, z: pl.z, b: { x: bt0.x, z: bt0.z, yaw: bt0.yaw } } };
+        if (race && !friends.activeRace(race.key)) return;
+        G = { k, race, t: -3, i: 0, n: 0, c: COURSE[k], bk: { x: pl.x, z: pl.z, b: { x: bt0.x, z: bt0.z, yaw: bt0.yaw } } };
         pl.v = 0;
         if (k === 'regata') {
           boatOn = true;
@@ -7774,6 +7782,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       });
     }
     function endG(q) {
+      if (G.race) friends.raceEnd(G.race.key,q);
       const k = G.k,
         b = G.bk,
         v = k === 'cangrejos' ? G.n : G.t,
@@ -7816,7 +7825,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!G) return;
       if (busy || panelOn) return;
       const o = G.t;
-      G.t += dt;
+      G.t = G.race ? (G.race.now()-G.race.start)/1000 : G.t+dt;
       if (o < 0) {
         if (Math.ceil(o) !== Math.ceil(G.t)) tone(G.t >= 0 ? 880 : 440, 0, 0.2, 0.12, 'square');
       }
@@ -8440,8 +8449,59 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       aqF = [],
       hFire = null;
     const homeHit = (x, z) => hSol.some((q) => x > q[0] - 0.3 && x < q[2] + 0.3 && z > q[1] - 0.3 && z < q[3] + 0.3);
-    const muHas = (k) => (S.mu || []).find((o) => o.k === k),
+    // Una visita usa datos de dibujo independientes. La partida S nunca recibe
+    // muebles, especies ni preferencias del anfitrión.
+    let visit = null, pendingVisit = null;
+    const visiting = () => (pendingVisit || visit)?.id || '';
+    const furnishing = () => visit?.house || S;
+    const muHas = (k) => (furnishing().mu || []).find((o) => o.k === k),
       aqCap = () => (muHas('grande') ? 14 : 6);
+    function aquariumList(cap) {
+      return (S.aq.length ? S.aq : Object.keys(S.album))
+        .filter((id) => S.album[id] && FISH.some((f) => f.id === id)).slice(0, cap);
+    }
+    function myHome() {
+      if (!S.home || !S.lot || !S.mu) return null;
+      const round = (n) => Math.round(n * 1000) / 1000;
+      const mu = S.mu.filter((o) => o.k !== 'recuerdo' && Object.hasOwn(DECO, o.k)).slice(0, 96)
+        .map((o) => [o.k, round(o.x), round(o.z), round(adiff(o.r, 0)), round(o.y || 0)]);
+      const cap = mu.some(([k]) => k === 'grande') ? 14 : mu.some(([k]) => k === 'acuario') ? 6 : 0;
+      return { a: S.lot.a, wall: S.wall, floor: S.floor, mu, aq: cap ? aquariumList(cap) : [] };
+    }
+    function readVisit(data) {
+      if (!data || !canBuild(data.a) || typeof data.wall !== 'string' || typeof data.floor !== 'string' ||
+          !Object.hasOwn(WALLS, data.wall) || !Object.hasOwn(FLOORS, data.floor) ||
+          !Array.isArray(data.mu) || data.mu.length > 96 || !Array.isArray(data.aq) || data.aq.length > 14 ||
+          !data.aq.every((id) => FISH.some((f) => f.id === id))) return null;
+      const unique = new Set(), mu = [];
+      for (const row of data.mu) {
+        if (!Array.isArray(row) || row.length !== 5) return null;
+        const [k, x, z, r, y] = row;
+        if (typeof k !== 'string' || !Object.hasOwn(DECO, k) || k === 'recuerdo' || unique.has(k) ||
+            ![x, z, r, y].every(Number.isFinite) || Math.abs(x) > 5.51 || Math.abs(z) > 4.51 ||
+            Math.abs(r) > 3.142 || y < 0 || y > 3.7) return null;
+        if (DECO[k].uno) unique.add(k);
+        mu.push({ k, x, z, r, y });
+      }
+      return { a: data.a, wall: data.wall, floor: data.floor, mu, aq: data.aq.slice() };
+    }
+    function visitHome(id, snapshot) {
+      if (typeof id !== 'string' || !id || id.length > 64 || visiting() || !free() ||
+          tut || drill || sailing || fer.g || fer.ride || pir.du || pir.can || pir.tir || pir.nido) return false;
+      const house = readVisit(snapshot);
+      if (!house) return false;
+      pendingVisit = { id, house, back: area === 'casa' ? 3 : hereK() };
+      travel(3, null, pendingVisit);
+      return true;
+    }
+    function exitVisit() {
+      // Una desconexión puede llegar mientras se está fundiendo la pantalla.
+      pendingVisit = null;
+      if (!visit || busy || sailing) return;
+      if (mode === 'foto') photoOff();
+      if (panelOn && !$('panel').hidden) close();
+      travel(visit.back);
+    }
     // convierte las casas compradas antes de poder acomodar los muebles
     function migrateHome() {
       if (!S.home) return;
@@ -8679,6 +8739,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return '';
     }
     function startObra() {
+      if (visiting()) return toast('Sal de la visita antes de construir');
       const go = () => {
         const o = S.home ? S.lot : { w: 0, t: 0 };
         obra = { w: o.w, t: o.t, r: 0, chk: 0, g: null };
@@ -11756,7 +11817,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         $('rumbo').hidden = true;
         brv.to = 0;
         brv.tor = Math.min(brv.tor, 0.2);
-        wx = brv.tor > 0.1 ? 'nube' : wx;
+        if (!personalClock && brv.tor > 0.1) wx = 'nube';
         for (const q of cajas) {
           q.on = 1;
           q.g.visible = true;
@@ -12349,11 +12410,20 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       B.fue = 1;
       const juega = mode === 'play' && !panelOn;
       // el tiempo cambia solo: calma, aviso y tormenta
-      if (juega && B.en) {
+      if (personalClock) {
+        // La lluvia de la sala determina la tormenta. Fondear protege solo este barco.
+        const storm = wx === 'lluvia' && !B.en ? 1 : 0;
+        if (juega && storm !== B.to && !B.en) {
+          say('Capitana Mareva', storm ? 'Se viene una fea. ¡Todos con las botas puestas!' : 'Ya pasó. Cuenten los dedos.', 5);
+          if (storm) B.olaT = 12;
+        }
+        B.to = storm;
+        B.tor = B.en ? 0 : U.rain.value;
+      } else if (juega && B.en) {
         B.to = 0;
         B.t = Math.max(B.t, 25);
       }
-      if (juega && !B.en) {
+      if (!personalClock && juega && !B.en) {
         B.t -= dt;
         if (B.t < 0) {
           B.to = B.to ? 0 : 1;
@@ -12366,9 +12436,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           } else say('Capitana Mareva', 'Ya pasó. Cuenten los dedos.', 5);
         }
       }
-      B.tor += (B.to - B.tor) * (1 - Math.exp(-dt * 0.22));
-      if (!B.to && wx === 'lluvia' && B.tor < 0.6) wx = 'nube';
-      wxT = 200;
+      if (!personalClock) {
+        B.tor += (B.to - B.tor) * (1 - Math.exp(-dt * 0.22));
+        if (!B.to && wx === 'lluvia' && B.tor < 0.6) wx = 'nube';
+        wxT = 200;
+      }
       mU.amp.value = lerp(0.55, 2.5, B.tor);
       const abr = B.en ? 0.12 : 1;
       mU.off.value += dt * (B.en || B.tim ? 0 : 1.2 + B.tor);
@@ -18530,7 +18602,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     // luz, el lugar o el clima, también cuando el jugador adelanta la hora.
     let windowView, windowScene = '';
     function paintWindow() {
-      const place = S.lot?.a || 'lago',
+      const place = visit?.house.a || S.lot?.a || 'lago',
         night = isNight(),
         dusk = !night && (S.hour > 17 || S.hour < 7),
         snow = place === 'hielo',
@@ -18675,7 +18747,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       back.position.set(0, ay + ah / 2 + 0.06, -0.51);
       g.add(back);
       if (!live) return;
-      const L = (S.aq.length ? S.aq : Object.keys(S.album)).filter((id) => S.album[id]).slice(0, big ? 14 : 6);
+      const L = visit ? visit.house.aq.slice(0, big ? 14 : 6) : aquariumList(big ? 14 : 6);
       L.forEach((id, i) => {
         const f = byId(id),
           m = fishMesh(f),
@@ -18709,7 +18781,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return [o.x - w, o.z - d, o.x + w, o.z + d];
     };
     const reSol = () => {
-      hSol = S.mu.filter((o) => !DECO[o.k].p && !DECO[o.k].f && o.k !== 'camita').map(muRect);
+      hSol = furnishing().mu.filter((o) => !DECO[o.k].p && !DECO[o.k].f && o.k !== 'camita').map(muRect);
     };
     const putMu = (g, o) => {
       g.position.set(o.x, DECO[o.k].p ? o.y : 0, o.z);
@@ -18730,8 +18802,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (hShell) drop(hShell);
       hShell = new T.Group();
       const W = [],
-        fc = FLOORS[S.floor] || FLOORS.roble,
-        wc = WALLS[S.wall] || WALLS.crema,
+        fc = FLOORS[furnishing().floor] || FLOORS.roble,
+        wc = WALLS[furnishing().wall] || WALLS.crema,
         w2 = '#7a4a2e',
         wl = (w, h, x, y, z, ry) => P(new T.PlaneGeometry(w, h), wc, x, y, z, 0, ry);
       for (let i = 0; i < 16; i++)
@@ -18798,13 +18870,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       home.add(hShell);
     }
     function buildHome() {
-      migrateHome();
+      if (!visit) migrateHome();
       buildShell();
       for (const q of hItems) drop(q.g);
       hItems = [];
       aqF = [];
       hFire = null;
-      for (const o of S.mu) {
+      for (const o of furnishing().mu) {
         if (!DECO[o.k]) continue;
         const g = muMesh(o.k, 1);
         putMu(g, o);
@@ -18930,6 +19002,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return cv.toDataURL();
     }
     function decorar() {
+      if (visiting()) return;
       mode = 'edit';
       ed = { sel: null, cy: 0, cp: 0.92, z: 1, tab: 'todo' };
       pl.v = 0;
@@ -19388,6 +19461,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       tone(560, 0, 0.05, 0.05, 'triangle');
     });
     function acuario() {
+      if (visiting()) return;
       view = 'aq';
       const L = FISH.filter((f) => S.album[f.id]),
         on = (S.aq.length ? S.aq : L.map((f) => f.id).slice(0, aqCap())).filter((id) => S.album[id]),
@@ -20312,11 +20386,44 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             ? ['dia']
             : ['noche'];
       };
+    // Un día dura 528 segundos reales. Todas las salas comparten seis franjas
+    // de cuatro horas por día y un ciclo de dos días, sin depender de los FPS.
+    let sharedNow = null;
+    const forecast = ['nube', 'niebla', 'sol', 'lluvia', 'sol', 'nube', 'sol', 'lluvia', 'nube', 'sol', 'lluvia', 'sol'];
     function skyStep(dt) {
-      S.hour = (S.hour + dt / 22) % 24;
       S.t += dt / 22;
-      wxT -= dt;
-      if (wxT < 0) {
+      const now = sharedNow?.();
+      if (Number.isFinite(now) && now >= 0) {
+        if (personalClock?.owner !== S) {
+          const storm = area === 'mar' && !brv.en && brv.to;
+          personalClock = { owner: S, hour: S.hour, wx, wxT, storm };
+        }
+        personalClock.hour = (personalClock.hour + dt / 22) % 24;
+        S.hour = (now % 528000) / 22000;
+        const period = Math.floor(now / 88000) % forecast.length;
+        wx = forecast[period];
+        const prev = WX[forecast[(period + forecast.length - 1) % forecast.length]];
+        const next = WX[wx], progress = sm((now % 88000) / 9000);
+        wc = lerp(prev.c, next.c, progress);
+        wf = lerp(prev.f, next.f, progress);
+        U.rain.value = lerp(prev.r, next.r, progress);
+      } else {
+        if (personalClock?.owner === S) {
+          S.hour = personalClock.hour;
+          wx = personalClock.wx;
+          wxT = personalClock.wxT;
+          if (area === 'mar') {
+            brv.to = !brv.en && personalClock.storm ? 1 : 0;
+            brv.tor = brv.to;
+            if (brv.to) wx = 'lluvia';
+            else if (wx === 'lluvia') wx = 'nube';
+          }
+        }
+        personalClock = null;
+        S.hour = (S.hour + dt / 22) % 24;
+        wxT -= dt;
+      }
+      if (!personalClock && wxT < 0) {
         const h = S.hour,
           o =
             wx === 'sol'
@@ -20325,11 +20432,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         wx = o[(Math.random() * o.length) | 0];
         wxT = wx === 'lluvia' ? 75 + Math.random() * 45 : 80 + Math.random() * 70;
       }
-      const w = WX[wx],
-        k = 1 - Math.exp(-dt * 0.45);
-      wc += (w.c - wc) * k;
-      wf += (w.f - wf) * k;
-      U.rain.value += (w.r - U.rain.value) * k;
+      if (!personalClock) {
+        const w = WX[wx], k = 1 - Math.exp(-dt * 0.45);
+        wc += (w.c - wc) * k;
+        wf += (w.f - wf) * k;
+        U.rain.value += (w.r - U.rain.value) * k;
+      }
       let i = 0;
       while (KF[i + 1][0] < S.hour) i++;
       const a = KF[i],
@@ -20884,6 +20992,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (area === 'casa') {
         A = B = null;
         if (panelOn || busy || mode !== 'play') return;
+        if (visit) {
+          A = { l: 'Salir de visita', f: exitVisit };
+          return;
+        }
         if (pl.z > HZ + 3.1) A = { l: 'Salir', f: () => travel(5) };
         else {
           const q = muHas('grande') || muHas('acuario');
@@ -21210,7 +21322,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       wasBoat = false;
     function rest() {
       if (tut) return toast('Primero termina con el capitán');
+      if (sharedNow) return toast('En una sala, todos comparten la hora. Vuelve a jugar a solas para adelantarla.', 5);
       fade(() => {
+        if (sharedNow) return;
         S.hour = (S.hour + 6) % 24;
         S.t += 6;
         wxT = 0;
@@ -21222,6 +21336,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Viajes: 0 lago, 1 hielo, 2 puerto, 3 casa, 4 puerta de la cabaña, 5 salir de la casa */
     let lakeB = null;
     function leaveArea() {
+      visit = null;
       seat=null;
       if (area === 'feria') ferFuera();
       if (area === 'pirata') pirFuera();
@@ -21250,10 +21365,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       auger.visible = false;
     }
     let arrival = 0;
-    function travel(k, onArrival) {
+    function travel(k, onArrival, guest) {
       if (busy) return;
+      if (k === 5 && visit) return exitVisit();
       fade(() => {
+        if (guest && pendingVisit !== guest) return;
         leaveArea();
+        pendingVisit = null;
+        visit = guest || null;
         const kk = k === 5 ? homeIsland().k : k;
         cp = 0.2;
         const at = (a, x, z, y, c = y + Math.PI) => {
@@ -21284,6 +21403,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         } else if (kk === 3) {
           at('casa', 0, HZ + 2.7, Math.PI);
           buildHome();
+          if (visit && homeHit(0, 2.7)) pl.z = HZ + 3.9;
           cp = 0.34;
         } else at('lago', 0, PZ + 7, Math.PI);
         if (k === 5) {
@@ -21308,7 +21428,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           'Isla del Lago',
           'Isla Nevada',
           'Puerto Marea',
-          'Tu casa',
+          visit ? 'De visita · Solo puedes mirar' : 'Tu casa',
           'Cabaña en venta',
           '',
           'Mar Abierto, a bordo de La Brava',
@@ -21421,14 +21541,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     ];
     const hereK = () =>
       ({ lago: 0, hielo: 1, puerto: 2, mar: 6, pirata: 7, feria: 8 })[
-        area === 'casa' ? (S.lot || { a: 'lago' }).a : area
+        area === 'casa' ? (visit?.house.a || S.lot?.a || 'lago') : area
       ];
     let sailing = false;
     function mapa() {
       if (sailing) return;
       const h = hereK(),
         c = ISLA(h),
-        cs = area === 'casa';
+        cs = area === 'casa' && !visit;
       view = 'mapa';
       const row = (I) => {
         const F = FISH.filter((f) => (f.w || 0) === (I.w ?? I.k)),
@@ -21535,7 +21655,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         (f.w === 3 && S.marv) ||
         (f.w === 4 && S.pirh) ||
         (f.w === 5 && S.ferh),
-      gday = () => Math.round((S.t - S.hour + 8.2) / 24);
+      gday = () => Math.round((S.t - (personalClock?.owner === S ? personalClock.hour : S.hour) + 8.2) / 24);
     function wants(s, d = gday()) {
       const L = FISH.filter((f) => open2(f) && s.pool(f))
         .map((f) => [f, hash(d * 3.7 + f.n.length * 5.1 + f.p, s.h0 * 7.3 + f.cm[1])])
@@ -21770,6 +21890,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       failT = '';
       S.bag.push({ id: f.id, cm });
+      friends.catchFish(cm);
       splash(F.x, F.z, 16, 1.3);
       plop(0.5);
       stopFish();
@@ -22995,7 +23116,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function help() {
       open(
         hd2('Cómo se juega', 'help') +
-          `<div class="row"><div><b>Llegada y tutorial</b><small>El capitán te lo explica otra vez. No pierdes nada.</small></div><button data-tuto>Repetir</button></div><div class="row"><div><b>Moverte</b><small>${phone ? 'Palanca para caminar. Empújala al fondo o mantén la dirección y corres. Arrastra en la pantalla para mirar.' : 'WASD o flechas. Mantén la dirección y empiezas a correr; con Shift corres de una vez. Arrastra para mirar y usa la rueda para acercar.'}</small></div></div><div class="row"><div><b>Lanzar</b><small>Al acercarte al agua sacas la caña solo. Mantén ${phone ? 'el botón' : 'E o el botón en pantalla'} para cargar y suelta.</small></div></div><div class="row"><div><b>Cuando pica</b><small>Al ver el signo de exclamación, presiona ${phone ? 'el botón' : 'E'} enseguida.</small></div></div><div class="row"><div><b>Recoger</b><small>Mantén ${phone ? 'el botón' : 'E'} para acercar el pez. Si jala fuerte, suelta antes del rojo. No dejes la línea floja. Cada pez raro pelea a su manera: lee el aviso sobre la barra.</small></div></div><div class="row"><div><b>Carnada y anzuelo</b><small>Cada pez tiene su carnada favorita. Cámbiala en Equipo${phone ? '' : ' o con la tecla C'}, sin ir a la tienda. Los tenderos te dan consejos.</small></div></div><div class="row"><div><b>Encargos</b><small>Berta pide peces concretos y paga más del doble, con carnada de regalo. Entrégalos en la tienda.</small></div></div><div class="row"><div><b>Río y cueva</b><small>En bote, sigue la orilla oeste: el Río Bruma baja por unos rápidos hasta la Laguna Escondida. Y si cruzas la cascada por el centro, hay una cueva. Cada lugar tiene sus propios peces.</small></div></div><div class="row"><div><b>Islas</b><small>Cada isla esconde un cofre. Se llena otra vez al pasar un día del juego.</small></div></div><div class="row"><div><b>Mapa</b><small>Viaja entre islas o vuelve a tu casa desde cualquier lugar${phone ? '' : ', también con la tecla M'}.</small></div></div><div class="row"><div><b>Isla Nevada</b><small>Al pisar el hielo te pones los patines: toma impulso, deslízate y salta con ${phone ? 'el botón' : 'F'}. Hay rampas y copos con tiempo. Nilo te da un barreno para abrir agujeros y pescar.</small></div></div><div class="row"><div><b>Puerto Marea</b><small>La marea sube y baja cada 6 horas: con marea baja, excava almejas en la playa. Los barcos pagan cerca del doble por lo que buscan.</small></div></div><div class="row"><div><b>Nadar y bucear</b><small>En Puerto Marea entra al agua desde la playa, el muelle o el bote. ${phone ? 'Mantén el botón' : 'Mantén E'} para bajar y suelta para subir. Hay perlas en las ostras cuando se abren, almejas y seis objetos hundidos. Tila vende un tanque.</small></div></div><div class="row"><div><b>Isla Feria</b><small>Cada juego cuesta 5 monedas y da boletos; cámbialos por peluches en Premios. En los puestos apunta con ${phone ? 'la palanca, o toca directo donde quieres tirar' : 'el mouse o WASD y tira con clic o E'}. Juega todo para llenar el pasaporte de 13 sellos.</small></div></div><div class="row"><div><b>Isla Pirata</b><small>Junta los cuatro pedazos del mapa. En los duelos, bloquea cuando la espada brille y ataca cuando el rival quede mareado. En el fuerte, apunta el cañón con ${phone ? 'la palanca' : 'WASD'}. Hay cofres enterrados: camina y sigue el aviso de frío o caliente.</small></div></div><div class="row"><div><b>Mar Abierto</b><small>Sube a La Brava desde el Mapa. El timón está arriba de la escalera: navega al faro, al naufragio y a la isla, y fondea para bajarte. Las gaviotas marcan bancos de peces. Pesca desde la borda, baja y sube nasas con la grúa, y suelta cuando el mar jala. En tormenta, mantén ${phone ? 'el botón' : 'E'} para agarrarte de las olas. Si sube el pulpo, golpea sus tentáculos. Nori compra lo que pesques.</small></div></div><div class="row"><div><b>Pez del día</b><small>Cambia con la fecha y es el mismo para todos. Pesca uno grande y gana una medalla. Los días seguidos suman monedas.</small></div></div><div class="row"><div><b>Bote</b><small>${phone ? 'Usa el botón para subir y bajar, y la palanca para remar y girar.' : 'F para subir y bajar. W y S reman, A y D giran.'} Puedes pescar desde el bote.</small></div></div><div class="row"><div><b>Pasar el tiempo</b><small>Descansa en la fogata del puerto para saltar 6 horas.</small></div></div><div class="row"><div><b>Cámara</b><small>Abre Foto${phone ? '' : ', o la tecla P'}. Puedes mirar por la cámara o posar tú. Las fotos quedan en tu Álbum, y hay ocho retos que pagan monedas.</small></div></div><div class="row"><div><b>Mascota</b><small>Elígela en Personaje. Te sigue, sube al bote, avisa cuando pica y olfatea los tesoros cercanos.</small></div></div><div class="row"><div><b>Tu casa</b><small>Cuesta 300 monedas y se construye desde el Mapa, en el lugar que escojas. Adentro, Decorar te deja probar y arrastrar los muebles antes de comprarlos. Mudarla es gratis.</small></div></div><div class="row"><div><b>Jardín</b><small>Compra semillas donde Jacinta, en la pradera de la Isla del Lago. Siembra caminando alrededor de tu casa, riega y cosecha. Las plantas crecen mientras juegas; la lluvia las riega. Lo que cosechas se vende en cualquier tienda, y el maíz sirve de carnada.</small></div></div><div class="row"><div><b>Historias</b><small>Habla con quien tenga una marca amarilla encima. Roja quiere decir que ya puedes cumplirle.</small></div></div><div class="row"><div><b>Tesoros y minijuegos</b><small>Cada nivel esconde 3 tesoros; las pistas están en el Álbum y las cuenta la gente. Chelo, Ingrid y Lili ofrecen un minijuego por monedas.</small></div></div><div class="row"><div><b>Música</b><small>Apágala y deja solo los efectos.</small></div><button data-mus>${S.mus ? 'Apagar' : 'Encender'}</button></div><div class="row"><div><b>Sonido</b><small>${phone ? 'Música y efectos.' : 'También con la tecla N.'}</small></div><button data-snd>${S.mute ? 'Activar' : 'Silenciar'}</button></div><div class="row"><div><b>Gráficos: ${S.q === 'auto' ? 'automáticos, ahora en ' + QN[lvl].toLowerCase() : QN[lvl].toLowerCase()}</b><small>Va a ${Math.round(1000 / ms)} cuadros por segundo. Si se traba, baja un nivel.</small></div><div>${[
+          `<div class="row"><div><b>Llegada y tutorial</b><small>El capitán te lo explica otra vez. No pierdes nada.</small></div><button data-tuto>Repetir</button></div><div class="row"><div><b>Moverte</b><small>${phone ? 'Palanca para caminar. Empújala al fondo o mantén la dirección y corres. Arrastra en la pantalla para mirar.' : 'WASD o flechas. Mantén la dirección y empiezas a correr; con Shift corres de una vez. Arrastra para mirar y usa la rueda para acercar.'}</small></div></div><div class="row"><div><b>Lanzar</b><small>Al acercarte al agua sacas la caña solo. Mantén ${phone ? 'el botón' : 'E o el botón en pantalla'} para cargar y suelta.</small></div></div><div class="row"><div><b>Cuando pica</b><small>Al ver el signo de exclamación, presiona ${phone ? 'el botón' : 'E'} enseguida.</small></div></div><div class="row"><div><b>Recoger</b><small>Mantén ${phone ? 'el botón' : 'E'} para acercar el pez. Si jala fuerte, suelta antes del rojo. No dejes la línea floja. Cada pez raro pelea a su manera: lee el aviso sobre la barra.</small></div></div><div class="row"><div><b>Carnada y anzuelo</b><small>Cada pez tiene su carnada favorita. Cámbiala en Equipo${phone ? '' : ' o con la tecla C'}, sin ir a la tienda. Los tenderos te dan consejos.</small></div></div><div class="row"><div><b>Encargos</b><small>Berta pide peces concretos y paga más del doble, con carnada de regalo. Entrégalos en la tienda.</small></div></div><div class="row"><div><b>Río y cueva</b><small>En bote, sigue la orilla oeste: el Río Bruma baja por unos rápidos hasta la Laguna Escondida. Y si cruzas la cascada por el centro, hay una cueva. Cada lugar tiene sus propios peces.</small></div></div><div class="row"><div><b>Islas</b><small>Cada isla esconde un cofre. Se llena otra vez al pasar un día del juego.</small></div></div><div class="row"><div><b>Mapa</b><small>Viaja entre islas o vuelve a tu casa desde cualquier lugar${phone ? '' : ', también con la tecla M'}.</small></div></div><div class="row"><div><b>Isla Nevada</b><small>Al pisar el hielo te pones los patines: toma impulso, deslízate y salta con ${phone ? 'el botón' : 'F'}. Hay rampas y copos con tiempo. Nilo te da un barreno para abrir agujeros y pescar.</small></div></div><div class="row"><div><b>Puerto Marea</b><small>La marea sube y baja cada 6 horas: con marea baja, excava almejas en la playa. Los barcos pagan cerca del doble por lo que buscan.</small></div></div><div class="row"><div><b>Nadar y bucear</b><small>En Puerto Marea entra al agua desde la playa, el muelle o el bote. ${phone ? 'Mantén el botón' : 'Mantén E'} para bajar y suelta para subir. Hay perlas en las ostras cuando se abren, almejas y seis objetos hundidos. Tila vende un tanque.</small></div></div><div class="row"><div><b>Isla Feria</b><small>Cada juego cuesta 5 monedas y da boletos; cámbialos por peluches en Premios. En los puestos apunta con ${phone ? 'la palanca, o toca directo donde quieres tirar' : 'el mouse o WASD y tira con clic o E'}. Juega todo para llenar el pasaporte de 13 sellos.</small></div></div><div class="row"><div><b>Isla Pirata</b><small>Junta los cuatro pedazos del mapa. En los duelos, bloquea cuando la espada brille y ataca cuando el rival quede mareado. En el fuerte, apunta el cañón con ${phone ? 'la palanca' : 'WASD'}. Hay cofres enterrados: camina y sigue el aviso de frío o caliente.</small></div></div><div class="row"><div><b>Mar Abierto</b><small>Sube a La Brava desde el Mapa. El timón está arriba de la escalera: navega al faro, al naufragio y a la isla, y fondea para bajarte. Las gaviotas marcan bancos de peces. Pesca desde la borda, baja y sube nasas con la grúa, y suelta cuando el mar jala. En tormenta, mantén ${phone ? 'el botón' : 'E'} para agarrarte de las olas. Si sube el pulpo, golpea sus tentáculos. Nori compra lo que pesques.</small></div></div><div class="row"><div><b>Pez del día</b><small>Cambia con la fecha y es el mismo para todos. Pesca uno grande y gana una medalla. Los días seguidos suman monedas.</small></div></div><div class="row"><div><b>Bote</b><small>${phone ? 'Usa el botón para subir y bajar, y la palanca para remar y girar.' : 'F para subir y bajar. W y S reman, A y D giran.'} Puedes pescar desde el bote.</small></div></div><div class="row"><div><b>Pasar el tiempo</b><small>Descansa en la fogata del puerto para saltar 6 horas. En una sala, la hora y el clima se comparten y el reloj no se puede adelantar.</small></div></div><div class="row"><div><b>Cámara</b><small>Abre Foto${phone ? '' : ', o la tecla P'}. Puedes mirar por la cámara o posar tú. Las fotos quedan en tu Álbum, y hay ocho retos que pagan monedas.</small></div></div><div class="row"><div><b>Mascota</b><small>Elígela en Personaje. Te sigue, sube al bote, avisa cuando pica y olfatea los tesoros cercanos.</small></div></div><div class="row"><div><b>Tu casa</b><small>Cuesta 300 monedas y se construye desde el Mapa, en el lugar que escojas. Adentro, Decorar te deja probar y arrastrar los muebles antes de comprarlos. Mudarla es gratis.</small></div></div><div class="row"><div><b>Jardín</b><small>Compra semillas donde Jacinta, en la pradera de la Isla del Lago. Siembra caminando alrededor de tu casa, riega y cosecha. Las plantas crecen mientras juegas; la lluvia las riega. Lo que cosechas se vende en cualquier tienda, y el maíz sirve de carnada.</small></div></div><div class="row"><div><b>Historias</b><small>Habla con quien tenga una marca amarilla encima. Roja quiere decir que ya puedes cumplirle.</small></div></div><div class="row"><div><b>Tesoros y minijuegos</b><small>Cada nivel esconde 3 tesoros; las pistas están en el Álbum y las cuenta la gente. Chelo, Ingrid y Lili ofrecen un minijuego por monedas.</small></div></div><div class="row"><div><b>Música</b><small>Apágala y deja solo los efectos.</small></div><button data-mus>${S.mus ? 'Apagar' : 'Encender'}</button></div><div class="row"><div><b>Sonido</b><small>${phone ? 'Música y efectos.' : 'También con la tecla N.'}</small></div><button data-snd>${S.mute ? 'Activar' : 'Silenciar'}</button></div><div class="row"><div><b>Gráficos: ${S.q === 'auto' ? 'automáticos, ahora en ' + QN[lvl].toLowerCase() : QN[lvl].toLowerCase()}</b><small><span id="renderStats">${renderStats()}</span>. En automático, el juego ajusta la calidad según la fluidez.</small></div><div>${[
             'auto',
             0,
             1,
@@ -23556,6 +23677,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       CABIN,ENTRY,lampAt,shoreR,still,ring,phone,marY});
     const friends = makeFriends({
       T,scene,cam,boat,person,characters:CHARS,clothes:ROPA,toast,
+      myHome,visitHome,visiting,exitVisit,hasHome:()=>!!S.home,
+      setClock:clock=>{sharedNow=clock},
+      canRace:()=>area==='lago' && !boatOn && !nad.on && !tut && free() && !drill && !sailing,
+      race:info=>startG('regata',info),
+      stopRace:key=>{if(G?.race?.key===key && !busy) endG(true)},
       canOpen:()=>free() && !drill && !panelOn && !fer.g && !fer.ride && !pir.du,
       pause(on) {
         if (on) {
@@ -23625,8 +23751,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let last = 0,
       ema = 16,
       chk = -3,
+      stable = 0,
+      retry = 0,
+      sampleTime = 0,
+      samples = 0,
       lvl = 0,
-      ms = 16;
+      ms = 0;
+    const renderStats = () =>
+      (ms ? Math.round(1000 / ms) + ' FPS · ' + ms.toFixed(1) + ' ms' : 'Midiendo FPS') +
+      ' · ' + canvas.width + ' × ' + canvas.height + ' px';
     function quality(l) {
       lvl = l;
       uDet.value = l < 3 ? 1 : 0;
@@ -23652,9 +23785,41 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       S.q = q;
       ema = 16;
       chk = -2;
+      retry = stable = 0;
       quality(q === 'auto' ? (phone ? 1 : 0) : q);
     };
     setQ(S.q ?? 'auto');
+    function monitorPerformance(raw) {
+      if (raw <= 0 || raw > 1500 || document.hidden) {
+        stable = sampleTime = samples = 0;
+        return;
+      }
+      sampleTime += raw;
+      samples++;
+      if (sampleTime >= 1000) {
+        ms = sampleTime / samples;
+        sampleTime = samples = 0;
+        const status = panelOn && $('renderStats');
+        if (status) status.textContent = renderStats();
+      }
+      if (S.q !== 'auto' || panelOn) return;
+      // Descenso ágil y recuperación gradual. No ascender al medir un menú o una pausa.
+      const dt = raw / 1000;
+      ema += (Math.min(raw, 120) - ema) * (1 - Math.exp(-dt));
+      retry = Math.max(0, retry - dt);
+      stable = ema <= 18 && mode === 'play' && !busy ? stable + dt : 0;
+      if ((chk += dt) < 3) return;
+      chk = 0;
+      if (ema > 22 && lvl < 3) {
+        quality(lvl + 1);
+        retry = 40;
+      } else if (lvl > 0 && stable >= 15 && !retry) {
+        quality(lvl - 1);
+      } else return;
+      ema = 16;
+      stable = 0;
+      chk = -1;
+    }
     function frame(n) {
       requestAnimationFrame(frame);
       const raw = n - last;
@@ -23671,19 +23836,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           toast('No se pudo tomar la foto');
         }
       }
-      // en automático baja un nivel si el equipo no llega a unos 45 fps
-      if (raw < 1500) {
-        ema += (raw - ema) * 0.04;
-        ms += (raw - ms) * 0.05;
-      }
-      if ((chk += raw / 1000) > 3) {
-        chk = 0;
-        if (S.q === 'auto' && ema > 22 && lvl < 3 && !document.hidden) {
-          quality(lvl + 1);
-          ema = 16;
-          chk = -1;
-        }
-      }
+      monitorPerformance(raw);
     }
     migrateHome();
     if (
@@ -23776,6 +23929,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     });
     window.lago = {
       friends: friends.count,
+      weather:()=>wx, visiting,
       hero,
       cam3: cam,
       lat,

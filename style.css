@@ -1872,3 +1872,23 @@ h3 {
   #goal summary { padding: 7px 12px; }
   #goal[open] { max-height: calc(100dvh - 115px); z-index: 1; }
 }
+
+/* Amigos */
+#rooms { width:min(94vw,470px); padding:clamp(14px,3vw,22px); overscroll-behavior:contain; }
+#rooms .roomBar, #roomList li { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#rooms .roomBar button, #rooms li button { width:auto; font-size:15px; }
+#rooms #roomList { padding:0; margin:8px 0; }
+#roomList li { background:#e4edcf; border-radius:12px; padding:7px 10px; margin-bottom:5px; overflow-wrap:anywhere; }
+#rooms details { border-top:1px solid #d4bc92; margin:6px 0; }
+#rooms summary { padding:10px 0; font-weight:bold; cursor:pointer; }
+#rooms #roomChat { max-height:17dvh; overflow:auto; overflow-wrap:anywhere; user-select:text; }
+#roomChat b { color:#16615b; }
+#rooms #roomChat p, #rooms #result { margin:4px 0; font-size:16px; }
+#rooms #chatText { min-width:0; margin:6px 0; }
+#rooms #silentRoom { display:inline; width:auto; accent-color:#15525c; }
+#rooms .roomBar label, #rooms #challengeHint { font-size:14px; }
+#rooms button:disabled { opacity:.55; }
+#rooms #pescaRoom, #rooms #regataRoom { flex:1; }
+#rooms #result:not(:empty) { padding:9px; background:#ffe49e; border-radius:10px; }
+#roomScore { position:fixed; z-index:5; left:50%; transform:translateX(-50%); top:15%; max-width:85vw; width:max-content; padding:6px 12px; font-size:clamp(13px,2vw,17px); border-radius:16px; color:#fff6dc; background:#103b44e6; text-align:center; pointer-events:none; font-variant-numeric:tabular-nums; }
+#hud:has(#game:not([hidden])) ~ #roomScore { top:auto; bottom:15%; }
