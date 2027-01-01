@@ -8,11 +8,16 @@ function makeVoice({ post, toast }) {
     <p id="voiceInfo">Activa tu micrófono para hablar con quienes también activen la voz cerca de ti. El volumen baja con la distancia y la conexión se corta a 28 m o al cambiar de zona.</p>
     <p>Conexión directa entre jugadores. Pueden conocer tu dirección IP. Usa la voz solo con personas de confianza. Al ocultar la pestaña se apaga el micrófono.</p>
     <p id="voiceStatus" role="status"></p>
+    <div id="voiceLevels" hidden>
+      <label>Tu micro <meter id="voiceIn" min="0" max="1" value="0"></meter></label>
+      <label>Lo que recibes <meter id="voiceOut" min="0" max="1" value="0"></meter></label>
+    </div>
     <div class="voiceControls">
       <button type="button" id="voiceStart" aria-describedby="voiceInfo">Activar micrófono</button>
       <button type="button" id="voiceMute" hidden>Silenciar mi micro</button>
       <button type="button" id="voiceStop" hidden>Apagar voz</button>
       <button type="button" id="voiceListen" hidden>Reanudar audio</button>
+      <button type="button" id="voiceRetry" hidden>Reconectar voz</button>
     </div>
   </details>`;
   const indicator=document.createElement('button');
@@ -29,12 +34,26 @@ function makeVoice({ post, toast }) {
   const live = link => links.get(link.id) === link;
   const send = (id, signal) => post({ type: 'voice', to: id, signal });
   const active = () => !!stream?.getAudioTracks()[0]?.enabled;
+  let localMeter, closest, nextMeter=0;
+  function meter(source) {
+    const node = context.createAnalyser();
+    node.fftSize = 1024;
+    source.connect(node);
+    const samples = new Float32Array(node.fftSize);
+    return () => {
+      node.getFloatTimeDomainData(samples);
+      let energy = 0;
+      for(const sample of samples)energy+=sample*sample;
+      return Math.min(1,Math.sqrt(energy/samples.length)*8);
+    };
+  }
 
   function refresh() {
     const playing = !!stream;
     const count = [...links.values()].filter(p => p.pc.connectionState === 'connected').length;
     const state = !playing ? (waiting ? 'Permiso…' : 'Apagada') : active() ? 'Micro activo' : 'Silenciado';
-    const key = [me, state, count, context?.state, links.size, failures.size, warning].join('|');
+    const interrupted=playing && stream.getAudioTracks()[0].muted;
+    const key = [me, state, count, context?.state, links.size, failures.size, warning, interrupted, closest].join('|');
     if (key === lastUI) return;
     lastUI = key;
     $('voiceState').textContent = state;
@@ -51,12 +70,17 @@ function makeVoice({ post, toast }) {
     $('voiceMute').hidden = !playing;
     $('voiceMute').textContent = active() ? 'Silenciar mi micro' : 'Reactivar mi micro';
     $('voiceListen').hidden = !playing || context.state === 'running';
+    $('voiceRetry').hidden = $('voiceLevels').hidden = !playing;
     const status = !supported ? 'Para usar la voz necesitas HTTPS y un navegador con WebRTC y micrófono.' :
       waiting ? 'Autoriza el micrófono en el navegador. Puedes cancelar la solicitud aquí.' :
       warning || (playing ? (
+        context.state !== 'running' ? 'Audio pausado. Pulsa Reanudar audio.' :
+        interrupted ? 'El dispositivo ha interrumpido el micrófono. Revisa la entrada de audio.' :
         failures.size ? 'No se pudo conectar con alguien. Algunas redes bloquean la voz directa. Reintentando…' :
         count ? (count === 1 ? 'Una persona conectada.' : count + ' personas conectadas.') :
-        links.size ? 'Conectando el audio…' : 'Acércate a alguien que tenga la voz activada.'
+        links.size ? 'Conectando el audio…' : closest == null ? 'Acércate a alguien en la misma zona.' :
+        closest >= range ? 'Acércate a menos de 28 m. Distancia actual: '+closest+' m.' :
+        'Hay alguien a '+closest+' m. Esperando que su voz se conecte…'
       ) : '');
     if ($('voiceStatus').textContent !== status) $('voiceStatus').textContent = status;
   }
@@ -87,6 +111,10 @@ function makeVoice({ post, toast }) {
     warning = message;
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
+    localMeter = null;
+    near.clear();
+    closest = null;
+    $('voiceIn').value = $('voiceOut').value = 0;
     for (const link of links.values()) close(link);
     invites.clear();
     failures.clear();
@@ -116,6 +144,7 @@ function makeVoice({ post, toast }) {
       stream = audio;
       const track = audio.getAudioTracks()[0];
       if (!track || track.readyState === 'ended') throw new Error('Sin micrófono');
+      localMeter=meter(context.createMediaStreamSource(audio));
       track.onended = () => {
         if (stream !== audio) return;
         stop('El micrófono se desconectó. Puedes volver a activarlo.');
@@ -167,6 +196,7 @@ function makeVoice({ post, toast }) {
       audio.play().catch(() => {});
       link.source = context.createMediaStreamSource(incoming);
       link.source.connect(link.gain);
+      link.level=meter(link.gain);
       e.track.onended = () => failed(link);
     };
     pc.addTrack(stream.getAudioTracks()[0], stream);
@@ -236,6 +266,7 @@ function makeVoice({ post, toast }) {
   function step(rows) {
     if (!stream) return;
     const now = performance.now();
+    closest = rows.length ? Math.floor(Math.min(...rows.map(p=>p.distance))) : null;
     near = new Map(rows.filter(p => p.id !== me && p.distance >= 0 && p.distance < range).map(p => [p.id, p.distance]));
     for (const link of links.values()) {
       if (!near.has(link.id)) close(link);
@@ -247,9 +278,17 @@ function makeVoice({ post, toast }) {
       if (me < id || links.has(id) || (failures.get(id) || 0) > now) continue;
       const invite = invites.get(id);
       if (invite && now - invite.at < 4800) continue;
-      const token = crypto.randomUUID();
-      invites.set(id, { token, at: now });
+      // Una oferta lenta sigue siendo válida mientras no caduque el enlace del emisor.
+      const token = invite && now-invite.created<18000 ? invite.token : crypto.randomUUID();
+      invites.set(id, { token, at: now, created:token===invite?.token?invite.created:now });
       send(id, { type: 'hello', token });
+    }
+    if(now>=nextMeter && root.querySelector('details').open && root.getClientRects().length){
+      nextMeter=now+100;
+      $('voiceIn').value=active()?localMeter():0;
+      let level=0;
+      for(const link of links.values())if(link.level)level=Math.max(level,link.level());
+      $('voiceOut').value=level;
     }
     refresh();
   }
@@ -264,6 +303,14 @@ function makeVoice({ post, toast }) {
     if (stream) stop('El navegador bloqueó el audio. Vuelve a activar la voz.');
   });
   $('voiceStop').onclick = () => stop();
+  $('voiceRetry').onclick = () => {
+    if(!stream)return;
+    context.resume().catch(()=>{});
+    for(const link of links.values())close(link);
+    invites.clear();
+    failures.clear();
+    refresh();
+  };
   // Al suspender los fotogramas de una pestaña oculta dejan de actualizarse las distancias.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && (stream || waiting)) stop('Voz apagada al ocultar el juego. Puedes volver a activarla.');
