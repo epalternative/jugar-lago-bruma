@@ -1,8 +1,8 @@
 // No almacenar enlaces privados de sala, datos de voz ni respuestas de otros sitios.
-const cacheName='lago-bruma-app-12';
-const files=['./','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
+const cacheName='lago-bruma-app-13';
+const files=['./','./privacidad.html','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
   './style.css?v=nube12','./crest.svg','./vendor/three.min.js','./persistence.js?v=app9',
-  './cloud.js?v=nube12','./app.js?v=nube12','./scenery.js?v=equipo5','./voice.js?v=app9','./micro.js?v=app9','./crew.js?v=equipo5',
+  './cloud.js?v=google13','./app.js?v=google13','./scenery.js?v=equipo5','./voice.js?v=app9','./micro.js?v=app9','./crew.js?v=equipo5',
   './friends.js?v=sala11','./pack.js?v=mochila7','./game.js?v=nube12'];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',event=>{

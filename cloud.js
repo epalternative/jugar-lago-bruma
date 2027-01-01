@@ -9,6 +9,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
   const hash=async s=>hex(await crypto.subtle.digest('SHA-256',encode(s)));
   const read=()=>JSON.parse(localStorage.getItem(account));
   let user=null,busy=false,queued=false,conflict=null,paused=false,timer,albumCache;
+  let googleBusy=false,loading=false,clientId='';
   try{
     const saved=read();
     if(typeof saved?.secret==='string' && /^[a-f0-9]{32}$/.test(saved.secret) &&
@@ -17,9 +18,14 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
   function display(){
     $('cloudStart').hidden=!!user;
     $('cloudLinked').hidden=!user;
+    $('googleLogin').hidden=!clientId || !!user?.google || playing() || !!conflict;
+    $('googleAccount').hidden=!user?.google;
+    $('googleAccount').textContent=user?.google?'Vinculada con Google · '+user.google:'';
+    $('cloudOff').textContent=user?.google?'Cerrar sesión en este dispositivo':'Desvincular este dispositivo';
+    $('googleButton').inert=busy||googleBusy;
     $('cloudConflict').hidden=!conflict;
     $('cloudKey').value=user && $('cloudSecret').open?user.secret.match(/.{4}/g).join('-'):'';
-    for(const b of $('cloud').querySelectorAll('button'))b.disabled=busy;
+    for(const b of $('cloud').querySelectorAll('button'))b.disabled=busy||googleBusy;
   }
   function status(text,alert=false){
     $('cloudStatus').textContent=text;
@@ -96,12 +102,13 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
       'Partida incompatible. El guardado local sigue intacto.');
   }
   function remember(meta){
+    if(user?.google && user.secret===meta.secret)meta.google=user.google;
     localStorage.setItem(account,JSON.stringify(meta));
     user=meta;
     conflict=null;
     status('Sincronizada · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
   }
-  async function sync(mode='check',secret=user?.secret){
+  async function sync(mode='check',secret=user?.secret,googleAccount){
     if(paused || !secret)return;
     if(busy){queued=true;return}
     if(conflict && !['push','pull','check'].includes(mode))return;
@@ -135,7 +142,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
           check(sent.version===version+1);
           if(!local.raw){unchanged(local);check(store.write(JSON.parse(raw)))}
           remember({secret,version:sent.version,base,album});
-          if(creating)$('cloudSecret').open=true;
+          if(creating && !googleBusy)$('cloudSecret').open=true;
           return;
         }
       }
@@ -147,10 +154,12 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
       const albumRaw=remote.album===album?local.album:await crypt.open(remote.bytes.subarray(remote.size),'photos/'+remote.album);
       validate(data,parse(albumRaw),there);
       const next={secret,version:remote.version,base:await hash(decoded),album:remote.album};
+      if(googleAccount)next.google=googleAccount;
       unchanged(local);
       if(next.base===base && album===next.album && local.raw){remember(next);return}
       if(linking){
-        if(!confirm('¿Vincular esta partida? '+describe(data)+'. Se usará también su álbum de fotos y su última sala.')) {
+        if((!googleAccount || local.raw || local.album!=='[]' || room) &&
+          !confirm('¿Vincular esta partida? '+describe(data)+'. Se usará también su álbum de fotos y su última sala.')) {
           status('Solo en este dispositivo');return;
         }
       }else if((dirty || (playing() && mode!=='resume')) && !(mode==='pull' && conflict?.version===remote.version)){
@@ -193,6 +202,82 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
     if(document.hidden)sync('save');
     else timer=setTimeout(()=>sync('save'),500);
   }
+  const googleURL=new URL('/google',endpoint).href;
+  async function signIn({credential}){
+    if(busy||googleBusy||playing()||paused||conflict||!$('appPanel').open)return;
+    googleBusy=true;display();
+    const notice=$('googleNotice');
+    notice.textContent='Comprobando la cuenta…';
+    const resolve=secret=>fetch(googleURL,{method:'POST',cache:'no-store',credentials:'omit',
+      referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({token:credential,secret})});
+    try{
+      current();
+      let response=await resolve();
+      if(response.status===404){
+        const {email}=await response.json();
+        current();
+        if(!$('appPanel').open || !confirm('¿Vincular esta partida ('+describe(snapshot())+') con '+(email||'Google')+
+          '? Lago Bruma guardará una copia cifrada de tu clave en su servidor para recuperarla cuando inicies sesión.')){
+          notice.textContent='Partida sin vincular.';return;
+        }
+        if(!user){
+          check(store.write(snapshot()));
+          await sync('create',hex(crypto.getRandomValues(new Uint8Array(16))));
+          $('cloudSecret').open=false;
+          check(user,'No se pudo guardar. Intenta de nuevo.');
+        }
+        current();
+        response=await resolve(user.secret);
+      }
+      check(response.ok,'No se pudo verificar la cuenta. Vuelve a iniciar sesión.');
+      const {secret,email}=await response.json();
+      check(typeof secret==='string' && /^[0-9a-f]{32}$/.test(secret));
+      current();
+      check(!user || user.secret===secret,'Esta cuenta ya tiene otra partida. Conserva la clave actual antes de desvincular este dispositivo.');
+      const name=email||'Cuenta de Google';
+      notice.textContent='';
+      if(user){
+        remember({...user,google:name});
+        await sync();
+      }else if($('appPanel').open)await sync('link',secret,name);
+    }catch(err){
+      notice.textContent=err.name==='Error'?err.message:'Google no está disponible. Intenta de nuevo.';
+    }finally{
+      googleBusy=false;
+      display();
+      if(!user?.google && clientId)renderGoogle();
+    }
+  }
+  function renderGoogle(){
+    const id=window.google.accounts.id;
+    id.initialize({client_id:clientId,callback:signIn,nonce:crypto.randomUUID(),auto_select:false});
+    $('googleButton').replaceChildren();
+    id.renderButton($('googleButton'),{theme:'outline',size:'large',text:'signin_with',locale:'es'});
+  }
+  async function open(){
+    display();
+    if(playing() || user?.google || loading || clientId || !window.isSecureContext)return;
+    loading=true;
+    try{
+      const res=await fetch(googleURL+'-config',{cache:'no-store',referrerPolicy:'no-referrer'});
+      const config=await res.json();
+      if(!/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(config.clientId))return;
+      clientId=config.clientId;
+      display();
+      if(!window.google?.accounts?.id)await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src='https://accounts.google.com/gsi/client';
+        script.referrerPolicy='strict-origin';
+        script.onload=resolve;script.onerror=reject;document.head.append(script);
+      });
+      renderGoogle();
+    }catch{
+      clientId='';
+      $('googleLogin').hidden=false;
+      $('googleNotice').textContent='No se pudo cargar Google. Revisa tu conexión y abre Mis partidas de nuevo.';
+    }finally{loading=false}
+  }
   $('cloudCreate').onclick=()=>{
     if(!store.write(snapshot()))return;
     sync('create',hex(crypto.getRandomValues(new Uint8Array(16))));
@@ -214,10 +299,12 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
   };
   $('cloudSecret').ontoggle=display;
   $('cloudOff').onclick=()=>{
-    if(!confirm('Guarda tu clave antes de desvincular. Tu partida seguirá aquí y en la nube.'))return;
+    if(!confirm(user?.google?'¿Cerrar sesión? La partida seguirá en la nube y la copia local quedará disponible en este dispositivo.':'Guarda tu clave antes de desvincular. Tu partida seguirá aquí y en la nube.'))return;
+    window.google?.accounts?.id?.disableAutoSelect();
     localStorage.removeItem(account);user=conflict=albumCache=null;
     $('cloudSecret').open=false;
-    status('Solo en este dispositivo');display();
+    status('Solo en este dispositivo');open();
+    if(clientId)renderGoogle();
   };
   $('appPanel').addEventListener('close',()=>{$('cloudSecret').open=false;$('cloudInput').value=''});
   addEventListener('online',()=>sync());
@@ -225,9 +312,9 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync('resume')});
   addEventListener('pagehide',()=>{if(user)queueMicrotask(()=>sync('save'))});
   $('go').addEventListener('click',e=>{
-    if(busy || paused || conflict){e.stopImmediatePropagation();$('appOpen').click()}
+    if(busy || googleBusy || paused || conflict){e.stopImmediatePropagation();$('appOpen').click()}
   },true);
   display();
   if(user)sync();
-  return {changed};
+  return {changed,open};
 }

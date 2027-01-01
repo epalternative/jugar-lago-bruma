@@ -136,6 +136,13 @@
       <section id="cloud">
         <h3>Mi partida en la nube</h3>
         <p id="cloudStatus" role="status">Solo en este dispositivo</p>
+        <p id="googleAccount" hidden></p>
+        <div id="googleLogin" hidden>
+          <p>Usa la misma cuenta en tus dispositivos. La primera vez, entra desde donde tengas más progreso. Google confirma tu identidad y el juego muestra tu correo.</p>
+          <div id="googleButton"></div>
+          <p id="googleNotice" role="status"></p>
+        </div>
+        <a href="./privacidad.html" target="_blank" rel="noopener noreferrer">Privacidad y datos de la partida</a>
         <div id="cloudStart">
           <p>Sincroniza tu progreso, fotos y última sala. Primero activa la nube donde tengas tu partida más avanzada.</p>
           <button id="cloudCreate">Activar con esta partida</button>
@@ -183,8 +190,8 @@
     </dialog>
     <script src="./vendor/three.min.js"></script>
     <script src="./persistence.js?v=app9"></script>
-    <script src="./cloud.js?v=nube12"></script>
-    <script src="./app.js?v=nube12"></script>
+    <script src="./cloud.js?v=google13"></script>
+    <script src="./app.js?v=google13"></script>
     <script src="./scenery.js?v=equipo5"></script>
     <script src="./voice.js?v=app9"></script>
     <script src="./crew.js?v=equipo5"></script>

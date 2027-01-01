@@ -167,6 +167,7 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
     }catch{status('Almacenamiento no disponible. Descarga tu partida como archivo.')}
     if(!panel.open)panel.showModal();
     panel.scrollTop=0;
+    cloud.open();
   }
   $('importGame').onclick=()=>{if(!playing())$('gameFile').click()};
   $('gameFile').onchange=async e=>{
