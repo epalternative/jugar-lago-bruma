@@ -1,4 +1,39 @@
-// Una sala es opcional. No se envían ni se importan partidas.
+// 72 bits aleatorios y un carácter de control para detectar errores al teclear.
+// Los enlaces anteriores conservan sus 24 dígitos hexadecimales.
+const roomCodes = (() => {
+  const alphabet='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const prefix='b2a001';
+  function create(){
+    return prefix+Array.from(crypto.getRandomValues(new Uint8Array(9)),v=>v.toString(16).padStart(2,'0')).join('');
+  }
+  function format(id){
+    if(!id.startsWith(prefix))return id.match(/.{4}/g).join('-');
+    let n=BigInt('0x'+id.slice(prefix.length)), text='';
+    for(let i=0;i<15;i++){
+      text=alphabet[Number(n%32n)]+text;
+      n>>=5n;
+    }
+    const check=Array.from(text).reduce((s,c)=>(s*3+alphabet.indexOf(c))%32,0);
+    return (text+alphabet[check]).match(/.{4}/g).join('-');
+  }
+  function parse(value){
+    const raw=value.replace(/[\s-]/g,'').toUpperCase();
+    if(/^[A-F0-9]{24}$/.test(raw))return raw.toLowerCase();
+    const text=raw.replace(/O/g,'0').replace(/[IL]/g,'1');
+    if(text.length!==16 || !/^[0-3]/.test(text))return '';
+    let n=0n;
+    for(const c of text.slice(0,15)){
+      const digit=alphabet.indexOf(c);
+      if(digit<0)return '';
+      n=n*32n+BigInt(digit);
+    }
+    const id=prefix+n.toString(16).padStart(18,'0');
+    return format(id).replaceAll('-','')===text?id:'';
+  }
+  return {create,format,parse};
+})();
+
+// Una sala es opcional. No se envían partidas al servidor.
 function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
   const $ = id => document.getElementById(id);
   const areas = {lago:'Lago', hielo:'Nevada', puerto:'Puerto', feria:'Feria', pirata:'Pirata', mar:'Mar', casa:'En casa'};
@@ -7,21 +42,33 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
   let code = /^[a-f0-9]{24}$/.test(invite) ? invite : '';
   const peers = new Map();
   let socket, ready = false, retry, tries = 0, last = '', sent = 0, next = 0, nick = '', status = '';
+  let remembered = false, mic = true;
+  const saved=lagoRoom.last();
+  if (saved && (!invite || code === saved.code)) {
+    code = saved.code;
+    nick = saved.nick;
+    mic = saved.mic === true;
+    remembered = true;
+  }
   const title = $('titleFriends');
   title.disabled=false;
   if (code) {
     title.dataset.invite = '';
-    title.textContent = 'Entrar en la sala';
+    title.textContent = remembered ? 'Volver a mi sala' : 'Entrar en la sala';
   }
   const dialog = document.createElement('dialog');
   dialog.id = 'rooms';
   dialog.setAttribute('aria-labelledby', 'roomsTitle');
   dialog.innerHTML = `<header><h2 id="roomsTitle">Jugar con amigos</h2><button id="roomClose">Cerrar</button></header>
-    <p id="roomText">Hasta tres personas. Quien tenga el enlace puede chatear y visitar tu casa sin editarla. Tu partida y tus fotos son privadas.</p>
+    <p id="roomText">Hasta tres personas. Quien tenga el código o enlace puede entrar, chatear y visitar tu casa. Tu partida y tus fotos son privadas.</p>
+    <div id="roomAccess" hidden><label for="roomCode">Código de sala</label>
+      <input id="roomCode" readonly><button type="button" id="copyCode">Copiar código</button>
+      <p>Guárdalo para volver desde otro dispositivo. Para llevar tu partida, usa Mis partidas en la portada.</p>
+      <p id="roomProgress"></p></div>
     <form id="roomForm"><div id="identify"><label for="roomName">Tu nombre en la sala</label>
     <input id="roomName" maxlength="18" autocomplete="off" placeholder="Tu apodo" required>
-    <div id="joinByLink"><label for="invitation">Invitación (opcional)</label>
-      <input id="invitation" type="text" maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Pega el enlace de tu amigo">
+    <div id="joinByLink"><label for="invitation">Código o enlace de sala (opcional)</label>
+      <input id="invitation" type="text" maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Déjalo vacío para crear una sala">
     </div>
     <label id="joinAudio"><input id="autoVoice" type="checkbox" checked> Entrar con micrófono activo</label>
     <p>Se oye hasta 28 m. Puedes silenciarte tocando el micrófono. La voz directa puede mostrar tu IP a los demás.</p></div>
@@ -41,6 +88,7 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     <button id="joinRoom" type="submit"></button>
     <button type="button" id="leaveRoom" hidden>Salir de la sala</button></form><form id="sendChat"></form>`;
   document.body.append(dialog);
+  $('autoVoice').checked = mic;
   const board=document.createElement('div');
   board.id='roomScore';
   board.hidden=true;
@@ -293,7 +341,14 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     if(m.type==='clock') offset=m.now-(ping+performance.now())/2;
     if(m.type==='chat') chat(m);
     if(m.type==='slow') $('roomStatus').textContent='Espera un momento antes de enviar otro mensaje.';
-    if(m.type==='contest') contest(m.match);
+    if(m.type==='contest') {
+      if(m.progress){
+        const totals=Object.entries(names).filter(([k])=>m.progress[k]>0)
+          .map(([k,label])=>label+' × '+m.progress[k]);
+        $('roomProgress').textContent=totals.length?'Retos completados · '+totals.join(' · '):'Aún no han completado retos en esta sala.';
+      }
+      contest(m.match);
+    }
     if(m.type==='ask')post({type:'home',to:m.id,home:myHome()});
     if(m.type==='home' && pending===m.id){
       pending='';
@@ -346,12 +401,15 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
       if(playing())crew.seat(id,p,item);
       $('roomList').append(item);
     }
-    $('leaveRoom').hidden = !socket && !retry;
+    $('leaveRoom').hidden = !code;
+    $('roomAccess').hidden=!code;
+    $('roomCode').value=code?roomCodes.format(code):'';
+    $('leaveRoom').textContent = socket || retry ? 'Salir de la sala' : remembered ? 'Olvidar sala y elegir otra' : 'Cancelar invitación';
     $('shareRoom').hidden = !ready;
     $('joinRoom').disabled = !ready && !!socket;
     $('joinByLink').hidden=!!code || !!socket;
     $('joinRoom').textContent = ready ? ($('title').hidden ? 'Volver al juego' : 'Empezar a jugar') :
-      socket ? 'Conectando…' : code || $('invitation').value.trim() ? 'Unirme a la sala' : 'Crear sala';
+      socket ? 'Conectando…' : remembered ? 'Volver a mi sala' : code || $('invitation').value.trim() ? 'Unirme a la sala' : 'Crear sala';
     if (ready) {
       url.searchParams.set('sala',code);
       $('roomLink').value = url.href;
@@ -385,16 +443,18 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     if (!$('title').hidden) $('c').focus();
   });
   field.oninput = () => field.setCustomValidity('');
-  $('roomLink').onclick = e => e.target.select();
-  $('copyRoom').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText($('roomLink').value);
-      $('roomStatus').textContent = 'Enlace copiado';
-    } catch {
-      $('roomLink').select();
-      $('roomStatus').textContent = 'Copia el enlace seleccionado';
-    }
-  };
+  for(const [input,button,label] of [['roomLink','copyRoom','Enlace'],['roomCode','copyCode','Código']]){
+    $(input).onclick = e => e.target.select();
+    $(button).onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($(input).value);
+        $('roomStatus').textContent = label+' copiado';
+      } catch {
+        $(input).select();
+        $('roomStatus').textContent = 'Copia el texto seleccionado';
+      }
+    };
+  }
   function remove(id) {
     const p = peers.get(id);
     if (!p) return;
@@ -469,12 +529,24 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     unread=0;
     clearTimeout(timer);
     $('roomChat').replaceChildren();
+    $('roomProgress').textContent='';
     $('chatText').value='';
     board.hidden=true;
     for(const id of peers.keys()) remove(id);
   }
   $('leaveRoom').onclick = () => {
+    const leaving=socket || retry;
     disconnect();
+    if(leaving && remembered){
+      status='Saliste. Puedes volver con el mismo código.';
+      title.textContent='Volver a mi sala';
+      refresh();
+      return;
+    }
+    if (remembered) {
+      lagoRoom.forget(code);
+      remembered = false;
+    }
     code=''; status='Saliste de la sala';
     $('invitation').value='';
     title.textContent='Jugar con amigos';
@@ -485,7 +557,7 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
   };
   function connect() {
     disconnect();
-    if (!code) code=Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
+    if (!code) code=roomCodes.create();
     const ws = socket = new WebSocket('wss://lago-bruma-salas.epenalba0.workers.dev/sala/'+code+'?v=2');
     status='Conectando…';
     refresh();
@@ -500,6 +572,12 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
         setClock(now);
         nextPing=0;
         ready=true; tries=0; last=''; next=0; status='';
+        remembered=true;
+        if(!lagoRoom.save({code,nick,mic})){
+          // Si no hay almacenamiento, el enlace permite volver al recargar.
+          url.searchParams.set('sala',code);
+          history.replaceState(history.state,'',url);
+        }
         title.textContent='Mi sala';
         refresh();
         send(performance.now());
@@ -537,19 +615,19 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     }
     const pasted=$('invitation').value.trim();
     if(!code && pasted){
-      let room=pasted;
+      let room=roomCodes.parse(pasted);
       try{
         const link=new URL(pasted);
         room=link.origin===url.origin && link.pathname===url.pathname ? link.searchParams.get('sala') : '';
       }catch{}
       if(!/^[a-f0-9]{24}$/.test(room)){
-        $('invitation').setCustomValidity('Pega el enlace completo de una sala de Lago Bruma.');
+        $('invitation').setCustomValidity('Revisa el código o pega el enlace completo de la sala.');
         return $('invitation').reportValidity();
       }
       code=room;
     }
     nick=name;
-    if(!ready) { voice.choose($('autoVoice').checked); tries=0; connect(); return; }
+    if(!ready) { mic=$('autoVoice').checked; voice.choose(mic); tries=0; connect(); return; }
     if(!$('title').hidden) {
       dialog.addEventListener('close',()=> $('go').click(),{once:true});
     }

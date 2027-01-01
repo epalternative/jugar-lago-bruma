@@ -1,3 +1,30 @@
+// La invitación es privada y se guarda separada de la partida.
+const lagoRoom = (() => {
+  const key='lago-bruma-sala:'+location.pathname;
+  function read(storage){
+    try {
+      const r=JSON.parse(window[storage].getItem(key));
+      if(typeof r?.code==='string' && /^[a-f0-9]{24}$/.test(r.code) && typeof r.nick==='string')
+        return r;
+    }catch{}
+  }
+  return {
+    last:()=>read('sessionStorage') || read('localStorage'),
+    save(room){
+      let stored=false;
+      for(const storage of ['sessionStorage','localStorage']){
+        try{window[storage].setItem(key,JSON.stringify(room));stored=true}catch{}
+      }
+      return stored;
+    },
+    forget(code){
+      for(const storage of ['sessionStorage','localStorage']){
+        try{if(read(storage)?.code===code)window[storage].removeItem(key)}catch{}
+      }
+    }
+  };
+})();
+
 // La app instalada puede tener almacenamiento independiente del navegador.
 function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
   const $=id=>document.getElementById(id);
@@ -51,8 +78,8 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
     installInfo();
     try{await prompt.prompt()}catch{status('Abre el menú del navegador para instalar.')}
   };
-  function download(data){
-    const payload=JSON.stringify({game:'Lago Bruma',progress:data});
+  function download(data,room){
+    const payload=JSON.stringify({game:'Lago Bruma',progress:data,room});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}));
     a.download='Lago-Bruma-'+new Date().toISOString().slice(0,10)+'.json';
@@ -61,7 +88,7 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
     a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   }
-  function change(data,expected,stay){
+  function change(data,expected,stay,room){
     try{
       if(localStorage.getItem(key)!==expected){
         show();
@@ -77,6 +104,12 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
       }else{
         paused=true;
         freeze();
+        if(room){
+          lagoRoom.save(room);
+          const url=new URL(location.href);
+          url.searchParams.delete('sala');
+          history.replaceState(history.state,'',url);
+        }
         location.reload();
       }
     }catch{status('No se pudo completar el cambio. Descarga una copia antes de cerrar.')}
@@ -95,7 +128,10 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
     $('appInstall').hidden=!!standalone() || warnings.size>0;
     $('saveDetail').textContent=[...warnings.values()].join(' ');
     $('importGame').hidden=playing();
-    $('exportGame').onclick=()=>download(snapshot());
+    const room=lagoRoom.last();
+    $('roomBackup').hidden=!room;
+    $('includeRoom').checked=false;
+    $('exportGame').onclick=()=>download(snapshot(),$('includeRoom').checked ? room : undefined);
     try{
       const raw=localStorage.getItem(key), saved=parse(raw);
       if(warnings.has('Partida') && (saved || raw===null)){
@@ -150,7 +186,12 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
         !data.bait||!data.album||!data.fit||!Array.isArray(data.ords)||
         ![0,1,2].includes(data.rod)||!['auto',0,1,2,3,undefined].includes(data.q))throw Error();
       const raw=localStorage.getItem(key);
-      if(confirm('¿Importar '+describe(data)+'? Se respaldará la partida anterior.'))change(data,raw,false);
+      const r=backup.room;
+      const room=typeof r?.code==='string' && /^[a-f0-9]{24}$/.test(r.code) &&
+        typeof r.nick==='string' && /^[\p{L}\p{N} ._-]{1,18}$/u.test(r.nick)
+        ? {code:r.code,nick:r.nick,mic:false} : undefined;
+      if(confirm('¿Importar '+describe(data)+(room?' y recordar su sala privada':'')+'? Se respaldará la partida anterior.'))
+        change(data,raw,false,room);
     }catch{status('No se pudo leer la copia. Elige un archivo JSON descargado desde Lago Bruma.')}
   };
   $('appOpen').onclick=$('saveWarning').onclick=show;
