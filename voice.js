@@ -1,5 +1,5 @@
-// Voz de proximidad. La sala solo transporta señales, el audio viaja entre navegadores.
-function makeVoice({ post, toast }) {
+// Voz directa por defecto. La radio por sala requiere activación explícita.
+function makeVoice({ post, toast, auto=false }) {
   const root = document.getElementById('voiceRoom');
   const $ = id => root.querySelector('#' + id);
   const range = 28;
@@ -19,12 +19,16 @@ function makeVoice({ post, toast }) {
       <button type="button" id="voiceListen" hidden>Reanudar audio</button>
       <button type="button" id="voiceRetry" hidden>Reconectar voz</button>
     </div>
+    <div id="radioBox" hidden>
+      <p>Si falla la conexión directa, activen ambos la radio. El audio pasa por el servidor de la sala sin guardarse. Solo se escucha a menos de 28 m.</p>
+      <button type="button" id="radioToggle">Usar radio de respaldo</button>
+    </div>
   </details>`;
   const indicator=document.createElement('button');
   indicator.id='voiceLive';
   indicator.hidden=true;
   indicator.type='button';
-  indicator.onclick=()=>stop();
+  indicator.onclick=()=>$('voiceMute').click();
   document.body.append(indicator);
   const Context = window.AudioContext || window.webkitAudioContext;
   const supported = !!(isSecureContext && navigator.mediaDevices?.getUserMedia &&
@@ -35,6 +39,52 @@ function makeVoice({ post, toast }) {
   const send = (id, signal) => post({ type: 'voice', to: id, signal });
   const active = () => !!stream?.getAudioTracks()[0]?.enabled;
   let localMeter, closest, nextMeter=0;
+  let radio=false, micNode, micInput, moduleLoaded=false, nextRadio=0, silent=false, wantsVoice=false;
+  const receivers=new Map();
+  const relay=(kind,pcm)=>post({type:'voice',signal:{type:'radio',kind,pcm}});
+  function forget(id){
+    const r=receivers.get(id);
+    if(!r)return;
+    r.gain.disconnect();
+    receivers.delete(id);
+  }
+  function leaveRadio(){
+    if(radio)relay('off');
+    radio=false;
+    if(micNode){
+      micNode.port.onmessage=null;
+      micNode.disconnect();
+      micInput.disconnect();
+      micNode=micInput=null;
+    }
+    for(const id of receivers.keys())forget(id);
+  }
+  function receive(id,data){
+    if(!radio || !stream || !near.has(id) || data.kind==='off')return forget(id);
+    let r=receivers.get(id);
+    if(!r){
+      const gain=context.createGain();
+      gain.connect(context.destination);
+      r={id,gain,level:meter(gain),until:0,end:0};
+      receivers.set(id,r);
+      volume(r);
+    }
+    r.until=performance.now()+8000;
+    if(data.kind!=='audio' || context.state!=='running' || r.end>context.currentTime+.45)return;
+    const bytes=atob(data.pcm);
+    const buffer=context.createBuffer(1,1200,12000);
+    const samples=buffer.getChannelData(0);
+    for(let i=0;i<samples.length;i++){
+      const x=(bytes.charCodeAt(i)-128)/127;
+      samples[i]=x*Math.abs(x);
+    }
+    const source=context.createBufferSource();
+    source.buffer=buffer;
+    source.connect(r.gain);
+    const at=r.end>context.currentTime?r.end:context.currentTime+.09;
+    source.start(at);
+    r.end=at+buffer.duration;
+  }
   function meter(source) {
     const node = context.createAnalyser();
     node.fftSize = 1024;
@@ -53,15 +103,15 @@ function makeVoice({ post, toast }) {
     const count = [...links.values()].filter(p => p.pc.connectionState === 'connected').length;
     const state = !playing ? (waiting ? 'Permiso…' : 'Apagada') : active() ? 'Micro activo' : 'Silenciado';
     const interrupted=playing && stream.getAudioTracks()[0].muted;
-    const key = [me, state, count, context?.state, links.size, failures.size, warning, interrupted, closest].join('|');
+    const key = [me, state, count, context?.state, links.size, failures.size, warning, interrupted, closest,radio,receivers.size].join('|');
     if (key === lastUI) return;
     lastUI = key;
     $('voiceState').textContent = state;
     indicator.hidden=!playing;
     indicator.classList.toggle('live',playing && active());
-    indicator.title=state+' · Apagar voz';
-    indicator.textContent=(active()?'● Micro activo':'Micro silenciado')+' · Apagar';
-    indicator.setAttribute('aria-label',state+'. Apagar voz');
+    indicator.title=state+' · '+(active()?'Silenciar':'Reactivar');
+    indicator.textContent=(radio?'Radio · ':'')+indicator.title;
+    indicator.setAttribute('aria-label',indicator.title);
     root.classList.toggle('speaking', playing && active());
     $('voiceStart').hidden = playing || waiting;
     $('voiceStart').disabled = !supported || !me;
@@ -70,13 +120,16 @@ function makeVoice({ post, toast }) {
     $('voiceMute').hidden = !playing;
     $('voiceMute').textContent = active() ? 'Silenciar mi micro' : 'Reactivar mi micro';
     $('voiceListen').hidden = !playing || context.state === 'running';
-    $('voiceRetry').hidden = $('voiceLevels').hidden = !playing;
+    $('voiceLevels').hidden = $('radioBox').hidden = !playing;
+    $('voiceRetry').hidden = !playing || radio;
+    $('radioToggle').textContent=radio?'Volver a voz directa':'Usar radio de respaldo';
     const status = !supported ? 'Para usar la voz necesitas HTTPS y un navegador con WebRTC y micrófono.' :
       waiting ? 'Autoriza el micrófono en el navegador. Puedes cancelar la solicitud aquí.' :
       warning || (playing ? (
         context.state !== 'running' ? 'Audio pausado. Pulsa Reanudar audio.' :
         interrupted ? 'El dispositivo ha interrumpido el micrófono. Revisa la entrada de audio.' :
-        failures.size ? 'No se pudo conectar con alguien. Algunas redes bloquean la voz directa. Reintentando…' :
+        radio ? receivers.size ? 'Radio conectada · '+receivers.size+' cerca.' : 'Radio activa. Tu compañero también debe activarla y acercarse.' :
+        failures.size ? 'Falló la voz directa. Prueben ambos la radio de respaldo de abajo.' :
         count ? (count === 1 ? 'Una persona conectada.' : count + ' personas conectadas.') :
         links.size ? 'Conectando el audio…' : closest == null ? 'Acércate a alguien en la misma zona.' :
         closest >= range ? 'Acércate a menos de 28 m. Distancia actual: '+closest+' m.' :
@@ -106,6 +159,8 @@ function makeVoice({ post, toast }) {
     refresh();
   }
   function stop(message = '') {
+    leaveRadio();
+    moduleLoaded=false;
     generation++;
     waiting = false;
     warning = message;
@@ -144,6 +199,7 @@ function makeVoice({ post, toast }) {
       stream = audio;
       const track = audio.getAudioTracks()[0];
       if (!track || track.readyState === 'ended') throw new Error('Sin micrófono');
+      track.enabled=!silent;
       localMeter=meter(context.createMediaStreamSource(audio));
       track.onended = () => {
         if (stream !== audio) return;
@@ -227,6 +283,8 @@ function makeVoice({ post, toast }) {
     send(id, data);
   }
   async function signal(id, data) {
+    if(data?.type==='radio')return receive(id,data);
+    if(radio)return;
     if (!stream || !near.has(id) || typeof data?.token !== 'string' || data.token.length !== 36) return;
     const { type, token, sdp } = data;
     let link = links.get(id);
@@ -274,7 +332,13 @@ function makeVoice({ post, toast }) {
     }
     for (const id of invites.keys()) if (!near.has(id)) invites.delete(id);
     for (const id of failures.keys()) if (!near.has(id)) failures.delete(id);
-    for (const id of near.keys()) {
+    if(radio){
+      if(now>=nextRadio){relay('on');nextRadio=now+3000}
+      for(const [id,r] of receivers){
+        if(!near.has(id)||r.until<now)forget(id);
+        else volume(r);
+      }
+    }else for (const id of near.keys()) {
       if (me < id || links.has(id) || (failures.get(id) || 0) > now) continue;
       const invite = invites.get(id);
       if (invite && now - invite.at < 4800) continue;
@@ -288,21 +352,52 @@ function makeVoice({ post, toast }) {
       $('voiceIn').value=active()?localMeter():0;
       let level=0;
       for(const link of links.values())if(link.level)level=Math.max(level,link.level());
+      for(const r of receivers.values())level=Math.max(level,r.level());
       $('voiceOut').value=level;
     }
     refresh();
   }
-  $('voiceStart').onclick = start;
+  $('radioToggle').onclick=async()=>{
+    if(!stream)return;
+    if(radio){leaveRadio();refresh();return}
+    const attempt=generation;
+    $('radioToggle').disabled=true;
+    try{
+      await context.resume();
+      if(attempt!==generation)return;
+      if(!moduleLoaded)await context.audioWorklet.addModule('./micro.js?v=app9');
+      if(attempt!==generation)return;
+      moduleLoaded=true;
+      micNode=new AudioWorkletNode(context,'lago-mic');
+      micInput=context.createMediaStreamSource(stream);
+      micInput.connect(micNode);
+      micNode.connect(context.destination);
+      micNode.port.onmessage=e=>{
+        if(radio && active() && receivers.size && !document.hidden)
+          relay('audio',btoa(String.fromCharCode(...e.data)));
+      };
+      for(const link of links.values())close(link);
+      invites.clear();
+      failures.clear();
+      radio=true;
+      nextRadio=0;
+      warning='';
+    }catch{
+      if(attempt===generation){leaveRadio();warning='No se pudo iniciar la radio. Prueba con el navegador actualizado.'}
+    }finally{$('radioToggle').disabled=false;refresh()}
+  };
+  $('voiceStart').onclick = ()=>{wantsVoice=true;silent=false;start()};
   $('voiceMute').onclick = () => {
     if (!stream) return;
     const enabled = !active();
+    silent=!enabled;
     stream.getAudioTracks().forEach(track => { track.enabled = enabled; });
     refresh();
   };
   $('voiceListen').onclick = () => context?.resume().catch(() => {
     if (stream) stop('El navegador bloqueó el audio. Vuelve a activar la voz.');
   });
-  $('voiceStop').onclick = () => stop();
+  $('voiceStop').onclick = () => {wantsVoice=false;stop()};
   $('voiceRetry').onclick = () => {
     if(!stream)return;
     context.resume().catch(()=>{});
@@ -322,6 +417,12 @@ function makeVoice({ post, toast }) {
       me = id;
       near.clear();
       stop();
+      if(auto && wantsVoice && !document.hidden)start();
+    },
+    choose(on){
+      wantsVoice=on;
+      silent=false;
+      if(!on)stop();
     },
     signal,
     step,

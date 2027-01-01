@@ -132,17 +132,37 @@ h3 {
 #saveWarning {
   position: fixed;
   z-index: 20;
-  top: 16%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(92%, 480px);
-  padding: 8px 14px;
+  top: 80px;
+  left: 10px;
+  width: max-content;
+  max-width: 64vw;
+  padding: 6px 14px;
+  font-size: 14px;
+  border: 1px solid #ffca92;
   border-radius: 12px;
   background: #782c24;
   color: var(--cream);
   text-align: center;
-  pointer-events: none;
 }
+#appOpen { margin:10px auto 0; display:block; padding:6px 18px; background:#103d46e6; color:#ffe6a3; font-size:16px; }
+#hud:has(~ #saveWarning:not([hidden])) #goal { top:132px; }
+body:has(#panel:not([hidden])) #saveWarning { visibility:hidden; }
+#appPanel { width:min(460px,92vw); max-height:86dvh; padding:22px; border:3px solid #ba9157; background:var(--cream); color:var(--ink); border-radius:20px; overflow:auto; }
+#appPanel::backdrop { background:#06262cbc; }
+#appPanel h2 { margin:6px 0; font-size:28px; }
+#appPanel h3 { margin:18px 0 4px; font-size:22px; }
+#appPanel p { margin:9px 0; font-size:16px; line-height:1.3; }
+#appPanel button { margin:4px 0; padding:7px 12px; width:100%; background:var(--deep); color:var(--cream); font-size:16px; }
+#appPanel form button { float:right; width:44px; background:#ead9af; color:var(--ink); font-size:25px; }
+#appPanel #installNow,#appPanel #keepHere { background:var(--gold); color:var(--ink); }
+#appStatus, #saveDetail { color:#8b3026; font-weight:700; }
+#compareSaves p { white-space:pre-line; }
+#joinByLink { margin-top:10px; }
+#rooms #joinAudio { display:flex; align-items:center; gap:10px; min-height:46px; margin-top:8px; }
+#rooms #autoVoice { width:22px; height:22px; padding:0; margin:0; accent-color:#16665b; }
+#rooms #radioBox { margin:10px 0; padding:12px; border-radius:12px; background:#e6ecd3; }
+#title { overflow-y:auto; }
+@media(max-height:540px) { #appOpen { margin-top:4px; } }
 #title {
   position: fixed;
   inset: 0;
@@ -1271,7 +1291,7 @@ h3 {
 #bMenu {
   display: none;
 }
-@media (max-width: 1199px), (pointer: coarse) {
+@media (max-width: 1350px), (pointer: coarse) {
   #bMenu {
     display: block;
   }

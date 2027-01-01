@@ -19,7 +19,12 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
   dialog.innerHTML = `<header><h2 id="roomsTitle">Jugar con amigos</h2><button id="roomClose">Cerrar</button></header>
     <p id="roomText">Hasta tres personas. Quien tenga el enlace puede chatear y visitar tu casa sin editarla. Tu partida y tus fotos son privadas.</p>
     <form id="roomForm"><div id="identify"><label for="roomName">Tu nombre en la sala</label>
-    <input id="roomName" maxlength="18" autocomplete="off" placeholder="Tu apodo" required></div>
+    <input id="roomName" maxlength="18" autocomplete="off" placeholder="Tu apodo" required>
+    <div id="joinByLink"><label for="invitation">Invitación (opcional)</label>
+      <input id="invitation" type="text" maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Pega el enlace de tu amigo">
+    </div>
+    <label id="joinAudio"><input id="autoVoice" type="checkbox" checked> Entrar con micrófono activo</label>
+    <p>Se oye hasta 28 m. Puedes silenciarte tocando el micrófono. La voz directa puede mostrar tu IP a los demás.</p></div>
     <p id="roomStatus" role="status"></p><ul id="roomList"></ul>
     <section id="social" hidden>
       <div class="roomBar"><strong>Chat de la sala</strong><label><input id="silentRoom" type="checkbox"> Silenciar</label></div>
@@ -42,7 +47,10 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
   document.body.append(board);
   let me, offset=0, ping=0, nextPing=0, pending='', timer, match=null, raceKey='', unread=0, lastResult='';
   const now=()=>performance.now()+offset;
-  const post=msg=>{if(ready && socket?.readyState===1) socket.send(JSON.stringify(msg))};
+  const post=msg=>{
+    if(ready && socket?.readyState===1 && !(msg.signal?.pcm && socket.bufferedAmount>16000))
+      socket.send(JSON.stringify(msg));
+  };
   const rides={montana:'Montaña rusa',rueda:'Rueda',carrusel:'Carrusel'};
   let boarding='',seatTimer;
   function boardRide(kind){
@@ -68,7 +76,7 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     for(const p of peers.values())if(p.ride?.k==='montana' && p.ride.until>now())return p.ride.start;
     return 0;
   }
-  const voice=makeVoice({post,toast});
+  const voice=makeVoice({post,toast,auto:true});
   const crew=makeCrew({world,peers,me:()=>me,post,now,toast,ready:()=>ready,dialog,playing:()=>playing(),refresh,canOpen});
   const echoButton=document.createElement('button');
   echoButton.type='button';
@@ -268,6 +276,7 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='voice')return voice.signal(m.id,m.signal);
     crew.signal(m);
     if(m.type==='rider')rider(peers.get(m.id),m.ride);
     if(m.type==='seat'){
@@ -277,7 +286,6 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
       if(!m.ride)toast('Espera la próxima salida de la atracción.');
       else if(m.ride.k!==k || !canOpen() || !takeSeat(m.ride))post({type:'off'});
     }
-    if(m.type==='voice')voice.signal(m.id,m.signal);
     if(m.type==='frame' && match?.key===m.match.key){
       match=m.match;
       if(active)updateArena(match);
@@ -341,8 +349,9 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     $('leaveRoom').hidden = !socket && !retry;
     $('shareRoom').hidden = !ready;
     $('joinRoom').disabled = !ready && !!socket;
+    $('joinByLink').hidden=!!code || !!socket;
     $('joinRoom').textContent = ready ? ($('title').hidden ? 'Volver al juego' : 'Empezar a jugar') :
-      socket ? 'Conectando…' : code ? 'Unirme a la sala' : 'Crear sala';
+      socket ? 'Conectando…' : code || $('invitation').value.trim() ? 'Unirme a la sala' : 'Crear sala';
     if (ready) {
       url.searchParams.set('sala',code);
       $('roomLink').value = url.href;
@@ -467,6 +476,7 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
   $('leaveRoom').onclick = () => {
     disconnect();
     code=''; status='Saliste de la sala';
+    $('invitation').value='';
     title.textContent='Jugar con amigos';
     delete title.dataset.invite;
     url.searchParams.delete('sala');
@@ -514,6 +524,10 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
       if(!dialog.open) toast(status);
     };
   }
+  $('invitation').oninput=()=>{
+    $('invitation').setCustomValidity('');
+    $('joinRoom').textContent=$('invitation').value.trim()?'Unirme a la sala':'Crear sala';
+  };
   $('roomForm').onsubmit = e => {
     e.preventDefault();
     const name=field.value.trim().normalize('NFC');
@@ -521,8 +535,21 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
       field.setCustomValidity('Usa letras, números, espacios, punto, guion o guion bajo.');
       return field.reportValidity();
     }
+    const pasted=$('invitation').value.trim();
+    if(!code && pasted){
+      let room=pasted;
+      try{
+        const link=new URL(pasted);
+        room=link.origin===url.origin && link.pathname===url.pathname ? link.searchParams.get('sala') : '';
+      }catch{}
+      if(!/^[a-f0-9]{24}$/.test(room)){
+        $('invitation').setCustomValidity('Pega el enlace completo de una sala de Lago Bruma.');
+        return $('invitation').reportValidity();
+      }
+      code=room;
+    }
     nick=name;
-    if(!ready) { tries=0; connect(); return; }
+    if(!ready) { voice.choose($('autoVoice').checked); tries=0; connect(); return; }
     if(!$('title').hidden) {
       dialog.addEventListener('close',()=> $('go').click(),{once:true});
     }

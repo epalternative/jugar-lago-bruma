@@ -6,7 +6,10 @@
     <meta name="theme-color" content="#113f49" />
     <meta name="description" content="Explora seis islas, pesca leyendas y construye tu casa junto al agua en Lago Bruma." />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <link rel="stylesheet" href="./style.css?v=voz8" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="stylesheet" href="./style.css?v=app9" />
     <link
       href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Almendra:wght@700&display=swap"
       rel="stylesheet"
@@ -57,6 +60,7 @@
       <div>
         <button id="go" disabled>Preparando el lago…</button>
         <button id="titleFriends" disabled>Jugar con amigos</button>
+        <button id="appOpen">Instalar · Mis partidas</button>
         <div id="keys"><span><kbd>WASD</kbd> Caminar</span><span>Arrastra para mirar</span><span><kbd>E</kbd> Pescar</span></div>
       </div>
     </section>
@@ -92,6 +96,7 @@
         <button id="bRopa"><svg aria-hidden="true"><use href="#i-cap"/></svg>Personaje</button>
         <button id="bFoto" aria-keyshortcuts="P"><svg aria-hidden="true"><use href="#i-photo"/></svg>Foto</button>
         <button id="bHelp"><svg aria-hidden="true"><use href="#i-help"/></svg>Ayuda</button>
+        <button id="bApp"><svg aria-hidden="true"><use href="#i-pack"/></svg>Partida y app</button>
       </nav>
       <div id="bang" hidden>!</div>
       <div id="toast" role="status"></div>
@@ -124,14 +129,38 @@
     <div id="card" hidden></div>
     <div id="panel" hidden><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
 
-    <div id="saveWarning" role="alert" hidden></div>
+    <button id="saveWarning" hidden aria-haspopup="dialog" aria-live="polite"></button>
+    <dialog id="appPanel" aria-labelledby="appHeading">
+      <form method="dialog"><button aria-label="Cerrar">×</button></form>
+      <h2 id="appHeading">Lago Bruma</h2>
+      <section id="appInstall">
+        <h3>Jugar como aplicación</h3>
+        <p id="appSteps"></p>
+        <button id="installNow" hidden>Instalar Lago Bruma</button>
+        <p>La app puede empezar con almacenamiento separado. Antes de instalar, descarga tu partida e impórtala si hace falta.</p>
+      </section>
+      <section id="appConflict" hidden>
+        <h3>Revisar guardado</h3>
+        <p id="saveDetail"></p>
+        <div id="compareSaves"></div>
+      </section>
+      <h3>Mis partidas</h3>
+      <p id="appProgress"></p>
+      <button id="exportGame">Descargar copia de partida</button>
+      <button id="importGame">Importar mi copia</button>
+      <input type="file" id="gameFile" accept=".json,application/json" hidden>
+      <p>La copia incluye el progreso y el inventario. Las fotos se quedan en este dispositivo. Importa solo archivos propios.</p>
+      <div id="recoverList"></div>
+      <p id="appStatus" role="status"></p>
+    </dialog>
     <script src="./vendor/three.min.js"></script>
-    <script src="./persistence.js"></script>
+    <script src="./persistence.js?v=app9"></script>
+    <script src="./app.js?v=app9"></script>
     <script src="./scenery.js?v=equipo5"></script>
-    <script src="./voice.js?v=voz8"></script>
+    <script src="./voice.js?v=app9"></script>
     <script src="./crew.js?v=equipo5"></script>
-    <script src="./friends.js?v=mochila7"></script>
+    <script src="./friends.js?v=app9"></script>
     <script src="./pack.js?v=mochila7"></script>
-    <script src="./game.js?v=mochila7"></script>
+    <script src="./game.js?v=app9"></script>
   </body>
 </html>

@@ -38,5 +38,12 @@ function openLagoStore(key, valid, notify) {
       return false;
     }
   }
-  return { value, current, write };
+  // Solo tras elegir explícitamente esta partida y respaldar la otra.
+  function resume(expected, data) {
+    if(localStorage.getItem(key)!==expected) return false;
+    previous=expected;
+    blocked=false;
+    return write(data);
+  }
+  return { value, current, write, resume };
 }

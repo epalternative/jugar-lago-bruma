@@ -1361,7 +1361,7 @@
   const warnings = new Map();
   function warnSave(kind, reason) {
     const messages = {
-      conflict: 'Hay cambios en otra pestaña. Recarga para usar la versión guardada.',
+      conflict: 'Hay cambios en otra pestaña. Cierra la otra partida antes de elegir cuál conservar.',
       read: 'No se pudo leer el guardado. Se conserva el original.',
       write: 'Comprueba el espacio libre y los permisos de almacenamiento.',
     };
@@ -1369,18 +1369,28 @@
     else warnings.delete(kind);
     const el = $('saveWarning');
     el.hidden = !warnings.size;
-    el.textContent = [...warnings.values()].join(' ');
+    el.textContent = reason === 'conflict' ? '⚠ Revisar guardado' : '⚠ Sin guardar · Revisar';
   }
   const gameStore = openLagoStore(KEY, (o) => o?.v === 1, (reason) => warnSave('Partida', reason));
   load(gameStore.value);
   let started = false;
   // La hora de una sala nunca debe sustituir al reloj personal en el guardado.
   let personalClock = null;
-  const save = () => started && gameStore.write(
-    personalClock?.owner === S ? { ...S, hour: personalClock.hour } : S,
-  );
+  const snapshotSave = () => personalClock?.owner === S ? { ...S, hour: personalClock.hour } : S;
+  const app = setupLagoApp({
+    key:KEY, store:gameStore, warnings, snapshot:snapshotSave, playing:()=>started,
+    freeze:()=>{started=false},
+    validFish:id=>FISH.some(f=>f.id===id)
+  });
+  const save = () => {
+    if(!started)return false;
+    const data=snapshotSave();
+    if(gameStore.write(data))return true;
+    if(warnings.has('Partida'))app.recover(data);
+    return false;
+  };
   addEventListener('storage', (event) => {
-    if (event.key === KEY || event.key === null) gameStore.current();
+    if ((event.key === KEY || event.key === null) && !gameStore.current() && started) app.recover(snapshotSave());
   });
 
   /* ───────── Ruido y terreno ───────── */
@@ -24853,6 +24863,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const free = () => !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
     $('bAlbum').onclick = () => free() && album();
     $('bHelp').onclick = () => free() && help();
+    $('bApp').onclick = app.show;
     $('bMap').onclick = () => free() && !drill && mapa();
     $('bMenu').onclick = () => {
       const o = $('menu').classList.toggle('open');
@@ -24902,6 +24913,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!panelOn) e.preventDefault();
     });
     addEventListener('keydown', (e) => {
+      if ($('appPanel').open) return;
       const k = e.key.toLowerCase();
       if (panelOn) {
         if ((k === 'escape' || (k === 'm' && view === 'mapa')) && !sailing) close();
