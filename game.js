@@ -411,6 +411,7 @@
     cofre: { n: 'Cofre', $: 55, w: 1.1, d: 0.7, h: 0.8 },
     guirnalda: { n: 'Guirnalda de luces', $: 50, w: 4.4, h: 0.5, p: 1 },
     cuadro: { n: 'Cuadro del lago', $: 45, w: 1.5, h: 1, p: 1 },
+    recuerdo: { n: 'Marco de fotos', $: 0, w: 1.8, h: 1.26, p: 1, uno: 1 },
     timon: { n: 'Timón', $: 65, w: 1.1, h: 1.1, p: 1 },
     salvavidas: { n: 'Salvavidas', $: 35, w: 1, h: 1, p: 1 },
     ventana: { n: 'Ventana', $: 60, w: 2, h: 1.6, p: 1 },
@@ -1921,7 +1922,7 @@
     const scene = new T.Scene(),
       cam = new T.PerspectiveCamera(52, 1, 0.2, 1400);
     scene.fog = new T.Fog(0xbfe8f2, 70, 560);
-    const U = { time: { value: 0 }, rain: { value: 0 } };
+    const U = { time: { value: 0 }, rain: { value: 0 }, feet: { value: new T.Vector2(999, 999) } };
     const C = (h) => new T.Color(h),
       V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
     const grad = (vals, lin) => {
@@ -2175,13 +2176,19 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
     const sway = (mat, amp, key) => {
       mat.onBeforeCompile = (s) => {
         s.uniforms.uT = U.time;
+        s.uniforms.uFeet = U.feet;
         s.vertexShader =
-          'uniform float uT;\n' +
+          'uniform float uT; uniform vec2 uFeet;\n' +
           s.vertexShader.replace(
             '#include <begin_vertex>',
             `vec3 transformed=position;
   #ifdef USE_INSTANCING
   vec3 ip=instanceMatrix[3].xyz;float rf=.55+.75*smoothstep(-.2,1.,sin(uT*.42+ip.x*.035+ip.z*.02));float wv=(sin(uT*1.6+ip.x*.13+ip.z*.17)+.5*sin(uT*3.7+ip.x*.5+ip.z*.3+position.x*2.))*rf;transformed.y+=${key === 'hoja' || key === 'leaf' ? '.035' : '0.'}*sin(uT*3.1+position.x*3.+position.z*2.+ip.x)*rf;transformed.x+=wv*${amp}*position.y;transformed.z+=wv*${amp}*.6*position.y;
+  ${key === 'grass' ? `
+  vec2 delta=ip.xz-uFeet;
+  float push=(1.-smoothstep(.12,.95,length(delta)))*position.y;
+  transformed.xz+=vec2(dot(instanceMatrix[0].xz,delta),dot(instanceMatrix[2].xz,delta))*push*1.45;
+  transformed.y-=push*.62;` : ''}
   #endif`,
           );
         if (key === 'grass')
@@ -2208,11 +2215,11 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
         idx = [];
       const sand = C('#f0d9a0'),
         wet = C('#5f9b8d'),
-        g1 = C('#6fbf4b'),
-        g2 = C('#a5d653'),
-        g3 = C('#3f9a55'),
-        rock = C('#8c8aa3'),
-        rock2 = C('#b7a9a8'),
+        g1 = C('#64ad61'),
+        g2 = C('#b5d46d'),
+        g3 = C('#318675'),
+        rock = C('#657e94'),
+        rock2 = C('#a59796'),
         snow = C('#f6fbff'),
         dirt = C('#dcb079'),
         t = C(0);
@@ -2224,14 +2231,14 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
         t.copy(g1)
           .lerp(g2, sm((nn - 0.36) * 4))
           .lerp(g3, sm((fbm(x * 0.02 + 40, z * 0.02) - 0.48) * 5));
-        if (y < 1.1) t.lerp(sand, sm((1.1 - y) / 0.55));
+        if (y < 1.6) t.lerp(sand, sm((1.1 + (nn - 0.5) * 0.8 - y) / 0.72));
         if (y < -0.3) t.lerp(wet, sm((-0.3 - y) / 2.4));
         if (d > 0 && d < 90 && z > 20) {
           const pd = Math.min(pathD(x, z), path2D(x, z) + 0.5);
           t.lerp(dirt, sm((2.4 + nn * 1.4 - pd) / 1.1));
           t.lerp(dirt, 0.75 * sm((13 + nn * 7 - Math.hypot(x, z - PZ - 10)) / 4));
         }
-        if (d > 2) t.lerp(rock.clone().lerp(rock2, nn), sm((sl - 0.85) * 2.6));
+        if (d > 2) t.lerp(rock.clone().lerp(rock2, nn), sm((sl - 0.58) * 1.7 + sm((y-14)/35)*0.63));
         if (y > 58) t.lerp(snow, sm((y - 58 - nn * 16) / 9) * (1 - 0.45 * sm(sl - 1.5)));
         if (praOn && cueQ(x, z) < 2.6) t.lerp(y < 0.05 ? C('#5b6a92') : C('#6f688c'), 0.88);
         return t;
@@ -2338,6 +2345,7 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
       moon: { value: V(0, 1, 0) },
       night: { value: 0 },
       aur: { value: 0 },
+      rainbow: { value: 0 },
       cloud: { value: 0.4 },
       time: U.time,
       lit: { value: C(0) },
@@ -2353,7 +2361,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         uniforms: skyU,
         vertexShader:
           'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunC,sun,moon,lit;uniform float night,cloud,time,aur;${NOISE}
+        fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunC,sun,moon,lit;uniform float night,cloud,time,aur,rainbow;${NOISE}
  void main(){vec3 n=normalize(d);float y=max(n.y,0.);vec3 c=mix(hor,top,pow(y,.55));float s=max(dot(n,sun),0.);
  c+=sunC*(pow(s,7.)*.16+pow(s,60.)*.3);c=mix(c,vec3(1.,.97,.85),smoothstep(.9988,.9992,s)*(1.-night));
  float m=dot(n,moon);float md=smoothstep(.9985,.9988,m);c=mix(c,vec3(.95,.96,.86)-.12*step(.55,vn(n.xy*90.)),md*night);c+=vec3(.3,.4,.6)*pow(max(m,0.),50.)*.5*night;
@@ -2361,6 +2369,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
  vec2 p=n.xz/(n.y+.22)*1.25+vec2(time*.006,time*.002);float q=fb(p*1.5),q2=fb(p*1.5+normalize(sun.xz+.001)*.11);float th=mix(.66,.3,cloud);
  float a=smoothstep(th,th+.05,q)*smoothstep(.0,.13,n.y);float li=smoothstep(-.03,.05,q-q2);vec3 cc=mix(mix(hor,top,.45)*.92+.06*lit,lit,li*.6+.4*smoothstep(th+.18,th,q));
  c=mix(c,cc,a*.94);
+ if(rainbow>.001){
+   float band=(dot(n,normalize(vec3(.35,-.18,-1.)))-.705)*17.;
+   vec3 arc=.52+.48*cos(6.283*(band*.76+vec3(.0,-.33,-.64)));
+   c+=arc*rainbow*(1.-smoothstep(.27,.53,abs(band-.5)))*smoothstep(0.,.18,y)*.38;
+ }
+ if(night>.02){
+   float u=fract(time/22.)*16.;
+   vec3 meteor=normalize(vec3(-.7+u,.59-.35*u,-1.));
+   vec3 v=n-meteor;
+   float streak=abs(v.y+.35*v.x);
+   c+=vec3(1.,.89,.68)*night*(1.-smoothstep(.62,.95,u))*smoothstep(0.,.16,u)*
+      (1.-smoothstep(.0004,.004,streak))*(1.-smoothstep(.0,.15,length(v)))*step(v.x,.0);
+ }
  if(aur>.01){vec2 k=n.xz/(n.y+.42);for(int i=0;i<3;i++){float fi=float(i);float cv=k.y+.55+fi*.42-.34*sin(k.x*1.5+time*.09+fi*2.1)-.4*vn(k*1.6+vec2(time*.04,fi*7.));
   float b=smoothstep(-.03,.02,cv)*exp(-max(cv,0.)*3.4);b*=.45+.55*vn(vec2(k.x*13.+time*.35,fi*9.));c+=1.25*aur*b*smoothstep(.03,.2,n.y)*mix(vec3(.12,.95,.55),vec3(.55,.3,1.),clamp(cv*2.6+fi*.12,0.,1.))*(1.-.6*a);}}gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
@@ -2421,10 +2442,23 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
  vec2 q=w.xz;float n1=vn(q*.55+vec2(time*.5,time*.3)),n2=vn(q*.6-vec2(time*.35,-time*.45)+30.);vec2 dn=vec2(n1-.5,n2-.5);
  vec3 c=mix(vec3(.17,.72,.69),vec3(.03,.36,.5),smoothstep(.2,5.,dep));c=mix(c,vec3(.012,.15,.31),smoothstep(4.,9.,dep));
  float big=vn(q*.06+time*.03);c*=.9+.22*smoothstep(.4,.62,big);c*=amb;
- vec4 ru=r;ru.xy+=dn*vec2(.05,.13)*r.w*(.6+.4*rain);vec3 re=texture2DProj(rf,ru).rgb;re=mix(re,re*vec3(.5,1.08,1.12)+vec3(.0,.05,.06)*amb,.7);float fr=pow(1.-max(v.y,0.),2.6);c=mix(c,re,clamp(.06+fr*.72,0.,.7));
- float near=smoothstep(95.,18.,dist);float ce=cell(q*.42+dn*.7);c+=amb*.09*smoothstep(.09,.02,ce)*near*smoothstep(.55,.8,vn(q*.23-time*.06));
+ float near=1.-smoothstep(18.,95.,dist);
+ vec4 ru=r;ru.xy+=dn*vec2(.028,.061)*r.w*(.34+.66*near)*(.75+.5*rain);
+ vec3 re=texture2DProj(rf,ru).rgb;
+ re=mix(re,re*vec3(.5,1.08,1.12)+vec3(.0,.05,.06)*amb,.7);
+ float fr=pow(1.-max(v.y,0.),2.6);
+ c=mix(c,re,clamp(.07+fr*.59,0.,.64));
+ float ce=cell(q*.42+dn*.7);
+ float lace=(1.-smoothstep(.01,.115,ce))*near;
+ c+=amb*lace*(.16*(1.-smoothstep(.6,4.,dep))+.07*smoothstep(.55,.8,n1));
+ c+=vec3(.025,.34,.44)*lace*smoothstep(1.,3.,dep)*max(0.,.36-amb.g)*2.;
  vec3 hv=normalize(v+sun);float gl=pow(max(dot(normalize(vec3(dn.x*.5,1.,dn.y*.5)),hv),0.),260.);c+=sunC*smoothstep(.25,.5,gl)*.9;
- float fo=vn(q*1.4+time*.25)*.34;float e=smoothstep(.36+fo,.24+fo,dep+.12*sin(time*1.1+q.x*.12));float ln=sin(dep*5.2+time*1.3+fo*5.);e=max(e,smoothstep(.9,.96,ln)*smoothstep(1.7,.5,dep)*.75);c=mix(c,vec3(.97,1.,.97)*amb*1.05,e*.9);
+ float fo=vn(q*1.4+time*.25)*.23;
+ float edge=dep+.09*sin(time*1.1+q.x*.12)-fo;
+ float e=(1.-smoothstep(.03,.27,edge))*(.4+.6*n1);
+ float ln=sin(dep*6.+time*1.3+fo*5.);
+ e=max(e,smoothstep(.78,.98,ln)*(1.-smoothstep(.32,1.55,dep))*(.18+.68*n2));
+ c=mix(c,vec3(.9,1.,.97)*amb*1.08,e*.93);
  if(rain>.02){vec2 g=floor(q*1.3),f=fract(q*1.3)-.5;float h=h2(g),t=fract(time*1.3+h*7.);float d=length(f);c+=rain*near*.4*amb*smoothstep(.05,.0,abs(d-t*.45))*(1.-t);}
  float fg=smoothstep(fogN,fogF,dist);c=mix(c,fogC,fg);float al=mix(.16,.97,smoothstep(.0,4.6,dep));al=max(al,clamp(fr*1.25,0.,.93));gl_FragColor=vec4(c,max(e*.9,al));
  #include <colorspace_fragment>
@@ -2689,7 +2723,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     };
     praOn = 0;
     const trunk = merge([
-      P(cyl(0.2, 0.42, 3.4, 7), '#7a5138', 0, 1.6, 0),
+      P(cyl(0.3, 0.48, 1.72, 7), '#674536', -0.09, 0.72, 0, 0, 0, 0.1),
+      P(cyl(0.18, 0.31, 1.95, 7), '#79503f', -0.04, 2.4, 0, -0.05, 0, -0.15),
+      ...[0, 1.8, 3.4, 4.9].map((a) => P(cyl(0.07, 0.24, 0.95, 5), '#674536',
+        Math.sin(a)*0.45, 0.13, Math.cos(a)*0.45, 0, a, 0)).map((root) => {
+          root.m.multiply(new T.Matrix4().makeRotationX(2.18));
+          return root;
+        }),
       P(cyl(0.09, 0.16, 1.5, 5), '#7a5138', 0.5, 2.7, 0.1, 0, 0, -0.75),
       P(cyl(0.09, 0.16, 1.4, 5), '#7a5138', -0.5, 2.7, 0.2, 0, 0, 0.75),
     ]);
@@ -3232,6 +3272,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
         W.push(...at(p, x, y0, z, ry));
         const g = [];
+        // La fachada trasera da al sendero de llegada.
+        for (const s of [-1,1]) {
+          const x=s*w*.25, z=-d/2;
+          g.push(P(box(1,.98,.09),'#fff',x,1.84,z-.035));
+          p.push(P(box(.07,1.08,.09),wood2,x,1.84,z-.1),
+            P(box(1.16,.08,.09),wood2,x,1.84,z-.105),
+            P(box(1.35,.15,.32),wood,x,1.27,z-.15),
+            P(box(1.28,.14,.3),'#fff0cd',x,2.39,z-.11),
+            P(box(.16,h,.12),wood2,s*w/2,h*.5,z));
+          for(let j=-2;j<=2;j++) p.push(P(ball(.15,6),j%2?'#50844c':'#ffb450',x+j*.22,1.43,z-.21));
+        }
         for (const s of [-1, 1]) g.push(P(box(0.85, 0.85, 0.1), '#fff', s * w * 0.31, 1.98, d / 2 + 0.03));
         g.push(P(cyl(0.32, 0.32, 0.1, 12), '#fff', 0, h + w * 0.2, d / 2 + 0.1, Math.PI / 2));
         win.push(...at(g, x, y0, z, ry));
@@ -3350,7 +3401,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               cone(0.16, 0.4, 3),
               fc[i % 4],
               lerp(a[0], b[0], t),
-              y + y0 - 0.6,
+              y + y0 + 0.92,
               lerp(a[2], b[2], t),
               Math.PI,
               0,
@@ -3463,9 +3514,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         P(
           lathe([
             [0.0, -0.02],
-            [0.36, 0],
-            [0.33, 0.22],
+            [0.32, 0],
+            [0.355, 0.045],
+            [0.35, 0.13],
+            [0.32, 0.24],
+            [0.312, 0.26],
+            [0.314, 0.29],
             [0.25, 0.5],
+            [0.245, 0.55],
             [0.17, 0.68],
             [0, 0.72],
           ]),
@@ -3476,14 +3532,91 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         P(box(0.13, 0.34, 0.05), '#ff6a4d', -0.14, 0.55, -0.22, -0.35, 0, 0.15),
         P(ball(0.028, 6), '#fff6dc', 0, 0.42, 0.27),
         P(ball(0.028, 6), '#fff6dc', 0, 0.25, 0.325),
+        P(ball(0.026, 6), '#fff6dc', 0, 0.105, 0.35),
+        ...[-1, 1].flatMap((s) => [
+          P(ball(0.1, 8), coat2, s * 0.205, 0.18, 0.263, 0, s * 0.66, s * 0.18, 0.93, 0.23, 0.16),
+          P(ball(0.075, 8), coat, s * 0.205, 0.14, 0.271, 0, s * 0.66, s * 0.18, 1, 0.69, 0.21),
+        ]),
         ...(k
           ? [
-              P(box(0.34, 0.36, 0.17), '#8b5c3a', 0, 0.36, -0.32),
-              P(cyl(0.09, 0.09, 0.4, 8), '#5cb8c4', 0, 0.6, -0.33, 0, 0, Math.PI / 2),
+              // Mochila de lona, solapa de cuero y manta con correas de viaje.
+              P(ball(0.23, 12), '#785039', 0, 0.34, -0.307, 0, 0, 0, 1.02, 1.12, 0.64),
+              P(ball(0.2, 12), '#bd7342', 0, 0.29, -0.36, 0, 0, 0, 1.04, 0.9, 0.59),
+              P(ball(0.205, 12), '#e39d5c', 0, 0.408, -0.397, 0, 0, 0, 1.02, 0.54, 0.47),
+              P(cyl(0.091, 0.091, 0.475, 12), '#36888b', 0, 0.569, -0.337, 0, 0, Math.PI / 2),
+              ...[-1, 1].flatMap((s) => [
+                P(new T.TorusGeometry(0.169, 0.026, 5, 14), '#73462f', s * 0.179, 0.47, -0.031, 0, Math.PI / 2, 0, 1.45, 1.05, 1),
+                P(cyl(0.097, 0.097, 0.042, 12), '#6e4938', s * 0.14, 0.569, -0.337, 0, 0, Math.PI / 2),
+                P(new T.TorusGeometry(0.055, 0.012, 5, 12), '#89d6c5', s * 0.238, 0.569, -0.337, 0, Math.PI / 2),
+                P(box(0.032, 0.124, 0.024), '#7d4d36', s * 0.097, 0.34, -0.467),
+                P(box(0.05, 0.033, 0.027), '#ffd375', s * 0.097, 0.331, -0.474),
+              ]),
+              P(ball(0.043, 8), '#264e5c', 0, 0.414, -0.495, 0, 0, 0, 1, 1, 0.25),
+              P(box(0.013, 0.057, 0.01), '#fff1c4', 0, 0.414, -0.506, 0, 0, -0.45),
             ]
           : []),
       ],
       body = mk(bodyP(1), OUT);
+    // Los párpados, las cejas y la boca comparten una malla. Cada cara conserva
+    // sus propias expresiones aunque varios vecinos compartan geometría.
+    const faceShapes = new Map();
+    function faceMesh(q) {
+      const beard = q.st === 'barba' || q.st === 'bigote',
+        key = q.h + '/' + q.st;
+      if (!faceShapes.has(key)) {
+        const eyes = [], brows = [], mouth = [],
+          lipY = beard ? -0.153 : -0.112,
+          lipZ = q.st === 'barba' ? 0.272 : 0.24;
+        for (const s of [-1, 1]) {
+          eyes.push(
+            P(ball(0.042, 9), '#24212a', s * 0.102, 0.017, 0.24, 0, s * 0.29, 0, 1, 1.36, 0.51),
+            P(ball(0.026, 7), '#70473b', s * 0.103, 0.001, 0.252, 0, s * 0.29, 0, 1.14, 0.9, 0.39),
+            P(ball(0.024, 7), '#1a202a', s * 0.101, 0.021, 0.257, 0, s * 0.29, 0, 1, 1.3, 0.32),
+            P(ball(0.012, 6), '#fffef5', s * 0.101 - 0.008, 0.041, 0.266),
+            P(ball(0.0055, 5), '#ffe6b0', s * 0.102 + 0.013, -0.005, 0.265),
+          );
+          brows.push(P(ball(0.052, 8), q.h, s * 0.107, q.st === 'lacio' ? 0.118 : 0.101, 0.228,
+            0, s * 0.39, -s * 0.11, 1, beard ? 0.31 : 0.235, 0.23));
+        }
+        mouth.push(P(ball(0.053, 12), '#793b37', 0, lipY, lipZ, 0, 0, 0, 1, 0.185, 0.16));
+        const geo = merge([...eyes, ...brows, ...mouth]),
+          base = geo.attributes.position,
+          count = (parts) => parts.reduce((n, p) => n + (p.g.index || p.g.attributes.position).count, 0),
+          endEyes = count(eyes),
+          endBrows = endEyes + count(brows),
+          blink = new T.BufferAttribute(new Float32Array(base.count * 3), 3),
+          open = blink.clone(),
+          mood = blink.clone();
+        for (let i = 0; i < base.count; i++) {
+          const x = base.getX(i), y = base.getY(i);
+          if (i < endEyes) {
+            blink.setY(i, (0.017 - y) * 0.9 - 0.005 + 4 * (Math.abs(x) - 0.102) ** 2);
+            mood.setY(i, (0.017 - y) * 0.2);
+          } else if (i < endBrows) {
+            mood.setY(i, 0.009 - (Math.abs(x) - 0.102) * 0.22);
+            open.setY(i, 0.009);
+          } else {
+            base.setY(i, y + x * x * 3.4);
+            open.setXYZ(i, -x * 0.2, (y - lipY) * 1.9 - 0.006, 0);
+            mood.setXYZ(i, x * 0.22, x * x * 4.8, 0);
+          }
+        }
+        geo.morphTargetsRelative = true;
+        geo.morphAttributes.position = [blink, open, mood];
+        faceShapes.set(key, geo);
+      }
+      return new T.Mesh(faceShapes.get(key), toon);
+    }
+    const blinkAt = (time) => {
+      const phase = (time + Math.sin(time * 0.77) * 0.42) % 4.65;
+      return sm(clamp(1 - Math.abs(phase - 0.15) / 0.115));
+    };
+    function express(face, time, opening, mood) {
+      const weights = face.morphTargetInfluences;
+      weights[0] = blinkAt(time);
+      weights[1] = opening;
+      weights[2] = mood;
+    }
     /* Cabeza según el personaje: piel, peinado y rasgos */
     function headOf(q) {
       const g = new T.Group(),
@@ -3493,6 +3626,24 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         st = q.st,
         X = [P(ball(0.27, 18), q.sk, 0, 0, 0, 0, 0, 0, 1, 0.95, 0.95), P(ball(0.275, 16), H, 0, 0.04, -0.045)],
         Y = [];
+      const lock = C(H).lerp(C('#e5ad7a'), 0.075).getStyle();
+      for (const s of [-1, 1]) {
+        X.push(P(ball(0.054, 8), q.sk, s * 0.257, -0.033, 0.018, 0, 0, -s * 0.2, 0.72, 1.13, 0.79));
+        Y.push(P(ball(0.029, 7), ck, s * 0.274, -0.034, 0.054, 0, 0, 0, 0.63, 1.2, 0.5));
+      }
+      if (st !== 'lacio' && st !== 'afro') {
+        X.push(
+          P(ball(0.086, 9), H, -0.078, 0.198, 0.148, 0.18, -0.28, 0.42, 1.68, 0.69, 0.7),
+          P(ball(0.078, 9), lock, 0.066, 0.207, 0.146, 0.24, 0.3, -0.44, 1.44, 0.7, 0.83),
+          P(ball(0.069, 8), H, 0.171, 0.141, 0.116, 0.16, 0.3, -0.88, 1.4, 0.78, 0.78),
+        );
+      }
+      if (st === 'afro')
+        for (let i = 0; i < 9; i++) {
+          const a = Math.PI * i / 8;
+          X.push(P(ball(0.086 + (i % 3) * 0.009, 9), i % 3 ? H : lock,
+            0.286 * Math.cos(a), Math.sin(a) * 0.245 + 0.035, 0.065));
+        }
       if (st === 'corto' || st === 'barba' || st === 'bigote') X.push(P(ball(0.1, 8), H, 0, -0.14, -0.25));
       if (st === 'largo') {
         X.push(P(ball(0.25, 14), H, 0, -0.2, -0.15, 0.12, 0, 0, 1.08, 1.35, 0.62));
@@ -3538,24 +3689,18 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               1,
             ),
             P(box(0.012, 0.014, 0.2), '#3b281f', k * 0.232, 0.06, 0.13, 0, k * 0.16),
-            P(box(0.075, 0.014, 0.02), '#1d1719', k * 0.105, 0.125, 0.25, 0, k * 0.3, k * -0.12),
             P(ball(0.02, 7), '#4fb3c4', k * 0.272, -0.13, 0.05),
             P(ball(0.014, 6), '#1d1719', k * 0.272, -0.17, 0.05, 0, 0, 0, 1, 1.8, 1),
           );
         }
         Y.push(
           P(box(0.05, 0.012, 0.014), '#dcb564', 0, 0.045, 0.288),
-          P(new T.TorusGeometry(0.055, 0.012, 6, 14, 2.3), '#b8505a', 0, -0.085, 0.25, 0, 0, Math.PI + 0.42),
         );
       }
       if (st === 'mono') X.push(P(ball(0.14, 10), H, 0, 0.02, -0.33), P(ball(0.1, 8), H, 0, -0.14, -0.24));
       if (st === 'barba') X.push(P(ball(0.2, 12), H, 0, -0.18, 0.1, 0, 0, 0, 1.18, 0.95, 0.8));
       Y.push(
         P(ball(0.045, 8), sh, 0, -0.03, 0.265),
-        P(ball(0.04, 8), '#22333b', -0.1, 0.02, 0.24, 0, 0, 0, 1, 1.5, 0.5),
-        P(ball(0.04, 8), '#22333b', 0.1, 0.02, 0.24, 0, 0, 0, 1, 1.5, 0.5),
-        P(ball(0.013, 5), '#ffffff', -0.09, 0.045, 0.262),
-        P(ball(0.013, 5), '#ffffff', 0.11, 0.045, 0.262),
         P(ball(0.05, 7), ck, -0.17, -0.07, 0.19, 0, 0, 0, 1, 0.6, 0.4),
         P(ball(0.05, 7), ck, 0.17, -0.07, 0.19, 0, 0, 0, 1, 0.6, 0.4),
       );
@@ -3563,9 +3708,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         for (const k of [-1, 1])
           Y.push(
             P(ball(0.06, 8), H, k * 0.055, -0.095, 0.255, 0, 0, k * -0.3, 1.25, 0.5, 0.5),
-            P(box(0.09, 0.022, 0.03), H, k * 0.1, 0.095, 0.245, 0, 0, k * -0.15),
           );
-      else if (st !== 'lacio') Y.push(P(box(0.09, 0.018, 0.02), '#a94f3b', 0, -0.12, 0.245));
       if (st === 'largo' || st === 'afro')
         for (const k of [-1, 1])
           Y.push(
@@ -3588,7 +3731,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             P(new T.TorusGeometry(0.066, 0.011, 5, 14), '#22505c', k * 0.1, 0.02, 0.268),
             P(box(0.05, 0.012, 0.012), '#22505c', k * 0.02, 0.03, 0.27),
           );
-      g.add(mk(X, OUT), mk(Y));
+      g.userData.expression = faceMesh(q);
+      g.add(mk(X, OUT), mk(Y), g.userData.expression);
+      g.userData.locks = [];
+      if (st === 'largo' || st === 'colitas') {
+        for (const s of [-1, 1]) {
+          const mesh = mk([P(ball(.088, 8),H,0,-.12,0,0,0,s*.22,1,1.98,1.05)]);
+          mesh.position.set(s*.254,.016,-.13);
+          g.add(mesh);
+          g.userData.locks.push({mesh,s});
+        }
+      }
       return g;
     }
     const heads = {};
@@ -3771,8 +3924,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       limb(
         [
           P(new T.CylinderGeometry(0.075, 0.1, 0.36, 12, 7), coat, 0, -0.17, 0),
+          P(ball(0.083, 9), coat, 0, -0.022, 0),
+          P(cyl(0.093, 0.098, 0.023, 10), coat, 0, -0.25, 0),
           P(cyl(0.105, 0.105, 0.06, 8), coat2, 0, -0.34, 0),
           P(ball(0.085, 8), skin, 0, -0.42, 0),
+          P(ball(0.035, 7), skin, -s * 0.043, -0.405, 0.065, 0.4, 0, 0, 1, 1.25, 1),
         ],
         s * 0.27,
         0.57,
@@ -3782,7 +3938,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         [
           P(new T.CylinderGeometry(0.1, 0.09, 0.34, 12, 7), navy, 0, -0.14, 0),
           P(cyl(0.105, 0.11, 0.2, 8), '#6e4226', 0, -0.33, 0),
+          P(cyl(0.116, 0.114, 0.042, 10), '#a76d41', 0, -0.245, 0),
           P(ball(0.12, 8), '#6e4226', 0, -0.41, 0.05, 0, 0, 0, 0.9, 0.6, 1.35),
+          P(ball(0.12, 10), '#493330', 0, -0.454, 0.054, 0, 0, 0, 0.95, 0.2, 1.39),
         ],
         s * 0.13,
         0.48,
@@ -4032,7 +4190,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       g.add(to);
       const b = q.b || [1, 1, 1];
       g.scale.set(1.12 * b[0], 1.12 * b[1], 1.12 * b[2]);
-      g.userData = { a1, a2, l1, l2, to, hd };
+      g.userData = { a1, a2, l1, l2, to, hd, expression: hd.children[0].userData.expression };
       return g;
     }
     // punta de la bufanda: tres tramos que ondean al correr
@@ -4079,8 +4237,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             ]),
             '#2f7f8f',
           ),
-          P(ball(0.08, 7), '#8d5f42', 0.42, 0.75, 0.25),
-          P(ball(0.08, 7), '#8d5f42', -0.42, 0.75, 0.25),
+          P(new T.TorusGeometry(0.358, 0.027, 5, 18), '#fff0cb', 0, 0.708, 0, Math.PI / 2),
+          P(ball(0.055, 7), '#ffc15a', 0, 0.665, 0.39, 0, 0, 0, 1, 1, 0.5),
         ],
         OUT,
       ),
@@ -4092,6 +4250,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         P(ball(0.09, 8), '#754b33', 0.3, 0.2, 0),
         P(cyl(0.3, 0.33, 0.17, 14), '#fff6dc', 0, 0.33, 0),
         P(cyl(0.34, 0.34, 0.05, 14), '#0d3b46', 0, 0.26, 0.02),
+        P(ball(0.048, 8), '#ffd166', 0, 0.272, 0.365, 0, 0, 0, 1, 1, 0.42),
       ],
       OUT,
     );
@@ -4099,10 +4258,29 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       mk([
         P(ball(0.2, 10), '#e9cda4', 0, -0.09, 0.26, 0, 0, 0, 1.15, 0.8, 0.8),
         P(ball(0.065, 8), '#3b2a24', 0, 0, 0.42),
-        P(ball(0.045, 8), '#22333b', -0.15, 0.08, 0.3),
-        P(ball(0.045, 8), '#22333b', 0.15, 0.08, 0.3),
+        P(new T.TorusGeometry(0.068, 0.011, 5, 14, 2.34), '#603c33', 0, -0.051, 0.42, 0, 0, Math.PI + 0.4),
+        ...[-1, 1].flatMap((s) => [
+          P(ball(0.055, 7), '#d88f6c', s * 0.243, -0.003, 0.266, 0, s * 0.62, 0, 1, 0.46, 0.32),
+          ...[-1, 0, 1].map((i) => P(box(0.185, 0.008, 0.01), '#fff0d0', s * 0.22, -0.083 + i * 0.033, 0.37,
+            0, s * 0.4, i * s * 0.21)),
+        ]),
       ]),
     );
+    const shopEyes = mk([-1, 1].flatMap((s) => [
+      P(ball(0.046, 8), '#22333b', s * 0.15, 0, 0.313, 0, 0, 0, 1, 1.23, 0.8),
+      P(ball(0.013, 6), '#fffef5', s * 0.15 - 0.008, 0.018, 0.349),
+    ]));
+    shopEyes.position.y = 0.08;
+    oH.add(shopEyes);
+    const shopPaws = [-1, 1].map((s) => {
+      const paw = mk([
+        P(ball(0.102, 9), '#80553e', 0, -0.035, 0.098, 0.22, 0, 0, 1, 1, 1.68),
+        P(ball(0.092, 8), '#b77c56', 0, -0.062, 0.216),
+      ], OUT);
+      paw.position.set(0.368 * s, 0.79, 0.103);
+      otter.add(paw);
+      return paw;
+    });
     oH.position.y = 1.2;
     otter.add(oH);
     otter.position.set(-11.5, 1.75, PZ + 11);
@@ -5181,10 +5359,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const footprint = (x, z, yaw, s) => {
       const m = prints[fpi++ % 46];
       m.position.set(x + Math.cos(yaw) * 0.14 * s, height(x, z) + 0.03, z - Math.sin(yaw) * 0.14 * s);
-      const e = 0.4;
-      m.rotation.set(Math.atan2(iceH(x, z + e) - iceH(x, z - e), 2 * e) * -1 * -1 * -1, yaw, 0);
-      m.rotation.set(0, yaw, 0);
-      m.material.color.set(x < -1500 ? 0xb98f58 : 0x7f9fc4);
+      const e = 0.18;
+      m.rotation.set(-Math.atan2(height(x,z+e)-height(x,z-e),2*e),yaw,
+        Math.atan2(height(x+e,z)-height(x-e,z),2*e),'ZXY');
+      m.material.color.set(area === 'hielo' ? 0x7f9fc4 : 0xb98f58);
       m.material.opacity = 0.6;
       m.visible = true;
     };
@@ -7032,8 +7210,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
     ];
     const WA = ['lago', 'hielo', 'puerto', 'mar', 'pirata', 'feria'];
-    for (const p of GENTE) {
+    for (const [index, p] of GENTE.entries()) {
       p.g = p.k ? critter(p.k) : person(p.q, p.R, p.hat);
+      p.rhythm = (index * 3.8197) % 11;
+      p.greeting = p.social = 0;
       const a = p.path ? p.path[0] : [-3, PZ + 7];
       p.x = a[0];
       p.z = a[1];
@@ -7076,6 +7256,46 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     );
     hrt.visible = false;
     scene.add(hrt);
+    // Rutinas breves en las paradas de cada recorrido, sin cambiar las posiciones
+    // de los puestos, la llegada del capitán ni las condiciones de las misiones.
+    function neighborPose(p, d, near, dt, stride, walk) {
+      const u = p.g.userData,
+        t = U.time.value + p.rhythm,
+        talking = sayP === p && sayT > 0,
+        duel = area === 'pirata' && pir.du?.p === p;
+      if (near && !p.greeted) {
+        p.greeted = true;
+        p.greeting = 1.5;
+      } else if (d > 5) p.greeted = false;
+      p.greeting = Math.max(0, p.greeting - dt);
+      p.social += ((near || talking ? 1 : 0) - p.social) * (1 - Math.exp(-dt * 6));
+      const hello = Math.sin(Math.PI * p.greeting / 1.5) ** 2,
+        calm = (1 - p.social) * (1 - walk),
+        breakTime = calm * sm(clamp((Math.sin(t * 0.74) - 0.43) * 2.1)),
+        tired = isNight() ? breakTime : 0,
+        shelter = !isNight() && (U.rain.value > 0.3 || (S.hour > 10 && S.hour < 16)) ? breakTime : 0,
+        talk = talking ? 0.5 + Math.sin(12 * t) * 0.32 + Math.sin(t * 6) * 0.17 : 0;
+      if (d < 18) express(u.expression, t, talk + tired * 0.65, duel ? -1 : p.social);
+      if (duel) return;
+      const gesture = Math.max(hello, shelter, tired),
+        angle = hello > 0.01 ? -2.56 : shelter > 0 ? -2.08 : -1.62;
+      u.a2.rotation.set(
+        lerp(stride * 0.5 - talk * 0.53, angle, gesture),
+        (shelter + tired) * 0.55,
+        -0.15 + hello * (-0.42 + 0.33 * Math.sin(t * 10)) + tired * 0.19,
+      );
+      u.a2.userData.j.value = -0.15 - walk * 0.4 - hello * 0.32 - (shelter + tired) * 0.95 - talk * 0.4;
+      if (!p.cane) {
+        u.to.rotation.set(0.09 * walk + tired * 0.1, -stride * 0.12, stride * 0.055 + calm * 0.035 * Math.sin(t));
+        u.a1.rotation.x -= talk * 0.42;
+      }
+      u.hd.rotation.set(
+        0.03 * Math.sin(t * 1.2) + talk * 0.12 - tired * 0.22,
+        clamp(adiff(Math.atan2(pl.x - p.x, pl.z - p.z), p.yaw), -0.5, 0.5) * p.social +
+          (1 - p.social) * Math.sin(t * 0.6) * (0.2 + 0.26 * shelter),
+        0.085 * hello + 0.052 * talk - stride * 0.045,
+      );
+    }
     function folk(dt) {
       const t = U.time.value;
       for (const p of GENTE) {
@@ -7094,6 +7314,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           u.a2.rotation.set(p.talk ? -1.1 + Math.sin(t * 5) * 0.25 : -0.1, 0, -0.2);
           u.to.rotation.x = 0.1;
           u.hd.rotation.y = Math.sin(t * 0.9) * 0.25;
+          express(u.expression, t, p.talk ? 0.5 + 0.46 * Math.sin(t * 14) : 0, 0.55);
           continue;
         }
         const near = d < 2.5 && !G && !boatOn;
@@ -7130,14 +7351,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               else {
                 if (p.i + p.d >= p.path.length || p.i + p.d < 0) {
                   p.d *= -1;
-                  p.wait = 2.5;
+                  p.wait = p.k ? 2.5 : isNight() ? 4.5 : 1.8 + p.rhythm * 0.13;
                 }
                 p.i += p.d;
               }
             }
           } else {
             ty = Math.atan2(dx, dz);
-            tv = p.follow ? Math.min(p.v, l * 2.2) : p.v;
+            const pace = p.k ? 1 : 1 + U.rain.value * 0.14 - (isNight() ? 0.15 : 0);
+            tv = p.follow ? Math.min(p.v, l * 2.2) : p.v * pace;
           }
         }
         p.sp += (tv - p.sp) * (1 - Math.exp(-dt * 7));
@@ -7156,14 +7378,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           u.l1.userData.j.value = 0.06 + Math.max(0, -c) * kk * (0.6 + 0.2 * p.sp);
           u.l2.userData.j.value = 0.06 + Math.max(0, c) * kk * (0.6 + 0.2 * p.sp);
           u.a1.userData.j.value = p.cane ? 0 : -(0.15 + kk * 0.4);
-          u.a2.userData.j.value = near && !p.host ? -0.5 : -(0.15 + kk * 0.4);
           u.l1.rotation.x = s * k;
           u.l2.rotation.x = -s * k;
           u.a1.rotation.set(-s * k * 0.9, 0, 0.14);
-          const wv = near && !p.host ? 1 : 0;
-          u.a2.rotation.set(wv ? -2.5 : s * k * 0.9, 0, wv ? -0.35 + Math.sin(t * 9) * 0.25 : -0.14);
           u.to.position.y = 0.44 + Math.abs(Math.cos(p.ph)) * 0.05 * k + Math.sin(t * 2 + p.x) * 0.006;
-          u.hd.rotation.y = near ? 0 : Math.sin(t * 0.6 + p.li) * 0.2;
+          neighborPose(p, d, near, dt, s * kk, kk);
           if (p.cane) {
             const w = -0.38 - Math.max(0, s) * k * 1.1;
             u.a1.rotation.set(w, 0, 0.2);
@@ -7781,8 +8000,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       bd.add(mk(B, OUT));
       const h = [],
         f = [],
+        eyes = [],
         ey = (x, y, z, k = 1) =>
-          f.push(
+          eyes.push(
             P(ball(0.031 * k, 8), '#1a1a1f', x, y, z),
             P(ball(0.011 * k, 5), '#ffffff', x + 0.01, y + 0.013, z + 0.025 * k),
           );
@@ -7805,9 +8025,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             );
         }
         for (const k of [-1, 1]) {
-          f.push(
+          eyes.push(
             P(ball(0.034, 8), '#7bd36b', k * 0.07, 0.02, 0.142, 0, 0, 0, 1, 1, 0.5),
             P(ball(0.017, 7), '#1a1a1f', k * 0.07, 0.02, 0.16, 0, 0, 0, 0.6, 1.3, 0.6),
+            P(ball(0.007, 5), '#fffef5', k * 0.07 - 0.004, 0.03, 0.17),
           );
           for (const y of [-0.045, -0.065])
             f.push(P(box(0.13, 0.006, 0.006), '#fff6ee', k * 0.13, y, 0.15, 0, 0, k * (y + 0.055) * 9));
@@ -7885,7 +8106,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         ey(-0.066, 0.045, 0.145);
         ey(0.066, 0.045, 0.145);
       }
-      H.add(mk(h, OUT), mk(f));
+      u.eyes = mk(eyes);
+      u.eyes.position.y = eyes[0].m.elements[13];
+      u.eyes.geometry.translate(0, -u.eyes.position.y, 0);
+      H.add(mk(h, OUT), mk(f), u.eyes);
       H.position.set(0, pug ? 0.17 : cat ? 0.18 : 0.22, pug ? 0.25 : 0.34);
       bd.add(H);
       if (pk) H.position.set(0, 0.21, 0.27);
@@ -8009,7 +8233,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         g = pet.g,
         u = g.userData,
         q = PETS[pet.id];
-      g.visible = mode !== 'title' && !(G && G.k === 'regata' && 0);
+      g.visible = mode !== 'title';
+      pet.affection = Math.max(0, (pet.affection || 0) - dt);
       sniffT -= dt;
       barkT -= dt;
       if (u.bird) return birdStep(dt, g, u, q);
@@ -8102,7 +8327,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const k = clamp(pet.sp / 3) * 0.75,
         st = pet.sit,
         sl = area === 'casa' && muHas('camita') && pet.idle > 5 ? 1 : 0;
-      u.bd.position.set(0, u.by - 0.09 * st - 0.1 * sl * st, -0.02 * st);
+      const happy = Math.sin(pet.affection * Math.PI / 1.6) ** 2,
+        breathe = Math.sin(t * (sl ? 1.5 : 3.2)) * 0.01,
+        alert = F?.st === 'bite' || mode === 'show';
+      u.eyes.scale.y = 1 - 0.91 * Math.max(sl, blinkAt(t + 1.8), happy);
+      u.bd.position.set(0, u.by - 0.09 * st - 0.1 * sl * st + breathe + happy * 0.045, -0.02 * st);
       u.bd.rotation.x = -0.52 * st * (1 - sl) + Math.sin(pet.ph * 2) * 0.03 * k;
       u.legs.forEach((l, i) => {
         l.rotation.x = Math.sin(pet.ph + (i % 3 ? Math.PI : 0)) * k + (i > 1 ? -1.25 * st : sl * st * -1.3);
@@ -8110,10 +8339,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       u.h.rotation.x = 0.5 * st * (1 - sl) + sl * st * 0.35 - (sniffT > 22 ? -0.5 + Math.sin(t * 14) * 0.12 : 0);
       u.h.rotation.y = st > 0.5 && !sl ? Math.sin(t * 0.7) * 0.35 : 0;
       u.h.rotation.z = st > 0.5 ? Math.max(0, Math.sin(t * 0.31) - 0.85) * 2 : 0;
+      u.h.rotation.x -= happy * 0.41 + (alert ? 0.24 : 0);
+      u.h.rotation.z += happy * Math.sin(t * 5.4) * 0.3 + (alert ? 0.24 : 0);
+      u.h.rotation.y += happy * Math.sin(t * 4) * 0.21;
       u.t.rotation.set(
         u.cat ? -0.35 + Math.sin(t * 1.3) * 0.15 : -0.55 + 0.4 * st,
         0,
-        Math.sin(t * (u.cat ? 1.7 : pet.sp > 1 || pet.sit > 0.5 ? 11 : 6)) * (u.cat ? 0.35 : 0.5),
+        Math.sin(t * (u.cat ? 1.7 : pet.sp > 1 || pet.sit > 0.5 ? 11 : 6)) *
+          ((u.cat ? 0.35 : 0.5) + 0.42 * happy) * (sl ? 0.08 : 1),
       );
     }
     /* Pancho: vuela mientras caminas y se posa en tu hombro cuando paras */
@@ -8178,7 +8411,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       u.w[1].rotation.set(0, -(1 - k) * 1.25, k * (f * 0.95) - (1 - k) * 1.2);
       u.b.position.y = k * -f * 0.03 + (1 - k) * Math.abs(Math.sin(t * 1.6)) * 0.012;
       u.h.rotation.set(
-        -k * 0.45,
+        -k * 0.45 + Math.sin(pet.affection * Math.PI / 1.6) * Math.sin(t * 12) * 0.26,
         (1 - k) * Math.sin(t * 0.9) * 0.7,
         (1 - k) * Math.max(0, Math.sin(t * 0.43) - 0.7) * 1.6,
       );
@@ -8259,15 +8492,62 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         P(box(a + 0.2, 2.2, d + 0.2), '#9a93a0', 0, -0.85, 0),
         P(box(a, h, d), c, 0, h / 2, 0),
         P(prism(a + 1.1, 2.5, d + 1), f, 0, h - 0.1, 0),
-        P(prism(a + 0.2, 2.05, d + 0.12), c, 0, h - 0.02, 0),
+        P(prism(a + 0.2, 2.05, d + 1.04), c, 0, h - 0.02, 0),
+        P(box(6.55, 0.19, 0.18), w2, 0, h, 2.94),
+        P(cyl(0.12, 0.12, 6.21, 10), w2, 0, h + 2.4, 0, Math.PI / 2),
         P(box(1.2, 2.05, 0.14), w2, 0, 1.2, d / 2 + 0.04),
         P(ball(0.07, 7), '#ffd166', 0.4, 1.2, d / 2 + 0.15),
         P(box(1.7, 0.14, 0.9), f, 0, 2.5, d / 2 + 0.35, 0.2),
         P(box(1.8, 0.22, 1), '#c98b4e', 0, 0.12, d / 2 + 0.55),
         P(box(0.7, 1.9, 0.7), '#b9988a', a * 0.27, h + 1.5, -d * 0.2),
         P(box(0.85, 0.2, 0.85), '#fff6dc', a * 0.27, h + 2.45, -d * 0.2),
+        P(box(0.52, 0.04, 0.52), '#473a37', a * 0.27, h + 2.56, -d * 0.2),
+        P(new T.TorusGeometry(0.395, 0.076, 6, 22), w2, 0, h + 0.93, 2.97),
+        P(new T.TorusGeometry(0.335, 0.032, 6, 22), '#fff0cb', 0, h + 0.93, 3.01),
+        P(box(0.045, 0.65, 0.06), w2, 0, h + 0.93, 3.03),
+        P(box(0.65, 0.045, 0.06), w2, 0, h + 0.93, 3.03),
+        P(box(1.42, 0.125, 0.17), '#ffe8bb', 0, 2.263, 2.5),
+        P(new T.TorusGeometry(0.215, 0.048, 6, 16), '#38845b', 0, 1.69, 2.535),
+        P(ball(0.05, 7), '#ff7856', -0.11, 1.51, 2.583),
+        P(ball(0.041, 7), '#ffb537', -0.023, 1.48, 2.587),
       );
+      for (let i = -2; i <= 2; i++)
+        W.push(P(box(0.178, 1.91, 0.025), i % 2 ? '#965737' : '#a5663a', i * 0.187, 1.226, 2.514));
+      const pitch = Math.atan2(2.5, 3.35);
       for (const s of [-1, 1]) {
+        for (let i = 0; i < 9; i++) {
+          const u = (i + 0.5) / 9;
+          W.push(P(box(0.496, 0.107, 6.04), i % 2 ? C(f).multiplyScalar(0.87) : f,
+            3.35 * s * u, 5.52 - 2.5 * u, 0, 0, 0, -s * (pitch - 0.115)));
+        }
+        const x = s * a * 0.32;
+        W.push(
+          P(box(4.31, 0.16, 0.132), '#fff0cb', 1.676 * s, 4.252, 3.052, 0, 0, -s * pitch),
+          P(box(0.184, 0.2, 6.2), w2, 3.31 * s, h - 0.111, 0),
+          P(box(0.13, 2.05, 0.16), '#ffe8bb', s * 0.639, 1.225, 2.488),
+          P(box(0.112, 0.112, 0.74), w2, s * 0.711, 2.213, 2.676, -0.79),
+          P(box(1.13, 0.096, 0.172), w2, x, 2.397, 2.454),
+          P(box(0.056, 0.95, 0.06), '#ffeac1', x, 1.903, 2.513),
+          P(box(0.928, 0.06, 0.06), '#ffeac1', x, 1.903, 2.513),
+          P(box(0.078, 0.905, 0.055), '#ffeac1', 2.881 * s, 1.8, -0.4),
+          P(box(0.078, 0.062, 0.918), '#ffeac1', 2.881 * s, 1.8, -0.4),
+          P(box(0.235, 0.097, 1.166), w2, 2.884 * s, 1.317, -0.4),
+          P(box(0.235, 0.097, 1.166), w2, 2.884 * s, 2.283, -0.4),
+        );
+        for (const j of [-1, 1]) {
+          W.push(
+            P(box(0.078, 0.98, 0.134), w2, x + j * 0.481, 1.903, 2.466),
+            P(box(0.24, 0.93, 0.093), f, x + j * 0.644, 1.903, 2.452, 0, j * 0.177),
+            P(box(0.128, 0.97, 0.08), w2, 2.854 * s, 1.8, -0.4 + j * 0.48),
+          );
+          for (let i = 0; i < 4; i++)
+            W.push(P(box(0.218, 0.035, 0.055), w2, x + j * 0.644, 1.61 + i * 0.196, 2.513));
+        }
+        for (let j = -2; j <= 2; j++)
+          W.push(
+            P(ball(0.11, 7), j % 2 ? '#4b8c53' : '#8aae53', x + j * 0.21, 1.44, 2.711, 0, 0, j * 0.32, 0.75, 1.27, 0.52),
+            P(ball(0.064, 6), j % 2 ? '#ffc657' : '#f17775', x + j * 0.205, 1.545, 2.739),
+          );
         W.push(
           P(box(0.14, h, 0.14), w2, (s * a) / 2, h / 2, d / 2),
           P(box(0.14, h, 0.14), w2, (s * a) / 2, h / 2, -d / 2),
@@ -8281,8 +8561,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           P(box(0.1, 0.9, 0.9), '#fff', s * (a / 2 + 0.02), 1.8, -0.4),
         );
       }
-      wi.push(P(cyl(0.32, 0.32, 0.1, 14), '#fff', 0, h + 0.95, d / 2 + 0.09, Math.PI / 2));
+      wi.push(P(cyl(0.338, 0.338, 0.06, 22), '#fff', 0, h + 0.93, 2.965, Math.PI / 2));
       W.push(P(cyl(0.05, 0.05, 1.1, 6), w2, 2.1, 0.5, d / 2 + 1.3), P(box(0.6, 0.36, 0.3), f, 2.1, 1.15, d / 2 + 1.3));
+      W.push(
+        P(box(0.39, 0.05, 0.038), '#543931', 2.1, 1.189, 3.859),
+        P(box(0.68, 0.065, 0.38), '#ffedbb', 2.1, 1.347, 3.696),
+        P(box(0.035, 0.47, 0.035), w2, 2.355, 1.365, 3.716),
+        P(box(0.163, 0.132, 0.041), '#f16e48', 2.424, 1.53, 3.721),
+      );
       const g = new T.Group();
       g.add(mk(W, 0), new T.Mesh(merge(wi), winMat));
       return g;
@@ -17978,6 +18264,20 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         B(1.96, 0.34, 0.3, '#ffd166', 0, 0.58, -0.35);
         O(0.4, '#ffffff', 0, 0.78, -1.02, 0, 0, 0, 1.6, 0.4, 0.75);
         B(2.1, 1.2, 0.14, w2, 0, 0.7, -1.43);
+        B(2.09, 0.09, 0.145, wd, 0, 1.26, -1.43);
+        for (const s of [-1, 1]) {
+          O(0.078, '#dda451', s * 0.951, 1.256, -1.425);
+          B(0.035, 0.018, 1.508, '#c9f3df', s * 0.836, 0.742, 0.591);
+          B(1.948, 0.015, 0.036, '#fff3cd', 0, 0.752, -0.35 + s * 0.108);
+        }
+        for (let i = -2; i <= 2; i++) {
+          B(0.279, 0.02, 0.279, '#2f8694', i * 0.305, 0.739, 0.58, 0, Math.PI / 4);
+          B(0.164, 0.024, 0.164, i % 2 ? '#ffcc65' : '#fff6dc', i * 0.305, 0.741, 0.58, 0, Math.PI / 4);
+          B(0.053, 0.026, 0.053, '#e1784c', i * 0.305, 0.745, 0.58, 0, Math.PI / 4);
+          B(0.14, 0.295, 0.048, '#ae7642', i * 0.33, 1.052, -1.347);
+        }
+        B(1.958, 0.054, 0.17, '#307a8b', 0, 0.736, 1.27);
+        for (let i = -6; i <= 6; i++) B(0.038, 0.147, 0.042, '#ffedc2', i * 0.14, 0.686, 1.396);
       }
       if (k === 'mesita') {
         B(0.7, 0.68, 0.6, wd, 0, 0.34);
@@ -18031,6 +18331,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (k === 'camita') {
         W.push(P(new T.TorusGeometry(0.48, 0.14, 8, 20), '#8a62d6', 0, 0.14, 0, Math.PI / 2));
         Y(0.46, 0.46, 0.1, '#e9d2ff', 0, 0.08);
+        O(0.122, '#af85d1', 0, 0.127, 0.043, 0, 0, 0, 1, 0.087, 0.78);
+        for (const i of [-1, 0, 1])
+          O(0.056, '#af85d1', 0.12 * i, 0.13, -0.126 + Math.abs(i) * 0.041, 0, 0, 0, 0.83, 0.12, 1);
       }
       if (k === 'sillon' || k === 'butaca') {
         const w = k === 'sillon' ? 1.9 : 0.85,
@@ -18040,10 +18343,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         for (const q of [-1, 1]) {
           B(0.26, 0.62, 0.95, c[1], q * (w / 2), 0.5);
           O(0.06, w2, q * (w / 2 - 0.05), 0.06, 0.35);
+          O(0.127, c[1], q * (w / 2), 0.794, 0, 0, 0, 0, 1, 0.81, 3.72);
         }
+        O(0.114, c[0], 0, 0.552, 0.108, 0, 0, 0, w * 4, 0.75, 3.06);
         if (k === 'sillon') {
-          B(0.5, 0.4, 0.16, '#ffd166', -0.55, 0.75, -0.17, -0.3);
-          B(0.5, 0.4, 0.16, '#5cb8c4', 0.5, 0.75, -0.17, -0.3);
+          for (const s of [-1, 1]) {
+            O(0.267, s < 0 ? '#ffd166' : '#5cb8c4', s * 0.53, 0.798, -0.144, -0.31, 0, s * 0.24, 1.13, 0.94, 0.48);
+            O(0.044, '#fff6dc', s * 0.53, 0.834, -0.031, 0, 0, 0, 1, 1, 0.45);
+          }
         } else B(0.45, 0.36, 0.14, '#fff6dc', 0, 0.74, -0.17, -0.3);
       }
       if (k === 'mesa') {
@@ -18109,6 +18416,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         B(1.2, 2, 0.5, '#b1abbd', 0, 2.7, -0.13);
         Y(0.09, 0.09, 0.8, w2, 0, 0.14, 0.2, 0, 0, Math.PI / 2);
         Y(0.09, 0.09, 0.7, wd, 0, 0.26, 0.15, 0, 0.4, Math.PI / 2);
+        for (let j = 0; j < 5; j++)
+          for (const s of [-1, 1])
+            B(0.345, 0.274, 0.06, j % 2 ? '#c4a691' : '#c9b7ab', s * 0.748, 0.166 + j * 0.305, 0.364);
+        for (let j = -2; j <= 2; j++)
+          B(0.205, 0.35, 0.098, '#e2c5a6', j * 0.214, 1.212 - 0.022 * j * j, 0.363, 0, 0, -j * 0.184);
+        for (const s of [-1, 1]) {
+          Y(0.071, 0.078, 0.198, '#fff6dc', s * 0.84, 1.831, 0.22);
+          gl.push(P(ball(0.043, 6), '#ffd45d', s * 0.84, 1.978, 0.22, 0, 0, 0, 0.78, 1.52, 0.78));
+        }
       }
       if (k === 'lampara') {
         Y(0.26, 0.3, 0.12, '#fff6dc', 0, 0.06);
@@ -18168,13 +18484,25 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         for (let i = 0; i < 4; i++)
           W.push(P(new T.TorusGeometry(0.33, 0.136, 10, 8, 0.5), '#ff5a4d', 0, 0, 0.13, 0, 0, (i * Math.PI) / 2 + 0.5));
       }
+      if (k === 'recuerdo') {
+        B(1.8,1.26,.12,w2,0,0,.055);
+        B(1.71,1.17,.07,'#dca356',0,0,.1);
+        B(1.64,1.1,.04,'#fff7e6',0,0,.13);
+      }
       if (k === 'ventana') {
         B(1.9, 1.5, 0.1, '#fff6dc', 0, 0, 0.05);
+        B(0.057, 1.32, 0.053, '#fff1ca', 0, 0, 0.137);
+        B(1.73, 0.054, 0.049, '#fff1ca', 0, -0.09, 0.138);
+        B(1.97, 0.091, 0.281, wd, 0, -0.723, 0.134);
         for (const q of [-1, 1]) {
-          B(0.78, 1.26, 0.12, '#8fd3ea', q * 0.42, 0, 0.05);
-          B(0.42, 1.7, 0.12, '#ff6a4d', q * 1.02, -0.03, 0.09);
+          for (let i = 0; i < 3; i++) {
+            const shade = i === 1 ? '#f19362' : '#d6664e';
+            O(0.09, shade, q * (0.674 + i * 0.094), 0.299, 0.166, 0, 0, q * 0.187, 1.16, 6.17, 0.88);
+            O(0.09, shade, q * (0.709 + i * 0.087), -0.43, 0.179, 0, 0, -q * 0.17, 1.08, 3.49, 0.81);
+          }
+          B(0.308, 0.084, 0.12, '#ffce74', q * 0.817, -0.169, 0.201);
         }
-        B(2.5, 0.1, 0.14, w2, 0, 0.88, 0.1);
+        B(2, 0.082, 0.14, w2, 0, 0.768, 0.1);
       }
       if (k === 'abuelo' || k === 'reina' || k === 'marlin') {
         B(1.9, 0.95, 0.1, w2, 0, 0, 0.05);
@@ -18198,6 +18526,64 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return [W, gl];
     }
     const glM = new T.MeshBasicMaterial({ vertexColors: true });
+    // Una única ilustración para todas las ventanas. Se redibuja al cambiar la
+    // luz, el lugar o el clima, también cuando el jugador adelanta la hora.
+    let windowView, windowScene = '';
+    function paintWindow() {
+      const place = S.lot?.a || 'lago',
+        night = isNight(),
+        dusk = !night && (S.hour > 17 || S.hour < 7),
+        snow = place === 'hielo',
+        key = [place, night, dusk, wx].join('/');
+      if (windowScene === key) return;
+      windowScene = key;
+      if (!windowView) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 192;
+        const texture = new T.CanvasTexture(canvas);
+        texture.colorSpace = T.SRGBColorSpace;
+        windowView = new T.MeshBasicMaterial({ map: texture });
+      }
+      const ctx = windowView.map.image.getContext('2d'),
+        path = (color, pts) => {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          pts.forEach(([x, y]) => ctx.lineTo(x, y));
+          ctx.closePath();
+          ctx.fill();
+        },
+        sky = ctx.createLinearGradient(0, 0, 0, 122);
+      sky.addColorStop(0, night ? '#25306b' : dusk ? '#d17577' : wx === 'lluvia' ? '#749db8' : '#67c1eb');
+      sky.addColorStop(1, night ? '#6781ac' : dusk ? '#ffcd87' : '#e8f5ee');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 256, 192);
+      ctx.fillStyle = night ? '#fbefdb' : '#fff3bd';
+      ctx.beginPath();
+      ctx.arc(166, dusk ? 85 : 49, night ? 13 : 19, 0, TAU);
+      ctx.fill();
+      if (night) for (let i = 0; i < 27; i++) ctx.fillRect((i * 73) % 254, (i * 37) % 78, 2, 2);
+      for (const [x, y] of [[18, 32], [85, 64], [215, 45]]) {
+        path(night ? '#404d77' : snow ? '#91bcd9' : '#74aaa9', [[x - 82, 122], [x, y], [x + 106, 122]]);
+        if (snow) path(night ? '#a5bce1' : '#f0f9ff', [[x - 23, y + 24], [x, y], [x + 27, y + 23], [x, y + 16]]);
+      }
+      ctx.fillStyle = night ? '#254c70' : dusk ? '#ba8c87' : '#50aabc';
+      ctx.fillRect(0, 116, 256, 76);
+      ctx.fillStyle = night ? '#7999bf' : '#ffebc0';
+      for (let i = 0; i < 19; i++) ctx.fillRect((i * 69) % 240, 121 + (i * 13) % 68, 9 + (i * 3) % 22, 2);
+      if (place === 'puerto') {
+        path('#724742', [[53, 154], [115, 154], [105, 163], [66, 163]]);
+        path('#fff2cb', [[83, 97], [83, 150], [53, 150]]);
+        path('#e16a50', [[87, 107], [87, 150], [109, 150]]);
+      } else {
+        for (const [x, y] of [[38, 76], [79, 122], [225, 69]])
+          for (let i = 0; i < 4; i++) {
+            const w = 19 + i * 6, top = y + i * 20;
+            path(night ? '#1c3554' : snow ? '#468492' : '#31776b', [[x - w, top + 61], [x, top], [x + w, top + 61]]);
+          }
+      }
+      windowView.map.needsUpdate = true;
+    }
     function muMesh(k, live) {
       MT = 1;
       const r = muMesh0(k, live);
@@ -18209,6 +18595,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         [W, gl] = muParts(k);
       if (W.length) g.add(mk(W, 0));
       if (gl.length) g.add(new T.Mesh(merge(gl), glM));
+      if (k === 'recuerdo') {
+        const print = new T.Mesh(new T.PlaneGeometry(1.52,.98), memoryMaterial());
+        print.position.z=.16;
+        g.add(print);
+      }
+      if (k === 'ventana') {
+        paintWindow();
+        const view = new T.Mesh(new T.PlaneGeometry(1.65, 1.28), windowView);
+        view.position.z = 0.11;
+        g.add(view);
+      }
       if (k === 'acuario' || k === 'grande') tank(g, k === 'grande', live);
       if (k === 'chimenea') {
         const f = fire.clone();
@@ -18362,7 +18759,34 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         P(box(1.7, 0.05, 0.9), '#e2583e', 0, 0.03, 3.95),
         P(box(1.4, 0.055, 0.6), '#ffd166', 0, 0.032, 3.95),
       );
-      hShell.add(mk(W, 0));
+      // Friso, uniones de las tablas y una guirnalda de luces al fondo.
+      const bulbs = [];
+      for (let i = 0; i < 16; i++) {
+        const x = -5.2 + i * 0.69;
+        for (let j = 0; j < 3; j++) {
+          const z = -4.3 + (i * 1.69) % 3 + j * 3;
+          W.push(P(box(0.672, 0.005, 0.013), w2, x, 0.001, z));
+        }
+      }
+      for (const s of [-1, 1]) {
+        W.push(
+          P(box(0.11, 0.064, 9), w2, s * 5.446, 0.302, 0),
+          P(box(0.139, 3.68, 0.151), w2, s * 5.463, 1.84, -4.455),
+          P(box(0.105, 0.096, 9), '#c48a55', s * 5.443, 3.581, 0),
+        );
+      }
+      W.push(P(box(11, 0.064, 0.11), w2, 0, 0.302, -4.446));
+      for (let i = 0; i < 22; i++) {
+        const x = i * 0.48 - 5.04,
+          y = 3.579 - Math.abs(Math.sin(i * Math.PI / 10.5)) * 0.193;
+        if (i < 21) {
+          const next = 3.579 - Math.abs(Math.sin((i + 1) * Math.PI / 10.5)) * 0.193;
+          W.push(P(box(0.49, 0.019, 0.02), w2, x + 0.24, (y + next) / 2, -4.31, 0, 0, Math.atan2(next - y, 0.48)));
+        }
+        W.push(P(cyl(0.031, 0.035, 0.072, 6), w2, x, y - 0.029, -4.31));
+        bulbs.push(P(ball(0.054, 7), ['#ffda91', '#fff1c4', '#ffb782'][i % 3], x, y - 0.101, -4.31, 0, 0, 0, 1, 1.34, 1));
+      }
+      hShell.add(mk(W, 0), new T.Mesh(merge(bulbs), glM));
       for (const [q, c, y] of [
         [60, 0x17424c, -0.14],
         [8.5, 0x1f5560, -0.13],
@@ -18393,11 +18817,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const on = area === 'casa';
       home.visible = on;
       if (!on) return;
-      const t = U.time.value;
-      hemi.intensity = 1.75;
-      hemi.color.set('#fff3dc');
+      if (windowView) paintWindow();
+      const t = U.time.value, nightInside = skyU.night.value;
+      hemi.intensity = 1.75 - nightInside * 0.43;
+      hemi.color.set('#fff3dc').lerp(C('#d5dcff'), nightInside);
       hemi.groundColor.set('#c99a70');
-      sun.intensity = 1.5;
+      sun.intensity = 1.5 - nightInside * 0.64;
       sun.color.set('#fff0d2');
       lightD.set(-0.35, 0.8, 0.5).normalize();
       watU.amb.value.set('#ffffff');
@@ -18412,7 +18837,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       skyU.aur.value = 0;
       [
         [muHas('grande') || muHas('acuario'), 2.6, 7, 0.9],
-        [muHas('lampara'), 2.2, 12, 0],
+        [muHas('lampara') || muHas('mesita'), muHas('lampara') ? 2.2 : 1.31, muHas('lampara') ? 12 : 3 + nightInside * 4, 0],
         [muHas('chimenea'), 1, 13 + Math.sin(t * 13) * 2, 0.8],
       ]
         .map(([o, y, v, f], i) =>
@@ -19197,7 +19622,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
                 ball(0.075, 7),
                 bulbs[i % 5],
                 lerp(a[0], b[0], t),
-                lerp(a[1], b[1], t) - Math.sin(t * Math.PI) * 0.75 + 1.05,
+                lerp(a[1], b[1], t) - Math.sin(t * Math.PI) * 0.75 + 2.4,
                 lerp(a[2], b[2], t),
               ),
             );
@@ -19409,6 +19834,31 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const photoStore = openLagoStore('lago-bruma-fotos', Array.isArray, (reason) => warnSave('Álbum', reason));
     const FOTOS = photoStore.value || [];
     const fSave = () => photoStore.write(FOTOS);
+    // La elección se conserva en el álbum. La partida nunca duplica el JPEG.
+    let photoMat, memoryURL;
+    function memoryMaterial() {
+      if (!photoMat) photoMat=new T.MeshBasicMaterial();
+      const url=(FOTOS.find(f=>f.framed) || FOTOS.at(-1))?.u || './crest.svg';
+      if(url===memoryURL) return photoMat;
+      memoryURL=url;
+      const image=new Image();
+      image.onload=()=>{
+        if(memoryURL!==url) return;
+        const cv=document.createElement('canvas');
+        cv.width=512; cv.height=330;
+        const ctx=cv.getContext('2d');
+        ctx.fillStyle='#225667';
+        ctx.fillRect(0,0,512,330);
+        const f=Math.min(512/image.width,330/image.height);
+        ctx.drawImage(image,(512-image.width*f)/2,(330-image.height*f)/2,image.width*f,image.height*f);
+        photoMat.map?.dispose();
+        photoMat.map=new T.CanvasTexture(cv);
+        photoMat.map.colorSpace=T.SRGBColorSpace;
+        photoMat.needsUpdate=true;
+      };
+      image.src=url;
+      return photoMat;
+    }
     const RET = [
       ['cascada', 'La cascada', () => [fallP.x, 9, fallP.z], 130],
       [
@@ -19559,6 +20009,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             FOTOS.pop();
             return toast('No se pudo guardar la foto');
           }
+          if(photoMat) memoryMaterial();
         }
         if (mode === 'foto') photoUI();
         toast(
@@ -19579,12 +20030,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const f = FOTOS[i];
         return open(
           hd2(f.c.replace(/[<>&]/g, '')) +
+            `<button class="big" data-memory="${i}">${f.framed?'En el marco de casa':'Poner en el marco de casa'}</button>
+             <p>En tu casa, abre Decorar y coloca el Marco de fotos gratuito.</p>` +
             `<img class="fg" src="${f.u}" alt="${f.c.replace(/[<>&"]/g, '')}"><p>${phone ? 'Deja el dedo sobre la foto para guardarla en tu equipo.' : 'Clic derecho sobre la foto para guardarla en tu equipo.'}</p><div class="fb"><button data-fot="">Todas las fotos</button><button data-fdel="${i}">Borrar</button></div>`,
         );
       }
       const n = RET.filter((q) => S.ret[q[0]]).length;
       open(
-        hd2('Mis fotos') +
+        hd2('Mis fotos', 'photo') +
           (FOTOS.length
             ? `<p>${FOTOS.length} de ${FMAX}</p><div class="fr">${FOTOS.map((f, i) => [f, i])
                 .reverse()
@@ -19632,8 +20085,33 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
 
     /* Globo de diálogo */
+    // Los retratos usan la misma paleta, pelo y sombrero que el modelo del vecino.
+    function portrait(n) {
+      const person = GENTE.find((p) => p.n === n);
+      if (!person?.q) return '';
+      const { q: { st, sk, h }, R, hat } = person;
+      const hair = ['largo', 'lacio', 'colitas', 'afro'].includes(st);
+      const coat = R?.coat?.c || '#316780';
+      return `<svg aria-hidden="true" viewBox="0 0 64 64">
+        <path fill="#ffedac" d="M0 20Q16 6 32 16T64 14V0H0Z"/>
+        ${hair ? `<rect x="9" y="11" width="46" height="46" rx="20" fill="${h}"/>` : ''}
+        <path d="M7 64Q12 49 32 49T57 64Z" fill="${coat}"/>
+        <path d="M20 51Q32 57 44 51L32 63Z" fill="${R?.scarf?.c || '#ffdd85'}"/>
+        <g fill="${sk}"><circle cx="14" cy="35" r="5"/><circle cx="50" cy="35" r="5"/><rect x="13" y="13" width="38" height="40" rx="18"/></g>
+        <path fill="${h}" d="M12 34Q6 7 32 8T52 34L45 19Q35 27 17 23Z"/>
+        ${st === 'barba' ? `<path fill="${h}" d="M13 37Q16 57 32 56Q48 57 51 37Q44 45 32 42Q20 45 13 37Z"/>` : ''}
+        <g fill="#322932"><circle cx="25" cy="33" r="2.6"/><circle cx="39" cy="33" r="2.6"/></g>
+        <g stroke="#a95039" stroke-width="2" fill="none" stroke-linecap="round">
+          <path d="M28 44Q32 47 36 44"/><path d="M31 36Q28 40 33 39" opacity=".5"/>
+        </g>
+        ${['barba','bigote'].includes(st) ? `<path fill="${h}" d="M21 43Q25 38 32 40Q39 38 43 43Q34 44 32 42Q30 44 21 43Z"/>` : ''}
+        ${hat ? `<path d="M11 20Q5 3 32 4T53 20Z" fill="${hat.c}"/>
+          <path d="M10 17Q32 13 54 17L53 21Q32 27 11 21Z" fill="${hat.c2 || coat}"/>
+          <circle cx="32" cy="14" r="3" fill="#ffd769"/>` : ''}
+      </svg>`;
+    }
     function say(n, t, d = 7) {
-      $('say').innerHTML = '<b></b><p></p>';
+      $('say').innerHTML = '<b></b>' + portrait(n) + '<p></p>';
       $('say').firstChild.textContent = n;
       $('say').lastChild.textContent = t;
       $('say').hidden = false;
@@ -19668,6 +20146,98 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           );
     }
 
+    const reaction = { gaze: 0, rain: 0, cold: 0, loss: 0, trophy: 0, rarity: 1 };
+    function petGreeting() {
+      return pet && pet.affection > 0 && mode === 'play' && pl.v < 0.35 && !G && !F && !dig && !boatOn && !ward
+        ? Math.sin(pet.affection * Math.PI / 1.6) ** 2
+        : 0;
+    }
+    function heroMood(dt, stride, run) {
+      const t = U.time.value,
+        face = (heads[S.who] || heads.nico).userData,
+        greet = petGreeting(),
+        bite = F?.st === 'bite',
+        pull = F?.st === 'reel' ? clamp(F.ten) : 0,
+        show = mode === 'show',
+        free = mode === 'play' && !boatOn && !G && !F && !ward && !dig && !drill && !obra &&
+          !pat.on && !nad.on && !pir.du && !pir.can && !pir.tir && !pir.nido && !fer.g && !fer.ride && !brv.tim,
+        idle = free && pl.v < 0.25,
+        ease = 1 - Math.exp(-dt * 5);
+      reaction.loss = Math.max(0, reaction.loss - dt);
+      const slump = reaction.loss > 0 ? Math.sin(Math.PI * reaction.loss / 1.25) : 0;
+      express(face.expression, t + 0.8,
+        bite ? 1 : show ? 0.72 : pull * 0.55 + run * 0.2,
+        show || mode === 'foto' || ward ? 1 : greet - pull - slump);
+      for (const { mesh, s } of face.locks) {
+        mesh.rotation.x = still ? 0 : stride * (0.17 + Math.sin(pl.ph * 2 - 0.8) * 0.085) + Math.sin(t * 2.7 + s) * 0.037;
+        mesh.rotation.z = still ? 0 : giro * 0.52 + s * stride * (0.21 + 0.13 * Math.cos(pl.ph)) + Math.sin(t * 1.7) * 0.04;
+      }
+      if (still) return;
+      const exposed = idle && !greet && area !== 'casa';
+      reaction.rain += ((exposed && area !== 'hielo' ? U.rain.value : 0) - reaction.rain) * ease;
+      reaction.cold += ((exposed && area === 'hielo' ? 1 : 0) - reaction.cold) * ease;
+      let gaze = 0;
+      if (idle && !greet) {
+        let best = 5.8;
+        for (const p of GENTE) {
+          if (!p.g.visible) continue;
+          const dx = p.x - pl.x, dz = p.z - pl.z, d = Math.hypot(dx, dz);
+          if (d >= best) continue;
+          const angle = adiff(Math.atan2(dx, dz), hero.rotation.y);
+          if (Math.abs(angle) > 1.62) continue;
+          best = d;
+          gaze = clamp(angle * 0.66, -0.66, 0.66);
+        }
+      }
+      reaction.gaze += (gaze - reaction.gaze) * ease;
+      if (show) {
+        reaction.trophy += dt;
+        const jump = Math.sin(Math.PI * clamp(reaction.trophy / 0.63)),
+          rare = clamp((reaction.rarity - 1) / 4);
+        hero.position.y += jump * (0.09 + 0.25 * rare);
+        torso.rotation.z += (0.036 + 0.066 * rare) * Math.sin(t * 4.2);
+        head.rotation.x -= 0.08 + 0.21 * jump;
+        aL.rotation.z -= jump * 0.24;
+        aR.rotation.z += jump * 0.24;
+      } else if (boatOn) {
+        torso.rotation.z += boat.rotation.z * 1.8;
+        head.rotation.z -= boat.rotation.z;
+      } else if (F) {
+        head.rotation.x += bite ? -0.15 : 0.085 + pull * 0.12;
+        torso.rotation.z -= pull * 0.12;
+      } else if (free) {
+        const sway = Math.sin(pl.ph - 0.26) * stride,
+          shiver = reaction.cold * (0.32 + 0.68 * Math.max(0, Math.sin(t * 1.65))),
+          shield = reaction.rain * (0.44 + 0.56 * sm(clamp(Math.sin(t * 1.2) + 0.4)));
+        torso.rotation.y -= sway * 0.14;
+        torso.rotation.z += shiver * Math.sin(32 * t) * 0.023;
+        head.rotation.y += reaction.gaze + sway * 0.1;
+        head.rotation.x += slump * 0.34 + 0.14 * shield + 0.11 * shiver;
+        head.rotation.z += slump * Math.sin(t * 11) * 0.09;
+        aL.rotation.x -= 2.1 * shield + 0.83 * reaction.cold;
+        aL.rotation.y -= 0.47 * shield + 0.67 * reaction.cold;
+        jL[2].value -= 0.81 * shield + 0.99 * reaction.cold;
+        if (!rodHand && rodSw <= 0) {
+          aR.rotation.x = sway * 0.87 - 0.82 * reaction.cold;
+          aR.rotation.y += 0.73 * reaction.cold;
+          jL[3].value -= 1.02 * reaction.cold;
+        }
+        if (greet && pet.g.userData.bird) {
+          head.rotation.y += greet * 0.8;
+          head.rotation.z -= greet * 0.2;
+        } else if (greet) {
+          torso.rotation.x += 0.91 * greet;
+          head.rotation.x -= 0.2 * greet;
+          torso.position.y -= 0.13 * greet;
+          jL[0].value += 0.79 * greet;
+          jL[1].value += 0.79 * greet;
+          lL.rotation.x -= 0.42 * greet;
+          lR.rotation.x -= 0.42 * greet;
+          aL.rotation.x -= greet * (1.18 + 0.2 * Math.sin(t * 15));
+          aL.rotation.z -= 0.36 * greet;
+        }
+      }
+    }
     function vivo(dt) {
       const t = U.time.value,
         v = boatOn ? 0 : pl.v,
@@ -19706,6 +20276,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         g.rotation.y = Math.sin(t * (2.4 + vi * 5) - i * 0.9) * (0.07 + 0.13 * vi) - giro * 0.8;
       });
       cola[0].visible = !cola.no && (mode !== 'foto' || !phV);
+      heroMood(dt, am, run);
     }
 
     /* ───────── Hora y clima ───────── */
@@ -19804,6 +20375,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         .copy(sun.color)
         .lerp(hemi.color, 0.6)
         .multiplyScalar(am * (night > 0.5 ? 0.62 : 1));
+      skyU.rainbow.value = wx === 'lluvia' || area === 'casa' ? 0 : Math.min(1, U.rain.value*3)*(1-night);
       const ih = area === 'hielo';
       skyU.aur.value = night * clamp(1.25 - wc * 0.95) * (ih ? 1 : S.album.reina ? 0.55 : 0);
       if (ih) {
@@ -20010,7 +20582,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     ];
     const goal = () => {
       const n = Object.keys(S.album).length;
-      $('goal').innerHTML =
+      $('goalHint').innerHTML =
         (S.step < 4 && area === 'lago'
           ? GOALS[S.step]
           : (area === 'feria'
@@ -20047,7 +20619,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
                           : 'Abre el Mapa y viaja a la Isla Nevada.'
                         : S.rod < 2
                           ? 'Consigue la caña de montaña para ir por el Abuelo del lago.'
-                          : 'Busca al Abuelo del lago de noche, en aguas hondas.') + ` Álbum: ${n} de ${FISH.length}`) +
+                          : 'Busca al Abuelo del lago de noche, en aguas hondas.'));
+      $('goalList').innerHTML =
+        `<small>Álbum de peces · ${n} de ${FISH.length}</small>` +
         (ev && area === 'lago' && S.gift !== dstr() ? `<small>${EV[ev].n}: ${EV[ev].g}, en la plaza</small>` : '') +
         (S.step > 1 ? `<small>${dline()}</small>` : '') +
         (S.step > 1
@@ -20058,7 +20632,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               )
               .join('')
           : '');
-      $('coins').textContent = S.coins + ' monedas';
+      const coins = $('coins');
+      if (+coins.textContent < S.coins && coins.textContent && !still)
+        coins.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], 420);
+      coins.textContent = S.coins;
+      coins.setAttribute('aria-label', S.coins + ' monedas');
     };
     const adv = (n) => {
       if (n === 2 && tut) tut.sold = 1;
@@ -20240,12 +20818,36 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
 
     /* Acciones según el contexto */
+    let seat = null;
     let A = null,
       B = null;
     function context() {
+      if(seat && !panelOn) {
+        A={l:'Levantarse',f:()=>{seat=null}};
+        B=null;
+        return;
+      }
       context1();
       if (!G && !panelOn && mode === 'play' && !busy && !(A && !A.h)) garCtx();
       else garC = null;
+      if(area==='lago' && !B && !F && !G && !busy && !tut && !panelOn && !boatOn && !obra && !dig && mode==='play') {
+        if (Math.abs(pl.x)<3.5 && pl.z<PZ-35 && pl.z>PZ-37 && pl.v<.3) {
+          B={l:'Sentarse en el muelle',f:()=>{
+            seat={x:pl.x,z:PZ-36.72,y:DECK-.51,r:Math.PI};
+            cy=0; cp=.13;
+          }};
+          return;
+        }
+        if(Math.abs(pl.x)<2.2 && Math.abs(pl.z-PZ+7)<2.6)
+          B={l:'Dar de comer a los patos',f:()=>{
+            scenery.feed();
+            pl.yaw=-Math.PI/2;
+            toast('¡Mira a la izquierda del muelle!');
+          }};
+        else if(Math.hypot(pl.x+5.35,pl.z-PZ+32)<2.1)
+          B={l:'Leer la botella',f:()=>open(hd2('Carta a la deriva')+
+            '<p>Quien encuentre esta carta, sigue la orilla hacia el oeste. Busca el río que se esconde entre los árboles. Al otro lado de los rápidos hay una laguna donde hasta el viento se queda en silencio.</p><p>Con cariño, una pescadora que se perdió a propósito.</p>')};
+      }
     }
     function context1() {
       if (viaje) {
@@ -20287,6 +20889,20 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           const q = muHas('grande') || muHas('acuario');
           if (q && Math.hypot(pl.x - q.x - Math.sin(q.r) * 1.2, pl.z - HZ - q.z - Math.cos(q.r) * 1.2) < 1.9)
             A = { l: 'Ver acuario', f: acuario };
+          else if (S.mu.some((o) => {
+            if (o.k !== 'cama') return false;
+            const dx = pl.x - o.x, dz = pl.z - HZ - o.z;
+            return Math.abs(dx * Math.cos(o.r) - dz * Math.sin(o.r)) < 2.04 &&
+              Math.abs(dx * Math.sin(o.r) + dz * Math.cos(o.r)) < 2.45;
+          })) A = { l: 'Dormir 6 horas', f: rest };
+        }
+        if(!A && pl.v<.3) {
+          const chair=S.mu.find(o=>['sillon','butaca','silla'].includes(o.k) &&
+            Math.hypot(pl.x-o.x-Math.sin(o.r)*.9,pl.z-HZ-o.z-Math.cos(o.r)*.9)<1.05);
+          if(chair) A={l:'Sentarse',f:()=>{
+            seat={x:chair.x+.13*Math.sin(chair.r),z:HZ+chair.z+.13*Math.cos(chair.r),
+              r:chair.r,y:chair.k==='silla'?.02:.13};
+          }};
         }
         B = { l: 'Decorar', f: decorar };
         return;
@@ -20338,6 +20954,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             f: () => {
               heart = 1.3;
               hrt.position.set(pet.x, pet.g.position.y + 1.15, pet.z);
+              pet.affection = 1.6;
               petVoice(1);
               say(
                 PETS[pet.id].n,
@@ -20599,12 +21216,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         wxT = 0;
         skyStep(0.01);
         skyStep(8);
-        toast('Descansaste junto al fuego');
+        toast(area === 'casa' ? 'Dormiste 6 horas en tu cama' : 'Descansaste junto al fuego');
       });
     }
     /* Viajes: 0 lago, 1 hielo, 2 puerto, 3 casa, 4 puerta de la cabaña, 5 salir de la casa */
     let lakeB = null;
     function leaveArea() {
+      seat=null;
       if (area === 'feria') ferFuera();
       if (area === 'pirata') pirFuera();
       if (area === 'mar') {
@@ -20631,6 +21249,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       drill = dig = null;
       auger.visible = false;
     }
+    let arrival = 0;
     function travel(k, onArrival) {
       if (busy) return;
       fade(() => {
@@ -20697,6 +21316,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           'Isla Feria',
         ][k];
         if (n) toast(n, 3);
+        arrival = still || k === 3 || k === 5 || onArrival ? 0 : 1;
         onArrival?.();
       });
     }
@@ -20766,8 +21386,37 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         .join(
           '',
         )}<path d="M-6 30h62v10H-6Z" fill="#d6ccba"/><path d="M14 40h7v22h-7Z" fill="#a8754a"/><path d="M58 44h54l-9 16H66Z" fill="#22405f"/><path d="M68 34h12v10H68ZM82 30h12v14H82Z" fill="#ffd166"/><path d="M96 26h8v18h-8Z" fill="#fff"/><path d="M-84 34q4-20 0-38" stroke="#98704c" stroke-width="5" fill="none"/><path d="M-84-4q-20-10-28 6 14-8 28-6 4-16 24-12-14 2-24 12 18-2 22 14-8-12-22-14Z" fill="#3f9a55"/><path d="M-62 44q9-16 24 0Z" fill="#ff6a4d"/>`,
-      `<path d="M-100 20Q-90-18-30-24 40-34 96-6 104 44 10 48-86 50-100 20Z" fill="#cbb98f"/><circle cx="-18" cy="-34" r="42" fill="none" stroke="#7b8f96" stroke-width="6"/><path d="M-60-34h84M-18-76v84M-48-64l60 60M12-64l-60 60M-18-34L-36 26M-18-34L0 26" stroke="#7b8f96" stroke-width="4"/><path d="M34 24V-4l24-18 24 18v28Z" fill="#a9a294"/>`,
-      `<path d="M-100 20Q-90-18-30-24 40-34 96-6 104 44 10 48-86 50-100 20Z" fill="#cbb98f"/><path d="M-60 26h96l-14 20h-66Z" fill="#7d7468"/><path d="M-14 26v-84M-14-54h46v32h-46Z" fill="#6e7a80" stroke="#6e7a80" stroke-width="5"/><circle cx="8" cy="-41" r="7" fill="#dfe3e0"/><path d="M-2-28l20-5M-2-33l20 5" stroke="#dfe3e0" stroke-width="3"/><path d="M66 20q6-26 0-44" stroke="#8a8172" stroke-width="6" fill="none"/><path d="M66-24q-22-8-28 8 14-8 28-8 6-14 24-8-14 0-24 8 16 0 20 14-8-12-20-14Z" fill="#8a9a88"/>`,
+      `<ellipse cx="0" cy="32" rx="121" ry="39" fill="#155c70"/>
+      <ellipse cx="0" cy="21" rx="116" ry="39" fill="#ffd797"/>
+      <ellipse cx="0" cy="13" rx="103" ry="34" fill="#84c76b"/>
+      <g transform="translate(-39 -27)">
+        <path d="M-23 58 0 0 24 58" fill="none" stroke="#194b61" stroke-width="9"/>
+        <circle r="44" fill="none" stroke="#fee396" stroke-width="6"/>
+        ${Array.from({ length: 8 }, (_, i) => {
+          const x = Math.round(Math.cos(i * Math.PI / 4) * 44);
+          const y = Math.round(Math.sin(i * Math.PI / 4) * 44);
+          return `<path d="M0 0L${x} ${y}" stroke="#fff4c6" stroke-width="3"/>
+            <rect x="${x - 7}" y="${y - 5}" width="14" height="12" rx="4" fill="${['#d84845', '#feb339', '#4485cd', '#a34690'][i % 4]}" stroke="#fff7d2" stroke-width="2"/>`;
+        }).join('')}
+        <circle r="8" fill="#e45249" stroke="#fff3c8" stroke-width="3"/>
+      </g>
+      <path fill="#fff1ce" d="M16 28V-8h72v36Z"/>
+      <path fill="#ed5252" d="M9-6 52-44 95-6ZM16-7h13v35H16Zm59 0h13v35H75Z"/>
+      <path fill="#ffeac0" d="M37-6 52-44 67-6Z"/>
+      <path fill="#994132" d="M41 28V12a11 11 0 1 1 22 0v16Z"/>
+      <path fill="#ffce4f" d="M50-44v-24l28 7-24 8v9Z"/>`,
+      `<ellipse cx="0" cy="36" rx="122" ry="39" fill="#156276"/>
+      <path d="M-109 20Q-93-25-28-17 45-39 99-6 114 38 42 60-105 69-109 20Z" fill="#ffd28d"/>
+      <ellipse cx="5" cy="12" rx="97" ry="29" fill="#6dba58"/>
+      <path d="M-78 17Q-31 32 28 15L12 44H-61Z" fill="#944d39" stroke="#562924" stroke-width="4"/>
+      <path d="M-73 25H19M-37 20V-76" stroke="#f6bd56" stroke-width="5"/>
+      <path d="M-33-71Q-7-80 30-67L24-24Q-7-34-33-29Z" fill="#1a2338"/>
+      <circle cx="-6" cy="-55" r="10" fill="#fff5db"/>
+      <path d="M-11-55h3m4 0h3" stroke="#152139" stroke-width="4"/>
+      <path d="M-19-45 6-37M-19-37 6-45" stroke="#fff4d9" stroke-width="3"/>
+      <path d="M66 20Q70-14 48-42" stroke="#85482d" stroke-width="8" fill="none"/>
+      <path d="M48-42Q0-64 13-13Q25-36 48-42Q67-83 96-56Q73-59 48-42Q95-53 95-12Q83-32 48-42Q51-68 27-75Q36-59 48-42Z" fill="#acea63" stroke="#276854" stroke-width="2"/>
+      <path d="M32 22 48 38M32 38 48 22" stroke="#e44c36" stroke-width="6" stroke-linecap="round"/>`,
       `<path d="M-86 10h120l24-18-16 40H-66Z" fill="#1f3f63"/><path d="M-84 11h118l5-5h-126Z" fill="#e2473a"/><path d="M-50 8v-26h34v26ZM0 8v-60M0-46l40 42M0-46l-44 30" stroke="#ffb347" stroke-width="5" fill="#fff6dc"/><path d="M-44-12h22v9h-22Z" fill="#1f3f63"/><path d="M58 40q10-28 26-30-6 14 2 30Z" fill="#4a5a66"/><path d="M-96-50l16 0-9 16h12l-22 26 6-19h-11Z" fill="#ffd84d"/><path d="M-110 38q14-12 28 0t28 0 28 0 28 0 28 0 28 0 28 0" stroke="#bfe3e8" stroke-width="5" fill="none"/>`,
     ];
     const hereK = () =>
@@ -20789,9 +21438,28 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return `<div class="row"><div><b>${I.n}</b><small>${I.d} Peces ${got} de ${F.length}${I.w ? '' : `, tesoros ${t} de 3`}.</small></div>${me ? '<span>Estás aquí</span>' : `<button data-go="${I.k}">Viajar</button>`}</div>`;
       };
       open(
-        hd2('Mapa') +
-          `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Cuesta 300 monedas. Tú escoges el lugar, en cualquiera de las tres islas.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
-          `<svg id="map" viewBox="0 0 900 560" role="group" aria-label="Mapa de las islas"><path d="M0 0H900V560H0Z" fill="#2a93ad"/>${Array.from({ length: 26 }, (_, i) => `<path d="M${(i * 173) % 880} ${22 + ((i * 97) % 530)}q9-8 18 0t18 0" stroke="#5bb9cc" stroke-width="4" fill="none" stroke-linecap="round"/>`).join('')}<path d="M${ISLAS[0].x} ${ISLAS[0].y + 80}Q325 290 ${ISLAS[1].x} ${ISLAS[1].y + 75}T${ISLAS[2].x} ${ISLAS[2].y + 80}" stroke="#fff6dc" stroke-width="4" stroke-dasharray="3 14" stroke-linecap="round" fill="none"/>` +
+        hd2('Mapa', 'map') +
+          `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Por 300 monedas puedes construir en Isla del Lago, Isla Nevada o Puerto Marea.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
+          `<svg id="map" viewBox="0 0 900 560" role="group" aria-label="Mapa de las islas">
+            <defs>
+              <linearGradient id="chart-water" x2="0" y2="1">
+                <stop stop-color="#17958d"/><stop offset="1" stop-color="#236681"/>
+              </linearGradient>
+              <pattern id="chart-grid" width="76" height="76" patternUnits="userSpaceOnUse">
+                <path d="M0 76V0H76" stroke="#b8eff1" stroke-width="2" opacity=".24" fill="none"/>
+              </pattern>
+            </defs>
+            <path d="M0 0H900V560H0Z" fill="url(#chart-water)"/>
+            <path d="M0 0H900V560H0Z" fill="url(#chart-grid)"/>
+            <g transform="translate(826 70)" fill="#fff5ca" stroke="#fff5ca">
+              <circle r="32" fill="none" stroke-width="3"/>
+              <circle r="38" fill="none" stroke-width="4" stroke-dasharray="2 8"/>
+              <path d="M-47 0-9-9 0-48 9-9 47 0 9 9 0 48-9 9Z"/>
+              <path d="M0 0V-48L9-9H0ZM0 0V48L-9 9H0Z" fill="#dc6245"/>
+              <circle r="4" fill="#234454"/>
+            </g>
+            <path d="M190 440Q-18 337 148 200M195 429Q330 315 468 415T713 430Q858 400 762 235" stroke="#b2efdf" stroke-dasharray="4 13" stroke-width="4" stroke-linecap="round" fill="none"/>
+            ${Array.from({ length: 26 }, (_, i) => `<path d="M${(i * 173) % 880} ${22 + ((i * 97) % 530)}q9-8 18 0t18 0" stroke="#5bb9cc" stroke-width="4" fill="none" stroke-linecap="round"/>`).join('')}<path d="M${ISLAS[0].x} ${ISLAS[0].y + 80}Q325 290 ${ISLAS[1].x} ${ISLAS[1].y + 75}T${ISLAS[2].x} ${ISLAS[2].y + 80}" stroke="#fff6dc" stroke-width="4" stroke-dasharray="3 14" stroke-linecap="round" fill="none"/>` +
           ISLAS.map(
             (I, i) =>
               `<g transform="translate(${I.x} ${I.y})" ${I.k === undefined ? 'opacity=".62"' : `data-go="${I.k}" class="isla" role="button" tabindex="0" aria-label="Viajar a ${I.n}"`}>${isleArt[i]}<text y="${i < 3 ? 92 : 82}">${I.n}</text>${I.k === undefined ? '<text class="pr" y="' + (i < 3 ? 122 : 112) + '">Próximamente</text>' : ''}</g>`,
@@ -21066,6 +21734,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (F.bait) S.bait[F.bait]--;
     }
     function stopFish(msg) {
+      if (msg && F?.st === 'reel') reaction.loss = 1.25;
       if (msg) toast(msg);
       F = null;
       bob.visible = line.visible = false;
@@ -21105,6 +21774,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       plop(0.5);
       stopFish();
       mode = 'show';
+      reaction.rarity = f.r;
+      reaction.trophy = 0;
       if (neu && f.id === 'abuelo') {
         fin = 'abuelo';
         S.coins += 500;
@@ -21411,7 +22082,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             const d = onDeck(pl.x, pl.z);
             tone(d ? 190 : 95, 0, 0.07, d ? 0.07 : 0.05, 'triangle', d ? 110 : 55);
             if (area !== 'lago') {
-              if (!onIce && !d && (area === 'hielo' || (pl.x - PX < -14 && height(pl.x, pl.z) > 0.03)))
+              if (!onIce && !d && (area === 'hielo' || (area==='puerto' && pl.x - PX < -14 && height(pl.x, pl.z) > 0.03)
+                || (['lago','pirata','feria'].includes(area) && pl.y>.05 && pl.y<1.3)))
                 footprint(pl.x, pl.z, pl.yaw, Math.floor(pl.ph / Math.PI) % 2 ? 1 : -1);
             } else if (!d && height(pl.x, pl.z) < 0.05) ring(pl.x, pl.z, 0.7, 0.8);
           }
@@ -21432,6 +22104,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       poseFer();
       if (viaje) viajePose();
       if (mode === 'foto') photoPose();
+      if(seat) {
+        if(pl.v>.1 || mode!=='play' || panelOn || G || F || busy) seat=null;
+        else {
+          hero.position.set(seat.x,seat.y,seat.z);
+          hero.rotation.y=seat.r;
+          const swing=still?0:Math.sin(U.time.value*2.8)*.085;
+          lL.rotation.x=-1.42+swing;
+          lR.rotation.x=-1.42-swing;
+          torso.rotation.x=.09;
+          aL.rotation.x=aR.rotation.x=-.65;
+          rod.visible=false;
+        }
+      }
     }
     let rodHand = false,
       rodWant = false,
@@ -21453,6 +22138,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       pl.y = boatOn ? by - 0.02 : pl.y + (g - pl.y) * (1 - Math.exp(-dt * 16));
       hero.position.set(pl.x, pl.y + (boatOn ? -0.02 : 0), pl.z);
       let yaw = pl.yaw;
+      if (!still && petGreeting() && !pet.g.userData.bird)
+        yaw += adiff(Math.atan2(pet.x - pl.x, pet.z - pl.z), yaw) * sm(clamp(petGreeting() * 3));
       if (mode === 'show') yaw = cy;
       if (ward) yaw = cy + 0.25 + Math.sin(t * 0.5) * 0.5;
       hero.rotation.y += adiff(yaw, hero.rotation.y) * (1 - Math.exp(-dt * 14));
@@ -21561,13 +22248,54 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       otter.position.y = 1.7 + Math.sin(t * 2) * 0.015;
       oH.rotation.y = Math.sin(t * 0.7) * 0.25;
       const od = Math.hypot(pl.x - otter.position.x, pl.z - otter.position.z);
+      shopEyes.scale.y = 1 - blinkAt(t + 2.1) * 0.91;
+      const welcome = od < 5 && !panelOn,
+        busyShop = !welcome && !isNight(),
+        wave = welcome ? sm(clamp(Math.sin(t * 1.75) + 0.1)) : 0;
+      oH.rotation.x = busyShop ? 0.19 + Math.sin(t * 2.7) * 0.1 : Math.sin(t * 1.4) * 0.044;
+      oH.rotation.z = wave * 0.13;
+      shopPaws[0].rotation.x = -0.31 - (busyShop ? Math.sin(t * 3.2) * 0.44 : 0);
+      shopPaws[1].rotation.x = -0.31 - wave * 1.53 + (busyShop ? Math.sin(t * 3.2) * 0.44 : 0);
+      shopPaws[1].rotation.z = wave * (Math.sin(t * 10) * 0.38 - 0.43);
       if (od < 9)
         oH.rotation.y = clamp(adiff(Math.atan2(pl.x - otter.position.x, pl.z - otter.position.z), 1.2), -0.9, 0.9);
     }
 
+    // Acorta el recorrido de la cámara cuando un tronco o edificio tapa al personaje.
+    function clearView(target, eye) {
+      const dx=eye.x-target.x, dz=eye.z-target.z, length=Math.hypot(dx,dz);
+      if (length<2.5) return;
+      let limit=length;
+      for(const s of solids) {
+        if (s.r<.46 || Math.abs(s.x-target.x)>length+s.r || Math.abs(s.z-target.z)>length+s.r) continue;
+        const x=s.x-target.x, z=s.z-target.z;
+        const along=(dx*x+dz*z)/length, side=(dx*z-dz*x)/length;
+        const r=s.r+.22;
+        if (along<1 || along>length+r || Math.abs(side)>r) continue;
+        const hit=along-Math.sqrt(r*r-side*side);
+        if (hit>=limit || hit<.45) continue;
+        const top=height(s.x,s.z)+(s.r>1.8?5.8:s.r*5.8);
+        if (target.y+(eye.y-target.y)*hit/length<top) limit=hit;
+      }
+      if (limit<length) {
+        const f=Math.max(1.5,limit-.23)/length;
+        eye.x=target.x+dx*f;
+        eye.z=target.z+dz*f;
+        eye.y=Math.max(ground(eye.x,eye.z)+.55,lerp(target.y,eye.y,f)+.45*(1-f));
+      }
+    }
     function camera(dt) {
       dragT -= dt;
       const t = U.time.value;
+      if (mode !== 'foto' || !phV) {
+        const wide = !still && mode==='play' && !ward && !panelOn && !F;
+        const fov = (innerWidth < innerHeight ? 64 : 52) +
+          (wide ? (boatOn ? 5 : brv.tim ? 6 : clamp((pl.v-4)/5)*3.5) : 0);
+        if (Math.abs(cam.fov-fov)>.04) {
+          cam.fov=lerp(cam.fov,fov,1-Math.exp(-dt*4));
+          cam.updateProjectionMatrix();
+        }
+      }
       if (mode === 'edit') {
         const W = innerWidth,
           H = innerHeight,
@@ -21635,6 +22363,31 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         d = (boatOn ? 6.6 : 6) + (caught && caught.scale.x > 2.3 ? (caught.scale.x - 2.3) * 2.1 : 0);
         p = 0.07;
         ty -= 0.1;
+        if (!still) {
+          const reveal = Math.exp(-reaction.trophy*1.7);
+          d += reveal*(reaction.rarity>=4?2.3:.8);
+          y += reveal*.32;
+          p += reveal*.12;
+        }
+      }
+      if (arrival>0) {
+        if (dragT>0 || pl.v>.5 || F || mode!=='play' || ward) arrival=0;
+        else {
+          arrival=Math.max(0,arrival-dt*.62);
+          d+=sm(arrival)*3.6;
+          y+=sm(arrival)*.27;
+          p+=sm(arrival)*.23;
+        }
+      }
+      if(seat) {
+        tx=seat.x; tz=seat.z; ty=seat.y+1.5;
+        d=area==='casa'?5:5.8;
+      } else if(!still && !ward && mode==='play' && !F && !tut && sayT>0 &&
+        sayP && sayP.g.visible && $('say').firstChild?.textContent===sayP.n &&
+        Math.hypot(sayP.x-pl.x,sayP.z-pl.z)<3.4 && pl.v<.25) {
+        tx=lerp(tx,sayP.x,.42);
+        tz=lerp(tz,sayP.z,.42);
+        d*=.85;
       }
       if (area === 'mar' && brv.tim) {
         tx = 0;
@@ -21699,6 +22452,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (area === 'feria') ferCam(o);
       cpos.lerp(o, area === 'feria' && fer.duro ? 1 : area === 'pirata' && pir.can ? 1 - Math.exp(-dt * 14) : k);
       cam.position.copy(cpos);
+      if (mode==='play' && !ward && !boatOn && !nad.on && !F && !obra && cueK<.1 &&
+          (area==='lago' || area==='puerto' || area==='hielo')) clearView(ctar,cam.position);
       cam.lookAt(ctar);
       if (area === 'mar') {
         cam.rotation.z += brv.roll * 0.45;
@@ -21884,7 +22639,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return Math.round(f.p * (0.75 + 0.9 * k));
       };
     function open(html) {
+      seat=null;
       $('menu').classList.remove('open');
+      $('bMenu').setAttribute('aria-expanded', 'false');
+      $('goal').open = false;
       sayT = 0;
       $('say').hidden = true;
       $('toast').classList.remove('on');
@@ -21893,6 +22651,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       hold = false;
       panelOn = true;
       $('sheet').innerHTML = html;
+      $('sheet').scrollTop = 0;
       $('panel').hidden = false;
       $('sheet').querySelector('[data-x]').focus();
     }
@@ -21922,12 +22681,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       canvas.focus();
       save();
     }
-    const hd2 = (t) => `<header><h2>${t}</h2><button data-x>Cerrar</button></header>`;
+    const hd2 = (t, icon = 'book') =>
+      `<header><svg aria-hidden="true"><use href="#i-${icon}"/></svg><h2 id="sheet-title">${t}</h2><button data-x>Cerrar</button></header>`;
     function album() {
       const n = Object.keys(S.album).length;
       open(
         hd2('Álbum de peces') +
-          `<button class="big" data-fot="">Mis fotos: ${FOTOS.length}</button><p>${n} de ${FISH.length} especies. Las siluetas te dicen dónde y cuándo buscar. La carnada favorita se descubre pescándolos o con los consejos de los tenderos.</p>${dbox()}<details class="tes"><summary>Historias: ${Object.keys(QUEST).filter((k) => S.hist[k] === 2).length} de 6</summary>${Object.entries(
+          `<div class="collection"><span>${n} de ${FISH.length} especies</span><progress aria-label="Peces descubiertos" value="${n}" max="${FISH.length}"></progress></div>
+          <button class="big" data-fot="">Mis fotos (${FOTOS.length})</button><p>Cada silueta te indica dónde y cuándo pescar. Pregunta en las tiendas por la carnada favorita de cada especie.</p>${dbox()}<details class="tes"><summary>Historias: ${Object.keys(QUEST).filter((k) => S.hist[k] === 2).length} de 6</summary>${Object.entries(
             QUEST,
           )
             .map(([k, q]) => {
@@ -22102,7 +22863,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function equipo() {
       view = 'eq';
       open(
-        hd2('Equipo') +
+        hd2('Equipo', 'pack') +
           `<div class="row it">${rodIco(S.rod)}<div><b>${RODS[S.rod].n}</b><small>${RODS[S.rod].d}</small></div></div><h3>Carnada</h3>${baitRows(0)}<h3>Anzuelo</h3>${hookRows(0)}${Object.keys(S.hooks).length < 3 ? '<p>Los tenderos venden más anzuelos y carnada.</p>' : ''}`,
       );
     }
@@ -22130,6 +22891,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             pirata: 'El Coco Tuerto',
             feria: 'Antojitos Nube',
           }[area] || 'Tienda de Berta',
+          'shop',
         ) +
           `<p>${area === 'feria' ? '“Lo rebozo, le pongo un palito y se vende solo.”' : area === 'pirata' ? '“Pago en monedas de verdad. Las de chocolate me las como.”' : area === 'mar' ? '“Si cabe en la olla, lo compro. Si no cabe, busco otra olla.”' : area === 'puerto' ? '“Lo que no quieran los barcos, me lo llevo yo.”' : area === 'hielo' ? '“Todo lo que salga del hielo tiene precio.”' : '“Si nadó en este lago, te lo compro.”'} Tienes <b>${S.coins} monedas</b>.</p>${tipBox()}<button class="big" data-ropa>Ver ropa</button>${area === 'puerto' ? board2() : ''}${orders()}<h3>Vender</h3>${cropRow()}` +
           (S.bag.length
@@ -22191,7 +22953,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       $('panel').classList.add('side');
       dragT = 0;
       open(
-        hd2(S.who ? 'Personaje' : 'Elige tu personaje') +
+        hd2(S.who ? 'Personaje' : 'Elige tu personaje', 'cap') +
           `<div class="slot" style="border:0;padding-top:0"><p><span><b>${CHARS[S.who || 'nico'].n}</b></span></p><div class="sw av">${Object.entries(
             CHARS,
           )
@@ -22232,7 +22994,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function help() {
       open(
-        hd2('Cómo se juega') +
+        hd2('Cómo se juega', 'help') +
           `<div class="row"><div><b>Llegada y tutorial</b><small>El capitán te lo explica otra vez. No pierdes nada.</small></div><button data-tuto>Repetir</button></div><div class="row"><div><b>Moverte</b><small>${phone ? 'Palanca para caminar. Empújala al fondo o mantén la dirección y corres. Arrastra en la pantalla para mirar.' : 'WASD o flechas. Mantén la dirección y empiezas a correr; con Shift corres de una vez. Arrastra para mirar y usa la rueda para acercar.'}</small></div></div><div class="row"><div><b>Lanzar</b><small>Al acercarte al agua sacas la caña solo. Mantén ${phone ? 'el botón' : 'E o el botón en pantalla'} para cargar y suelta.</small></div></div><div class="row"><div><b>Cuando pica</b><small>Al ver el signo de exclamación, presiona ${phone ? 'el botón' : 'E'} enseguida.</small></div></div><div class="row"><div><b>Recoger</b><small>Mantén ${phone ? 'el botón' : 'E'} para acercar el pez. Si jala fuerte, suelta antes del rojo. No dejes la línea floja. Cada pez raro pelea a su manera: lee el aviso sobre la barra.</small></div></div><div class="row"><div><b>Carnada y anzuelo</b><small>Cada pez tiene su carnada favorita. Cámbiala en Equipo${phone ? '' : ' o con la tecla C'}, sin ir a la tienda. Los tenderos te dan consejos.</small></div></div><div class="row"><div><b>Encargos</b><small>Berta pide peces concretos y paga más del doble, con carnada de regalo. Entrégalos en la tienda.</small></div></div><div class="row"><div><b>Río y cueva</b><small>En bote, sigue la orilla oeste: el Río Bruma baja por unos rápidos hasta la Laguna Escondida. Y si cruzas la cascada por el centro, hay una cueva. Cada lugar tiene sus propios peces.</small></div></div><div class="row"><div><b>Islas</b><small>Cada isla esconde un cofre. Se llena otra vez al pasar un día del juego.</small></div></div><div class="row"><div><b>Mapa</b><small>Viaja entre islas o vuelve a tu casa desde cualquier lugar${phone ? '' : ', también con la tecla M'}.</small></div></div><div class="row"><div><b>Isla Nevada</b><small>Al pisar el hielo te pones los patines: toma impulso, deslízate y salta con ${phone ? 'el botón' : 'F'}. Hay rampas y copos con tiempo. Nilo te da un barreno para abrir agujeros y pescar.</small></div></div><div class="row"><div><b>Puerto Marea</b><small>La marea sube y baja cada 6 horas: con marea baja, excava almejas en la playa. Los barcos pagan cerca del doble por lo que buscan.</small></div></div><div class="row"><div><b>Nadar y bucear</b><small>En Puerto Marea entra al agua desde la playa, el muelle o el bote. ${phone ? 'Mantén el botón' : 'Mantén E'} para bajar y suelta para subir. Hay perlas en las ostras cuando se abren, almejas y seis objetos hundidos. Tila vende un tanque.</small></div></div><div class="row"><div><b>Isla Feria</b><small>Cada juego cuesta 5 monedas y da boletos; cámbialos por peluches en Premios. En los puestos apunta con ${phone ? 'la palanca, o toca directo donde quieres tirar' : 'el mouse o WASD y tira con clic o E'}. Juega todo para llenar el pasaporte de 13 sellos.</small></div></div><div class="row"><div><b>Isla Pirata</b><small>Junta los cuatro pedazos del mapa. En los duelos, bloquea cuando la espada brille y ataca cuando el rival quede mareado. En el fuerte, apunta el cañón con ${phone ? 'la palanca' : 'WASD'}. Hay cofres enterrados: camina y sigue el aviso de frío o caliente.</small></div></div><div class="row"><div><b>Mar Abierto</b><small>Sube a La Brava desde el Mapa. El timón está arriba de la escalera: navega al faro, al naufragio y a la isla, y fondea para bajarte. Las gaviotas marcan bancos de peces. Pesca desde la borda, baja y sube nasas con la grúa, y suelta cuando el mar jala. En tormenta, mantén ${phone ? 'el botón' : 'E'} para agarrarte de las olas. Si sube el pulpo, golpea sus tentáculos. Nori compra lo que pesques.</small></div></div><div class="row"><div><b>Pez del día</b><small>Cambia con la fecha y es el mismo para todos. Pesca uno grande y gana una medalla. Los días seguidos suman monedas.</small></div></div><div class="row"><div><b>Bote</b><small>${phone ? 'Usa el botón para subir y bajar, y la palanca para remar y girar.' : 'F para subir y bajar. W y S reman, A y D giran.'} Puedes pescar desde el bote.</small></div></div><div class="row"><div><b>Pasar el tiempo</b><small>Descansa en la fogata del puerto para saltar 6 horas.</small></div></div><div class="row"><div><b>Cámara</b><small>Abre Foto${phone ? '' : ', o la tecla P'}. Puedes mirar por la cámara o posar tú. Las fotos quedan en tu Álbum, y hay ocho retos que pagan monedas.</small></div></div><div class="row"><div><b>Mascota</b><small>Elígela en Personaje. Te sigue, sube al bote, avisa cuando pica y olfatea los tesoros cercanos.</small></div></div><div class="row"><div><b>Tu casa</b><small>Cuesta 300 monedas y se construye desde el Mapa, en el lugar que escojas. Adentro, Decorar te deja probar y arrastrar los muebles antes de comprarlos. Mudarla es gratis.</small></div></div><div class="row"><div><b>Jardín</b><small>Compra semillas donde Jacinta, en la pradera de la Isla del Lago. Siembra caminando alrededor de tu casa, riega y cosecha. Las plantas crecen mientras juegas; la lluvia las riega. Lo que cosechas se vende en cualquier tienda, y el maíz sirve de carnada.</small></div></div><div class="row"><div><b>Historias</b><small>Habla con quien tenga una marca amarilla encima. Roja quiere decir que ya puedes cumplirle.</small></div></div><div class="row"><div><b>Tesoros y minijuegos</b><small>Cada nivel esconde 3 tesoros; las pistas están en el Álbum y las cuenta la gente. Chelo, Ingrid y Lili ofrecen un minijuego por monedas.</small></div></div><div class="row"><div><b>Música</b><small>Apágala y deja solo los efectos.</small></div><button data-mus>${S.mus ? 'Apagar' : 'Encender'}</button></div><div class="row"><div><b>Sonido</b><small>${phone ? 'Música y efectos.' : 'También con la tecla N.'}</small></div><button data-snd>${S.mute ? 'Activar' : 'Silenciar'}</button></div><div class="row"><div><b>Gráficos: ${S.q === 'auto' ? 'automáticos, ahora en ' + QN[lvl].toLowerCase() : QN[lvl].toLowerCase()}</b><small>Va a ${Math.round(1000 / ms)} cuadros por segundo. Si se traba, baja un nivel.</small></div><div>${[
             'auto',
             0,
@@ -22407,6 +23169,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         fotos(d.fot === '' ? undefined : +d.fot);
         return;
       }
+      if ('memory' in d) {
+        const before=FOTOS.find(f=>f.framed);
+        const selected=FOTOS[+d.memory];
+        if(!selected) return;
+        if(before) delete before.framed;
+        selected.framed=true;
+        if(!fSave()) {
+          delete selected.framed;
+          if(before) before.framed=true;
+          return;
+        }
+        memoryMaterial();
+        fotos(+d.memory);
+        return;
+      }
       if ('fdel' in d) {
         if (!d.ok) {
           d.ok = '1';
@@ -22416,6 +23193,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const index = +d.fdel;
         const removed = FOTOS.splice(index, 1);
         if (!fSave()) FOTOS.splice(index, 0, ...removed);
+        if(photoMat) memoryMaterial();
         fotos();
         return;
       }
@@ -22587,7 +23365,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     $('panel').addEventListener('pointerdown', (e) => {
       if (e.target.id === 'panel' && !sailing) close();
     });
-    const free = () => !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
+    const free = () => !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
     $('bAlbum').onclick = () => free() && album();
     $('bHelp').onclick = () => free() && help();
     $('bMap').onclick = () => free() && !drill && mapa();
@@ -22595,7 +23373,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const o = $('menu').classList.toggle('open');
       $('bMenu').setAttribute('aria-expanded', o);
     };
-    canvas.addEventListener('pointerdown', () => $('menu').classList.remove('open'));
+    canvas.addEventListener('pointerdown', () => {
+      $('menu').classList.remove('open');
+      $('bMenu').setAttribute('aria-expanded', 'false');
+      $('goal').open = false;
+    });
     $('foto').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -22661,7 +23443,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if (k === 'escape') return endObra();
         if (k === 'r') obra.r += Math.PI / 4;
       }
-      if (e.target.closest && e.target.closest('button') && (k === 'enter' || k === ' ')) return;
+      if (e.target.closest && e.target.closest('button, summary') && (k === 'enter' || k === ' ')) return;
       if (k.startsWith('arrow') || k === ' ') e.preventDefault();
       keys[k] = 1;
       if (e.repeat) return;
@@ -22770,6 +23552,27 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         });
     }
 
+    const scenery = makeScenery({T,scene,P,mk,box,cyl,height,hash,PZ,IX,PX,PTZ,FZ,MZ,HZ,
+      CABIN,ENTRY,lampAt,shoreR,still,ring,phone,marY});
+    const friends = makeFriends({
+      T,scene,cam,boat,person,characters:CHARS,clothes:ROPA,toast,
+      canOpen:()=>free() && !drill && !panelOn && !fer.g && !fer.ride && !pir.du,
+      pause(on) {
+        if (on) {
+          for(const key in keys) keys[key]=0;
+          stick.x=stick.y=0;
+          hold=false;
+        }
+        panelOn=on;
+      },
+      snapshot() {
+        const q = n => Math.round(n*100)/100;
+        const action = mode==='title' || viaje ? 5 : seat ? 6 : nad.on ? 4 : boatOn ? 2 : F ? 3 : pl.v>.25 ? 1 : 0;
+        const {x,y,z}=hero.position;
+        return [area,q(x),q(y),q(z),q(adiff(hero.rotation.y,0)),action,'',S.who||'nico',
+          S.fit.coat,S.fit.pant,S.fit.hat,S.fit.scarf];
+      },
+    });
     /* Bucle */
     function size() {
       rend.setPixelRatio(dpr);
@@ -22797,6 +23600,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       ambient(dt);
       camera(dt);
+      U.feet.value.set(pl.x,pl.z);
+      scenery.step({area,pl,time:U.time.value,dt,night:skyU.night.value,rain:U.rain.value,
+        quality:lvl,house:casaG,mode,hero,boat:boatOn,swimming:nad.on||!!seat,rarity:reaction.rarity,tide,storm:brv.tor});
+      friends.step(dt,area,mode);
       if (mode !== 'title' && mode !== 'foto' && mode !== 'edit') hud(dt);
       music(dt);
     }
@@ -22968,6 +23775,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       frame(n);
     });
     window.lago = {
+      friends: friends.count,
       hero,
       cam3: cam,
       lat,

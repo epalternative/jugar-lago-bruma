@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <title>Lago Bruma</title>
+    <meta name="theme-color" content="#113f49" />
+    <meta name="description" content="Explora seis islas, pesca leyendas y construye tu casa junto al agua en Lago Bruma." />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="stylesheet" href="./style.css" />
     <link
@@ -13,14 +15,49 @@
   <body>
     <canvas id="c" tabindex="0" aria-label="Mundo del juego"></canvas>
 
-    <section id="title">
-      <div>
-        <h1>Lago Bruma</h1>
-        <p>Llega en barco, lanza el anzuelo y llena tu álbum de peces.</p>
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <defs>
+        <symbol id="i-map" viewBox="0 0 24 24">
+          <path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/>
+          <path d="m17.5 9 2.5 3m-2.5 0L20 9M5 14l1-1m4.5-1h2" />
+        </symbol>
+        <symbol id="i-pack" viewBox="0 0 24 24">
+          <path d="M9 5C9 0 15 0 15 5M4 11c0-9 16-9 16 0v8q0 3-3 3H7q-3 0-3-3zM8 22v-7h8v7M4 11h16m-8 0v2"/>
+        </symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <path d="M12 6Q9 3 2 4v15q7-1 10 2 3-3 10-2V4q-7-1-10 2Zm0 0v15M6 9l3 .6M6 13l3 .6M15 10l4-.8M15 14l4-.8"/>
+        </symbol>
+        <symbol id="i-cap" viewBox="0 0 24 24">
+          <path d="M3 14 6 5q1-2 4-1l2 1 2-1q3-1 4 1l3 9M5 10q7 2 14 0"/>
+          <ellipse cx="12" cy="16" rx="10.5" ry="4"/>
+        </symbol>
+        <symbol id="i-photo" viewBox="0 0 24 24">
+          <path d="M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2Z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </symbol>
+        <symbol id="i-help" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.1"/>
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+        <symbol id="i-shop" viewBox="0 0 24 24">
+          <path d="M4 11v10h16V11M2 8l3-5h14l3 5c0 5-5 5-5 1 0 4-5 4-5 0 0 4-5 4-5 0 0 4-5 4-5-1ZM9 21v-6h6v6"/>
+        </symbol>
+        <symbol id="i-friends" viewBox="0 0 24 24">
+          <circle cx="8" cy="8" r="3.5"/><circle cx="17" cy="8" r="3"/>
+          <path d="M1 20c0-9 14-9 14 0Zm14-6q7-1 8 6h-5"/>
+        </symbol>
+      </defs>
+    </svg>
+    <section id="title" aria-labelledby="game-name">
+      <div class="brand">
+        <img src="./crest.svg" alt="" width="320" height="118" />
+        <h1 id="game-name">Lago Bruma</h1>
+        <p>Seis islas y un álbum de peces por llenar</p>
       </div>
       <div>
         <button id="go" disabled>Preparando el lago…</button>
-        <div id="keys">WASD para caminar (mantén para correr), arrastra para mirar, E para pescar</div>
+        <button id="titleFriends" disabled>Jugar con amigos</button>
+        <div id="keys"><span><kbd>WASD</kbd> Caminar</span><span>Arrastra para mirar</span><span><kbd>E</kbd> Pescar</span></div>
       </div>
     </section>
 
@@ -42,11 +79,19 @@
         <div><b id="clock"></b><small id="wx"></small></div>
         <div id="coins"></div>
       </div>
-      <div id="goal"></div>
-      <nav id="menu">
-        <button id="bMap">Mapa</button><button id="bMenu" aria-expanded="false">Menú</button
-        ><button id="bEq">Equipo</button><button id="bAlbum">Álbum</button><button id="bRopa">Personaje</button
-        ><button id="bFoto">Foto</button><button id="bHelp">Ayuda</button>
+      <details id="goal">
+        <summary title="Mostrar u ocultar objetivos y encargos"><span id="goalHint"></span></summary>
+        <div id="goalList"></div>
+      </details>
+      <nav id="menu" aria-label="Exploración">
+        <button id="bMap" aria-keyshortcuts="M"><svg aria-hidden="true"><use href="#i-map"/></svg>Mapa</button>
+        <button id="bMenu" aria-expanded="false"><svg aria-hidden="true"><use href="#i-menu"/></svg>Menú</button>
+        <button id="bFriends"><svg aria-hidden="true"><use href="#i-friends"/></svg>Amigos</button>
+        <button id="bEq" aria-keyshortcuts="C"><svg aria-hidden="true"><use href="#i-pack"/></svg>Equipo</button>
+        <button id="bAlbum" aria-keyshortcuts="Q"><svg aria-hidden="true"><use href="#i-book"/></svg>Álbum</button>
+        <button id="bRopa"><svg aria-hidden="true"><use href="#i-cap"/></svg>Personaje</button>
+        <button id="bFoto" aria-keyshortcuts="P"><svg aria-hidden="true"><use href="#i-photo"/></svg>Foto</button>
+        <button id="bHelp"><svg aria-hidden="true"><use href="#i-help"/></svg>Ayuda</button>
       </nav>
       <div id="bang" hidden>!</div>
       <div id="toast" role="status"></div>
@@ -77,11 +122,13 @@
     </section>
 
     <div id="card" hidden></div>
-    <div id="panel" hidden><div id="sheet" role="dialog" aria-modal="true"></div></div>
+    <div id="panel" hidden><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
 
     <div id="saveWarning" role="alert" hidden></div>
     <script src="./vendor/three.min.js"></script>
     <script src="./persistence.js"></script>
+    <script src="./scenery.js"></script>
+    <script src="./friends.js"></script>
     <script src="./game.js"></script>
   </body>
 </html>
