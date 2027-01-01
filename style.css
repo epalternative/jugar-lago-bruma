@@ -1892,3 +1892,67 @@ h3 {
 #rooms #result:not(:empty) { padding:9px; background:#ffe49e; border-radius:10px; }
 #roomScore { position:fixed; z-index:5; left:50%; transform:translateX(-50%); top:15%; max-width:85vw; width:max-content; padding:6px 12px; font-size:clamp(13px,2vw,17px); border-radius:16px; color:#fff6dc; background:#103b44e6; text-align:center; pointer-events:none; font-variant-numeric:tabular-nums; }
 #hud:has(#game:not([hidden])) ~ #roomScore { top:auto; bottom:15%; }
+
+/* La voz se activa solo desde la sala. El punto indica un micrófono abierto. */
+#rooms #voiceRoom summary {
+  min-height: 44px;
+  color: var(--deep);
+}
+#voiceState {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 3px 8px;
+  background: #eae2c9;
+  border-radius: 10px;
+  font-size: 14px;
+}
+#voiceRoom.speaking #voiceState {
+  background: #b5372b;
+  color: #fff8e4;
+}
+#rooms #voiceRoom p {
+  margin: 0 0 9px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+#rooms #voiceStatus:not(:empty) {
+  padding-left: 9px;
+  border-left: 3px solid #b26a2f;
+  font-weight: 700;
+}
+#voiceRoom .voiceControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#rooms .voiceControls button {
+  flex: 1 1 auto;
+  width: auto;
+  padding-inline: 10px;
+  font-size: 16px;
+}
+#rooms #voiceStop {
+  color: #8c271c;
+  background: #ffdfcc;
+}
+body:has(#voiceRoom.speaking) #menu :is(#bFriends, #bMenu):not([aria-expanded="true"]) {
+  position: relative;
+}
+body:has(#voiceRoom.speaking) #menu :is(#bFriends, #bMenu):not([aria-expanded="true"])::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--cream);
+  border-radius: 50%;
+  background: #ff6048;
+}
+
+#rooms #challenges .roomBar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#rooms #challenges button{padding:10px 5px}
+#rooms #quitRoomGame{grid-column:1/-1}
+
+#voiceLive { position:fixed; z-index:12; bottom:max(10px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); padding:7px 12px; color:#fff6dc; background:#923b32; border:2px solid #fff6dc; font-size:13px; white-space:nowrap; }

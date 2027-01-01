@@ -4087,6 +4087,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         rod.add(g);
         return { g, seg, tip };
       });
+    rodM[0].tip.name='peerTip';
     let bend = 0;
     const rodNow = () => rodM[S.rod] || rodM[0];
     rod.position.set(0, -0.42, 0.03);
@@ -8490,7 +8491,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           tut || drill || sailing || fer.g || fer.ride || pir.du || pir.can || pir.tir || pir.nido) return false;
       const house = readVisit(snapshot);
       if (!house) return false;
-      pendingVisit = { id, house, back: area === 'casa' ? 3 : hereK() };
+      const atDoor = neighborHouses.some((p) => p.id === id && p.g.visible &&
+        Math.hypot(pl.x - p.door.x, pl.z - p.door.z) < 2.4);
+      pendingVisit = { id, house, back: area === 'casa' ? 3 : hereK(), atDoor };
       travel(3, null, pendingVisit);
       return true;
     }
@@ -8500,7 +8503,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!visit || busy || sailing) return;
       if (mode === 'foto') photoOff();
       if (panelOn && !$('panel').hidden) close();
-      travel(visit.back);
+      travel(visit.back, null, null, visit.atDoor ? visit.id : '');
     }
     // convierte las casas compradas antes de poder acomodar los muebles
     function migrateHome() {
@@ -8652,6 +8655,133 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         );
       return y + (L.a === 'puerto' ? tide : 0) - 0.12;
     };
+    // Parcelas de la sala. Las ubicaciones originales reservan el terreno.
+    // La representación de una casa vecina nunca modifica la partida local.
+    const neighborHouses = [];
+    let sharedParcels = [];
+    function myLot() {
+      if (!S.home || !S.lot || !canBuild(S.lot.a)) return null;
+      const { a, x, z, r, w, t } = S.lot, round = (n) => Math.round(n * 1000) / 1000;
+      return [a, round(x), round(z), round(adiff(r, 0)), w ?? 0, t ?? 0];
+    }
+    function readLot(lot) {
+      if (!Array.isArray(lot) || lot.length !== 6) return null;
+      const [a, x, z, r, w, t] = lot;
+      if (!canBuild(a) || ![x, z, r].every(Number.isFinite) || Math.abs(r) > 3.142 ||
+          !Number.isInteger(w) || !CASAW[w] || !Number.isInteger(t) || !CASAR[t]) return null;
+      // No aceptar coordenadas de otra zona aunque el nombre de isla sea válido.
+      const center = a === 'puerto' ? PX : a === 'hielo' ? IX : 0;
+      if (Math.abs(x - center) > 350 || Math.abs(z) > 350) return null;
+      return { a, x, z, r, w, t };
+    }
+    function parcelsOverlap(a, b) {
+      if (!a || !b || a.a !== b.a) return false;
+      if (Math.hypot(a.x - b.x, a.z - b.z) < 8.7) return true;
+      const doorA = lotDoor(a), doorB = lotDoor(b);
+      return Math.hypot(doorA.x - doorB.x, doorA.z - doorB.z) < 3.9;
+    }
+    function lotSign(name, moved) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 384;
+      canvas.height = moved ? 105 : 76;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#163f46';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(3, 3, 378, canvas.height - 6, 21);
+      else ctx.rect(3, 3, 378, canvas.height - 6);
+      ctx.fill();
+      ctx.strokeStyle = '#ffe2a0';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff6dc';
+      ctx.font = 'bold 35px system-ui';
+      ctx.fillText('Casa de ' + name, 192, 49, 346);
+      if (moved) {
+        ctx.fillStyle = '#ffda86';
+        ctx.font = 'bold 21px system-ui';
+        ctx.fillText('Ubicación temporal', 192, 82);
+      }
+      const map = new T.CanvasTexture(canvas);
+      map.colorSpace = T.SRGBColorSpace;
+      const sign = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false }));
+      sign.scale.set(3.6, 3.6 * canvas.height / canvas.width, 1);
+      sign.position.set(0, 3.03, 3.26);
+      return sign;
+    }
+    function syncLots(rows) {
+      const next = [];
+      for (const row of rows || []) {
+        if (!row || typeof row.id !== 'string' || !row.id || next.some((p) => p.id === row.id)) continue;
+        const lot = readLot(row.lot);
+        if (!lot) continue;
+        const name = String(row.name || '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 18) || 'Vecino';
+        next.push({ id: row.id, name, lot });
+        if (next.length === 2) break;
+      }
+      next.sort((a, b) => a.id.localeCompare(b.id));
+      if (JSON.stringify(next) === JSON.stringify(sharedParcels)) return;
+      sharedParcels = next;
+      rebuildNeighbors();
+    }
+    function rebuildNeighbors() {
+      for (const { g, sign, solid } of neighborHouses) {
+        const i = solids.indexOf(solid);
+        if (i >= 0) solids.splice(i, 1);
+        scene.remove(g);
+        sign.material.map.dispose();
+        sign.material.dispose();
+        g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      }
+      neighborHouses.length = 0;
+      for (const { id, name, lot } of sharedParcels) {
+        const viable = (L) => {
+          if (parcelsOverlap(L, S.lot) || neighborHouses.some((p) => parcelsOverlap(L, p.L))) return false;
+          if (S.lot?.a === L.a && S.gar.some((o) => {
+            const [x, z] = garAt(o);
+            return Math.hypot(L.x - x, L.z - z) < 4;
+          })) return false;
+          return !lotBad(L, true);
+        };
+        let L = lot;
+        if (!viable(L)) {
+          // Dos partidas antiguas pueden haber elegido el mismo solar. Buscar
+          // un sitio libre a pocos pasos, sin mover la casa guardada de nadie.
+          L = null;
+          for (let i = 0; i < 48; i++) {
+            const a = (i % 16) * TAU / 16, radius = 9 + 5 * Math.floor(i / 16),
+              test = { ...lot, x: lot.x + radius * Math.cos(a), z: lot.z + radius * Math.sin(a) };
+            if (sharedParcels.some((p) => p.id !== id && parcelsOverlap(test, p.lot))) continue;
+            if (viable(test)) { L = test; break; }
+          }
+          if (!L) {
+            toast('No hay espacio para la casa de ' + name + '. Puedes visitarla desde Amigos.', 5);
+            continue;
+          }
+        }
+        const g = casaMesh(L.w, L.t), sign = lotSign(name, L !== lot), solid = { x: L.x, z: L.z, r: 3.35 };
+        g.visible = false;
+        g.position.set(L.x, lotY(L), L.z);
+        g.rotation.y = L.r;
+        g.add(sign);
+        scene.add(g);
+        neighborHouses.push({ id, name, g, sign, L, solid, y: g.position.y, door: lotDoor(L), placed: false });
+      }
+      updateNeighbors();
+    }
+    function updateNeighbors() {
+      for (const p of neighborHouses) {
+        const d = Math.hypot(pl.x - p.L.x, pl.z - p.L.z);
+        // Si la casa acaba de llegar justo donde pisamos, dar tiempo a salir.
+        if (!p.placed && d > 3.85) {
+          solids.push(p.solid);
+          p.placed = true;
+        }
+        p.g.visible = p.placed && area === p.L.a;
+        p.g.position.y = p.y - (p.L.a === 'puerto' ? tide : 0);
+        p.sign.visible = d < 21;
+      }
+    }
     function showCasa() {
       if (casaG) {
         scene.remove(casaG);
@@ -8659,6 +8789,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         casaG = null;
       }
       casaSol.x = casaSol.z = 1e6;
+      if (sharedParcels.length) rebuildNeighbors();
       if (!S.home || !S.lot) return;
       const L = S.lot;
       casaG = casaMesh(L.w, L.t);
@@ -8680,8 +8811,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     scene.add(obDisc);
     const canBuild = (a) => ['lago', 'hielo', 'puerto'].includes(a);
     const buildHint = 'Construye en la Isla del Lago, Isla Nevada o Puerto Marea';
-    function lotBad(L) {
+    function lotBad(L, checkingNeighbor = false) {
       if (!canBuild(L.a)) return buildHint;
+      if (!checkingNeighbor && (sharedParcels.some((p) => parcelsOverlap(L, p.lot)) ||
+          neighborHouses.some((p) => parcelsOverlap(L, p.L)))) return 'Deja libre el terreno de tu vecino';
       const D = lotDoor(L),
         un = L.a === 'puerto' ? 1.75 - tide : 0.55;
       let lo = 1e9,
@@ -8767,6 +8900,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       showCasa();
     }
     function obraStep(dt) {
+      updateNeighbors();
       if (casaG) {
         casaG.visible = !obra && S.lot.a === area;
         casaG.position.y = casaG.userData.y - (S.lot.a === 'puerto' ? tide : 0);
@@ -13935,6 +14069,122 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         l: 'Buen intento. La fila empieza atrás.',
       },
     };
+    let arenaSession=null;
+    function canArena(kind){
+      return area===(kind==='duelo'?'pirata':'feria') && !boatOn && !nad.on && !tut && free() &&
+        !sailing && !fer.g && !fer.ride && !pir.du && !pir.can && !pir.tir && !pir.nido && !pir.pala;
+    }
+    function enterArena(m,id,now){
+      const index=m.players.findIndex(p=>p.id===id);
+      const back={x:pl.x,z:pl.z,yaw:pl.yaw,cy,cp};
+      arenaSession={m,id,now,back,index};
+      pl.v=0;
+      if(m.kind==='duelo'){
+        const a=.4+index*Math.PI, s=Math.sin(a), c=Math.cos(a);
+        pl.x=-27-s*1.05;
+        pl.z=PTZ+46-c*1.05;
+        pl.yaw=a;
+        pir.du={online:true,k:'online',p:{x:-27+s*1.05,z:PTZ+46+c*1.05},s,c,at:0,bl:0,g:0,sh:0};
+        toast('Ataca con E. Al ver el aviso, bloquea con F. Gana quien acierte cinco golpes.',6);
+      }else{
+        fer.g={k:'chocones',online:true,t:45,ini:10,pt:0};
+        cp=.42;
+        onlineCars(1);
+        cy=pl.yaw+Math.PI;
+        toast('Acelera y golpea con impulso. Los choques fuertes valen doble.',5);
+      }
+      snap();
+    }
+    function leaveArena(){
+      if(!arenaSession)return;
+      const {back,m}=arenaSession;
+      arenaSession=null;
+      if(m.kind==='duelo'){
+        pir.du=null;
+        espM.visible=brillo.visible=false;
+        $('duelo').hidden=true;
+      }else{
+        fer.g=null;
+        cho.forEach(({g},i)=>{
+          g.visible=true;
+          if(i)g.children.at(-1).visible=true;
+        });
+        $('torno').hidden=true;
+      }
+      pl.x=back.x;pl.z=back.z;pl.yaw=back.yaw;pl.v=0;
+      cy=back.cy;cp=back.cp;
+      snap();
+    }
+    function arenaInput(){
+      if(!arenaSession)return;
+      if(arenaSession.m.kind==='duelo')return {};
+      return {
+        turn:clamp((keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+stick.x,-1,1),
+        drive:clamp((keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-stick.y,-1,1),
+      };
+    }
+    function onlineCars(dt){
+      const {m,id,now}=arenaSession;
+      const index=m.players.findIndex(p=>p.id===id);
+      const t=now(), k=1-Math.exp(-dt*16);
+      const g=fer.g;
+      g.ini=Math.max(0,(m.start-t)/1000);
+      g.t=Math.max(0,(m.end-t)/1000);
+      cho.forEach((c,i)=>{
+        const p=m.players[i];
+        c.g.visible=!!p && !p.out;
+        if(!c.g.visible)return;
+        if(i)c.g.children.at(-1).visible=false;
+        c.x+=(p.x-c.x)*k; c.z+=(p.z-c.z)*k;
+        c.a+=adiff(p.a,c.a)*k;
+        c.g.position.set(CHU+c.x,G0+.1,CHV+c.z);
+        c.g.rotation.y=c.a;
+        if(p.hit && p.hit!==c.lastHit){
+          c.lastHit=p.hit;
+          splashDust(CHU+c.x,G0+.8,FZ+CHV+c.z);
+          if(i===index){fer.sh=.25;tone(95,0,.2,.25,'square',45)}
+        }
+      });
+      arenaSession.index=index;
+      const c=cho[index];
+      pl.x=CHU+c.x;pl.z=FZ+CHV+c.z;pl.yaw=c.a;
+      if(dragT<=0)cy+=adiff(c.a+Math.PI,cy)*(1-Math.exp(-dt*2.4));
+    }
+    function onlineDuel(D){
+      const {m,id,now}=arenaSession, t=now();
+      const a=m.players.find(p=>p.id===id), b=m.players.find(p=>p.id!==id);
+      if(!a||!b)return;
+      D.at=a.strike ? clamp((a.strike+180-t)/1000,0,.36) : 0;
+      D.bl=(a.guard-t)/1000;
+      D.g=((a.hurt||0)+350-t)/1000;
+      D.sh=D.g;
+      const warn=b.strike>t;
+      if(warn && D.warn!==b.strike){tone(880,0,.12,.11,'square');D.warn=b.strike}
+      if(a.hurt && D.hit!==a.hurt){tone(110,0,.3,.2,'square',55);D.hit=a.hurt}
+      const e=$('duelo');
+      e.hidden=false;
+      const label='Tú '+ '♥'.repeat(Math.max(0,5-b.score))+' · '+(warn?'¡Bloquea!':D.bl>0?'Guardia':a.strike?'Ataque':a.lock>t?'Recuperando':'En guardia')+' · '+b.name+' '+'♥'.repeat(Math.max(0,5-a.score));
+      if(e.textContent!==label)e.textContent=label;
+    }
+    function remotePose(id,avatar){
+      if(!arenaSession)return;
+      const {m,now}=arenaSession;
+      const i=m.players.findIndex(p=>p.id===id&&!p.out);
+      if(i<0)return;
+      const {a2,l1,l2,a1}=avatar.userData;
+      if(m.kind==='choques'){
+        const c=cho[i];
+        avatar.position.set(CHU+c.x-Math.sin(c.a)*.3,G0+.42,FZ+CHV+c.z-Math.cos(c.a)*.3);
+        avatar.rotation.y=c.a;
+        l1.rotation.x=l2.rotation.x=-1.4;
+        a1.rotation.x=a2.rotation.x=-1.1;
+      }else{
+        const p=m.players[i],t=now();
+        a2.rotation.set(p.guard>t?-1.75:p.strike>t?-2.55:-1.15,0,p.guard>t?.95:0);
+        avatar.rotation.x=p.hurt>t-350?-.4:0;
+        return true;
+      }
+    }
     function retar(k) {
       const d = DUE[k],
         p = GENTE.find((q) => q.n === d.p);
@@ -13981,6 +14231,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       });
     }
     function duAt() {
+      if(pir.du?.online)return friends.action('attack');
       const D = pir.du;
       if (!D || D.at > 0 || D.g > 0 || D.end) return;
       D.at = 0.36;
@@ -14004,6 +14255,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
     }
     function duBl() {
+      if(pir.du?.online)return friends.action('block');
       const D = pir.du;
       if (!D || D.end || D.bl > -0.18) return;
       D.bl = 0.42;
@@ -14054,6 +14306,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       });
     }
     function duelo(dt) {
+      if(pir.du?.online)return onlineDuel(pir.du);
       const D = pir.du,
         d = D.d,
         u = D.p.g.userData;
@@ -14315,6 +14568,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }, 380);
     }
     function pirFuera() {
+      if(pir.du?.online)friends.quitArena();
       const D = pir.du;
       if (D) {
         D.p.x = D.bk[0];
@@ -14661,7 +14915,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         pl.y = hero.position.y;
       } else if (!D) hero.rotation.x = 0;
       if (!D) return;
-      const u = D.p.g.userData,
+      const u = D.online?null:D.p.g.userData,
         en = D.end;
       hero.position.y = pl.y + (D.g > 0 ? 0 : Math.abs(Math.sin(t * 3.4)) * 0.03);
       const at = D.at > 0 ? 1 - D.at / 0.36 : -1;
@@ -14681,6 +14935,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (D.g > 0) torso.rotation.x = -0.45 * Math.min(1, D.g * 3);
       if (en === 2) hero.rotation.x = -1.4 * sm(Math.min(1, (2.1 - D.t) * 2.5));
       else hero.rotation.x = 0;
+      if(D.online)return;
       // rival
       espE.visible = true;
       const G = D.p.g,
@@ -16600,6 +16855,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       });
     }
     function stepX(dt, ju) {
+      if(fer.g?.online)return onlineCars(dt);
       const g = fer.g && fer.g.k === 'chocones' ? fer.g : null;
       if (g && ju) {
         if (g.ini > 0) g.ini -= dt;
@@ -16881,6 +17137,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       [72, 1],
     ];
     function ferFuera() {
+      if(fer.g?.online)friends.quitArena();
       Object.assign(fer, { g: null, ride: null, duro: 0, rul: null });
       $('hud').classList.remove('jg');
       mira.visible = false;
@@ -16915,6 +17172,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           B = {
             l: 'Terminar',
             f: () => {
+              if(g.online)return friends.quitArena();
               g.t = 0;
             },
           };
@@ -17328,7 +17586,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         hero.rotation.y = 2.2;
       }
       if (g && g.k === 'chocones') {
-        const c = cho[0];
+        const c = cho[g.online?arenaSession.index:0];
         hero.position.set(pl.x, G0 + 0.42, pl.z);
         hero.position.x -= Math.sin(c.a) * 0.3;
         hero.position.z -= Math.cos(c.a) * 0.3;
@@ -21039,6 +21297,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           return;
         }
       }
+      if (!tut) for (const p of neighborHouses) {
+        if (!p.g.visible || Math.hypot(pl.x - p.door.x, pl.z - p.door.z) >= 2) continue;
+        A = { l: 'Visitar a ' + p.name, f: () => friends.visit(p.id) };
+        return;
+      }
       if (ev && !tut && area === 'lago' && S.gift !== dstr() && Math.hypot(pl.x - EVP.x, pl.z - EVP.z) < 3.5) {
         A = { l: 'Abrir el regalo de hoy', f: gift };
         return;
@@ -21365,7 +21628,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       auger.visible = false;
     }
     let arrival = 0;
-    function travel(k, onArrival, guest) {
+    function travel(k, onArrival, guest, returnDoor) {
       if (busy) return;
       if (k === 5 && visit) return exitVisit();
       fade(() => {
@@ -21406,12 +21669,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           if (visit && homeHit(0, 2.7)) pl.z = HZ + 3.9;
           cp = 0.34;
         } else at('lago', 0, PZ + 7, Math.PI);
-        if (k === 5) {
-          const q = lotDoor();
+        const neighbor = returnDoor && neighborHouses.find((p) => p.id === returnDoor && p.L.a === area &&
+          canStand(p.door.x, p.door.z) && !blocked(p.door.x, p.door.z));
+        if (k === 5 || neighbor) {
+          const q = neighbor ? neighbor.door : lotDoor();
           pl.x = q.x;
           pl.z = q.z;
-          pl.yaw = S.lot.r;
-          cy = S.lot.r + 0.45;
+          pl.yaw = neighbor ? neighbor.L.r : S.lot.r;
+          cy = pl.yaw + 0.45;
           cp = 0.26;
         }
         if (pet) {
@@ -21928,6 +22193,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       save();
       [523, 659, 784, 1047].forEach((q, i) => tone(q, i * 0.11, 0.6, 0.12, 'triangle'));
       caught = fishMesh(f);
+      caught.userData.species=f.id;
       const s = clamp(0.55 + cm / 90, 0.6, area === 'mar' || area === 'pirata' || area === 'feria' ? 4.2 : 2.3);
       caught.scale.setScalar(s);
       hero.add(caught);
@@ -23677,6 +23943,26 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       CABIN,ENTRY,lampAt,shoreR,still,ring,phone,marY});
     const friends = makeFriends({
       T,scene,cam,boat,person,characters:CHARS,clothes:ROPA,toast,
+      myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,remotePose,
+      updateArena:m=>{if(arenaSession?.m.key===m.key)arenaSession.m=m},
+      loc:()=>hero.position,
+      fishing(){
+        if(mode==='show' && caught)return ['show',0,0,0,caught.scale.x,caught.userData.species];
+        if(!F)return null;
+        const q=n=>Math.round(n*100)/100;
+        const {x,y,z}=bob.position;
+        return [F.st,q(x),q(y),q(z),q(aR.rotation.x),'rod'];
+      },
+      toolsForPeer(){
+        const pole=rodM[0].g.clone(), tip=pole.getObjectByName('peerTip');
+        pole.position.set(0,-.42,.03);
+        pole.rotation.x=1.05;
+        const float=bob.clone(), string=line.clone();
+        string.geometry=line.geometry.clone();
+        string.name='roomLine';
+        return {pole,tip,float,string,sword:espE.clone()};
+      },
+      trophy:id=>{const f=byId(id);return f?fishMesh(f):null},
       myHome,visitHome,visiting,exitVisit,hasHome:()=>!!S.home,
       setClock:clock=>{sharedNow=clock},
       canRace:()=>area==='lago' && !boatOn && !nad.on && !tut && free() && !drill && !sailing,
@@ -23929,7 +24215,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     });
     window.lago = {
       friends: friends.count,
-      weather:()=>wx, visiting,
+      weather:()=>wx, visiting, neighborHouses,
       hero,
       cam3: cam,
       lat,

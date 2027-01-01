@@ -1,5 +1,5 @@
 // Una sala es opcional. No se envían ni se importan partidas.
-function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
+function makeFriends({ myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
   const $ = id => document.getElementById(id);
   const areas = {lago:'Lago', hielo:'Nevada', puerto:'Puerto', feria:'Feria', pirata:'Pirata', mar:'Mar', casa:'En casa'};
   const url = new URL(location.href);
@@ -26,8 +26,8 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       <div id="roomChat" role="log" aria-label="Mensajes"></div>
       <div class="roomBar"><input form="sendChat" id="chatText" aria-label="Mensaje" placeholder="Escribe un mensaje…" maxlength="180" autocomplete="off">
       <button id="sayRoom" form="sendChat">Enviar</button></div>
-      <details id="challenges"><summary>Retos entre amigos</summary>
-      <p id="challengeHint"></p><div class="roomBar"><button type="button" id="pescaRoom">Pesca</button><button type="button" id="regataRoom">Regata</button><button type="button" id="quitRoomGame">Retirarme</button></div></details>
+      <div id="voiceRoom"></div><details id="challenges"><summary>Retos entre amigos</summary>
+      <p id="challengeHint"></p><div class="roomBar"><button type="button" id="pescaRoom">Pesca</button><button type="button" id="regataRoom">Regata</button><button type="button" id="dueloRoom">Duelo</button><button type="button" id="choquesRoom">Chocones</button><button type="button" id="quitRoomGame">Retirarme</button></div></details>
       <p id="result" role="status"></p>
     </section>
     <details id="shareRoom" hidden open><summary>Invitar a la sala</summary><label for="roomLink">Enlace de invitación</label>
@@ -43,11 +43,78 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
   let me, offset=0, ping=0, nextPing=0, pending='', timer, match=null, raceKey='', unread=0, lastResult='';
   const now=()=>performance.now()+offset;
   const post=msg=>{if(ready && socket?.readyState===1) socket.send(JSON.stringify(msg))};
+  const voice=makeVoice({post,toast});
+  const names={regata:'Regata',pesca:'Torneo de pesca',duelo:'Duelo pirata',choques:'Carros chocones'};
+  const arenas=k=>k==='duelo'||k==='choques';
+  let active='',nextVoice=0;
+  function quitArena(){
+    if(active)post({type:'quit'});
+    active='';
+    leaveArena();
+  }
+  function action(action){
+    if(active && match?.start<=now())post({type:'input',key:active,action});
+  }
+  function lots(){
+    syncLots([...peers].map(([id,p])=>({id,name:p.data[6],lot:p.lot})));
+  }
+  function equip(p){
+    const {pole,float,string,sword}=p.tools=toolsForPeer();
+    pole.visible=float.visible=string.visible=sword.visible=false;
+    p.g.userData.a2.add(pole,sword);
+    scene.add(float,string);
+    p.end=new T.Vector3();
+  }
+  function clearFish(p){
+    if(!p.fish)return;
+    p.g.remove(p.fish);
+    p.fish.traverse(o=>o.geometry?.dispose());
+    p.fish=null;
+  }
+  function gear(p,id,dt){
+    const {pole,float,string,tip,sword}=p.tools, {g,cast}=p;
+    const {a1,a2}=g.userData;
+    a2.rotation.z=0;
+    sword.visible=!!remotePose(id,g);
+    const st=cast?.[0];
+    pole.visible=!!st && st!=='show';
+    const was=float.visible;
+    float.visible=string.visible=pole.visible && st!=='charge';
+    if(st!=='show')clearFish(p);
+    if(!cast)return;
+    if(st==='show'){
+      if(!p.fish){
+        p.fish=trophy(cast[5]);
+        if(p.fish){
+          p.fish.position.set(0,2.35,.12);
+          p.fish.scale.setScalar(Math.min(4.2,Math.max(.6,cast[4])));
+          g.add(p.fish);
+        }
+      }
+      a1.rotation.x=a2.rotation.x=-2.85;
+      return;
+    }
+    a2.rotation.x=Math.max(-2.5,Math.min(0,cast[4]));
+    if(st==='reel')a1.rotation.x=-1.15+.16*Math.sin(p.phase*5);
+    if(!float.visible)return;
+    tip.getWorldPosition(point);
+    p.end.set(cast[1],cast[2],cast[3]);
+    if(!was)float.position.copy(p.end);
+    float.position.lerp(p.end,1-Math.exp(-dt*22));
+    const v=string.geometry.attributes.position,b=float.position;
+    for(let i=0;i<v.count;i++){
+      const k=i/(v.count-1);
+      v.setXYZ(i,point.x+(b.x-point.x)*k,
+        Math.max(.05,point.y+(b.y+.23-point.y)*k-Math.sin(k*Math.PI)*(st==='wait'?.85:.12)),
+        point.z+(b.z-point.z)*k);
+    }
+    v.needsUpdate=true;
+  }
   const participant=()=>match?.players.find(p=>p.id===me && !p.out);
   const playing=()=>$('title').hidden;
-  const kind=m=>m.kind==='pesca'?'Pesca':'Regata';
+  const kind=m=>names[m.kind];
   function scores(m) {
-    return m.players.map(p=>p.name+' '+(p.out?'retirado':m.kind==='pesca'?
+    return m.players.map(p=>p.name+' '+(p.out?'retirado':arenas(m.kind)?p.score+' pts':m.kind==='pesca'?
       p.score+(p.cm?' ('+p.cm+' cm)':''):p.score?(p.score/1000).toFixed(2)+' s':'…')).join(' · ');
   }
   function updateBoard(){
@@ -61,15 +128,15 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
   function refreshContest(){
     const joined=participant(), waiting=match && !match.start;
     $('result').textContent=match ? kind(match)+' · '+(waiting?'Esperando rival… ':now()<match.start?'Preparados · ':'En curso · ')+scores(match) : lastResult;
-    for(const k of ['pesca','regata']){
+    for(const k of Object.keys(names)){
       const btn=$(k+'Room');
-      btn.hidden=!!(joined || match && (match.kind!==k || match.start && now()>=match.start));
-      btn.disabled= !playing() || (k==='regata' && !canRace());
-      btn.textContent=match?'Unirme a '+kind(match):k==='pesca'?'Torneo de pesca':'Regata';
+      btn.hidden=!!(joined || match && (match.kind!==k || k==='duelo' && match.start || match.start && now()>=match.start));
+      btn.disabled= !playing() || (arenas(k)&&!canArena(k)) || (k==='regata' && !canRace());
+      btn.textContent=match?'Unirme a '+kind(match):names[k];
     }
     $('quitRoomGame').hidden=!joined;
     $('challengeHint').textContent=!playing()?'Empieza a jugar para competir.':
-      'Pesca durante 2 min en cualquier isla. Gana quien pesque más y desempata el pez mayor. Para la regata, reuníos en tierra en el Lago.';
+      'Pesca durante 2 min en cualquier isla. Gana quien pesque más y desempata el pez mayor. Para la regata, reuníos en tierra en el Lago. Para el duelo de dos, id a Pirata. Para los chocones, a la Feria. Ambos duran 45 s.';
   }
   function contest(m){
     const old=match;
@@ -82,12 +149,27 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       lastResult='Reto cancelado';
       toast(lastResult);
     } else if(m && !old && !participant()) toast(m.players[0].name+' propone '+kind(m)+'. Abre Amigos para unirte.',6);
+    if(active && (!participant() || active!==match.key)){
+      active='';
+      leaveArena();
+    }
+    if(match?.start && participant() && arenas(match.kind)){
+      if(active)updateArena(match);
+      else if(!canArena(match.kind) || (!dialog.open && !canOpen())){
+        post({type:'quit'});
+        toast('Termina la actividad y vuelve a la isla del reto.');
+      }else{
+        if(dialog.open)dialog.close();
+        active=match.key;
+        enterArena(match,me,now);
+      }
+    }
     if(raceKey && (!participant() || raceKey!==match.key)){
       const key=raceKey;
       raceKey='';
       stopRace(key);
     }
-    if(match?.start && participant() && !participant().score && !raceKey && now()<match.start){
+    if(match?.start && !arenas(match.kind) && participant() && !participant().score && !raceKey && now()<match.start){
       if(match.kind==='regata'){
         if(!canRace() || (!dialog.open && !canOpen())){
           post({type:'quit'});
@@ -105,7 +187,7 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
     refreshContest();
     updateBoard();
   }
-  for (const k of ['regata','pesca']) $(k+'Room').onclick=()=>post({type:'join',kind:k});
+  for (const k of Object.keys(names)) $(k+'Room').onclick=()=>post({type:'join',kind:k});
   $('quitRoomGame').onclick=()=>post({type:'quit'});
   function visit(id){
     if(pending || visiting())return;
@@ -139,6 +221,11 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='voice')voice.signal(m.id,m.signal);
+    if(m.type==='frame' && match?.key===m.match.key){
+      match=m.match;
+      if(active)updateArena(match);
+    }
     if(m.type==='clock') offset=m.now-(ping+performance.now())/2;
     if(m.type==='chat') chat(m);
     if(m.type==='slow') $('roomStatus').textContent='Espera un momento antes de enviar otro mensaje.';
@@ -229,7 +316,10 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
   function remove(id) {
     const p = peers.get(id);
     if (!p) return;
-    scene.remove(p.g, p.boat);
+    const {float,string,pole,sword}=p.tools;
+    p.g.userData.a2.remove(pole,sword);
+    scene.remove(float,string,p.g,p.boat);
+    string.geometry.dispose();
     p.label.remove();
     const geometries = new Set();
     p.g.traverse(o => { if(o.geometry) geometries.add(o.geometry); });
@@ -240,10 +330,11 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
     const c=clothes[k];
     return c.o[Object.hasOwn(c.o,v) ? v : c.base];
   };
-  function receive(id,data,inside,house) {
+  function receive(id,data,inside,house,{lot,cast,social}) {
     let p=peers.get(id);
     const [a,x,y,z,r,,name,who,coat,pant,hat,scarf]=data;
     const look=data.slice(7).join('/');
+    const landChanged=!p || p.data[6]!==name || JSON.stringify(p.lot)!==JSON.stringify(lot);
     const changed = !p || p.house!==house || p.data[0]!==a || p.data[6]!==name || (p.data[5]===5)!==(data[5]===5);
     if (!p || p.look!==look) {
       remove(id);
@@ -256,6 +347,7 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       label.hidden=true;
       document.body.append(label);
       p={g,look,boat:boat.clone(),label,target:new T.Vector3(),phase:0};
+      equip(p);
       p.boat.visible=g.visible=false;
       scene.add(g,p.boat);
       peers.set(id,p);
@@ -268,7 +360,8 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       p.g.rotation.y=r;
     }
     p.inside=inside; p.house=house;
-    p.data=data;
+    Object.assign(p,{id,data,lot,cast,social});
+    if(landChanged)lots();
     if(changed) refresh();
   }
   function disconnect() {
@@ -278,6 +371,9 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
     socket=null;
     old?.close();
     ready=false;
+    voice.disconnect();
+    active="";leaveArena();
+    syncLots([]);
     setClock(null);
     if(visiting())exitVisit();
     match=null;
@@ -311,7 +407,7 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       const msg=JSON.parse(e.data), {type,id,data,left}=msg;
       if(type==='ready'){
         clearTimeout(timeout);
-        me=id;
+        me=id;voice.connect(me);
         offset=msg.now-performance.now();
         setClock(now);
         nextPing=0;
@@ -322,8 +418,8 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
         post({type:'sync'});
       } else if(left) {
         if(visiting()===id){exitVisit(); toast('El anfitrión salió de la sala');}
-        remove(id); refresh();
-      } else if(data) receive(id,data,msg.inside,msg.house);
+        remove(id); lots(); refresh();
+      } else if(data) receive(id,data,msg.inside,msg.house,msg);
       else socialEvent(msg);
     };
     ws.onclose = e => {
@@ -364,7 +460,8 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       nextPing=now+30000;
       post({type:'clock'});
     }
-    const text=JSON.stringify({type:'move',data,inside:data[0]==='casa'?visiting():null,house:hasHome()});
+    if(active && match.start<=now+offset)post({type:'input',key:active,...arenaInput()});
+    const text=JSON.stringify({type:'move',data,lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,house:hasHome()});
     if(text!==last || now-sent>20000) {
       socket.send(text);
       last=text; sent=now;
@@ -379,6 +476,11 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       if(match.start && now()>=match.start && dialog.open && (!$('pescaRoom').hidden || !$('regataRoom').hidden)) refreshContest();
     }
     send(performance.now());
+    if(performance.now()>=nextVoice){
+      nextVoice=performance.now()+100;
+      voice.step([...peers].filter(([,p])=>p.social && p.g.visible && p.data[0]===area && (area!=='casa'||(visiting()||me)===(p.inside||p.id)))
+        .map(([id,p])=>({id,distance:loc().distanceTo(p.target)})));
+    }
     if (!peers.size) return;
     cam.updateMatrixWorld();
     for (const [id,p] of peers) {
@@ -387,7 +489,7 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       g.visible=visible;
       p.boat.visible=visible && act===2;
       label.hidden=true;
-      if (!visible) continue;
+      if (!visible) {p.tools.float.visible=p.tools.string.visible=false;continue;}
       const k=1-Math.exp(-dt*10);
       g.position.lerp(p.target,k);
       const a=data[4]-g.rotation.y;
@@ -406,6 +508,7 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
       expression[2]=.55;
       g.rotation.x=act===4?1.1:0;
       if (p.boat.visible) {p.boat.position.copy(g.position);p.boat.rotation.y=g.rotation.y;}
+      gear(p,id,dt);
       point.copy(g.position); point.y+=2.9;
       if(mode==='foto' || dialog.open || point.distanceToSquared(cam.position)>70*70)continue;
       point.project(cam);
@@ -416,7 +519,8 @@ function makeFriends({ T, scene, cam, boat, person, characters, clothes, snapsho
     }
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
-  return {step,
+  return {step,action,quitArena,
+    visit(id){show();if(dialog.open)visit(id)},
     activeRace:key=>key===raceKey,
     raceEnd(key,quit){
       if(key===raceKey){
