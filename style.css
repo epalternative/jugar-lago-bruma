@@ -2066,3 +2066,45 @@ body:has(#voiceRoom.speaking) #menu :is(#bFriends, #bMenu):not([aria-expanded="t
 #rooms #roomList .joinBoat { background:#e6b74b; color:#153d42; }
 #rooms #challenges :is(#rutaRoom,#bestiaRoom) { background:#9b4730; }
 #rooms #challenges button { overflow-wrap:anywhere; }
+
+/* Mochila de viaje */
+.pack nav,.packTools { display:flex; align-items:center; gap:6px; margin-bottom:12px; }
+.pack nav { border-bottom:2px solid #d6bc87; padding-bottom:10px; }
+.pack nav button { flex:1; padding:6px 3px; background:#ecdcb6; color:#234441; }
+.pack nav button[aria-pressed=true],.pack [data-stars][aria-pressed=true] { background:#175950; color:#fff2ce; }
+.pack [data-pocket=trips] .row svg { width:74px; flex:none; }
+.packTools :is(input,select,button) { color:#173f41; background:#fffaf0; border:1px solid #bfa67a; border-radius:12px; padding:8px; font:inherit; height:44px; min-width:0; }
+.packTools input { flex:1; user-select:text; }
+.packTools button { width:44px; font-size:21px; }
+.packInfo { font-size:15px; margin-bottom:12px; font-weight:bold; color:#38645b; }
+.packBody { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(200px,1fr); gap:14px; align-items:start; }
+.packGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(106px,100%),1fr)); gap:8px; }
+.packGrid button { --tier:#72948c; padding:6px; display:grid; justify-items:center; align-content:start; gap:2px; background:#fffbeb; border:2px solid #d8c69f; border-bottom:4px solid var(--tier); font-size:15px; overflow-wrap:anywhere; }
+.packGrid .rar2 { --tier:#398553; }
+.packGrid .rar3 { --tier:#387cbe; }
+.packGrid .rar4 { --tier:#8b56b5; }
+.packGrid .rar5 { --tier:#d58621; }
+.packGrid button[aria-pressed=true] { background:#def2e0; border-color:#1e695d; border-bottom-color:var(--tier); box-shadow:inset 0 0 0 1px #1e695d; }
+.packGrid svg { width:100%; max-width:106px; }
+.packGrid small { color:#63502b; }
+.pack aside { position:sticky; top:80px; color:#fff6dd; padding:14px; background:linear-gradient(150deg,#236961,#123d43); border-radius:18px; }
+.packArt { background:radial-gradient(ellipse,#b8e5d9,#82bdba); padding:6px; border-radius:12px; }
+.packArt svg { display:block; width:100%; max-height:130px; filter:drop-shadow(0 5px 3px #17595044); }
+#sheet .pack aside h3 { color:#ffe1a2; margin:6px 0; font-size:24px; }
+.pack aside small { display:block; margin-top:10px; }
+.pack aside { scroll-margin-top:76px; }
+#hud:has(~ #roomScore.echoActive:not([hidden])) #goal { display:none; }
+#roomScore.echoActive { width:max-content; max-width:92vw; top:clamp(56px,14%,108px); }
+.pack aside p,.pack [data-pocket=fish]>p { margin:10px 0; font-size:15px; }
+.pack aside button { background:var(--gold); color:#173f41; width:100%; padding:6px; margin-top:6px; font-size:16px; }
+@media(max-width:620px) {
+  .pack nav button,.packTools :is(input,select) { font-size:16px; }
+  .packBody { grid-template-columns:1fr; gap:10px; }
+  .pack aside { position:static; grid-row:1; padding:10px; }
+  .pack aside:not([hidden]) { display:grid; grid-template-columns:30% 1fr; gap:10px; align-items:center; }
+  .pack aside small { margin:0; }
+  .pack aside p { display:none; }
+  .packGrid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .packGrid button { font-size:14px; }
+  .packTools select { max-width:36%; }
+}

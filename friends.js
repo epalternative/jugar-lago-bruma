@@ -70,7 +70,11 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
   }
   const voice=makeVoice({post,toast});
   const crew=makeCrew({world,peers,me:()=>me,post,now,toast,ready:()=>ready,dialog,playing:()=>playing(),refresh,canOpen});
-  const names={ruta:'Tres gemas',bestia:'Guardián del Puerto',feria:'Copa de la Feria',regata:'Regata',pesca:'Torneo de pesca',duelo:'Duelo pirata',choques:'Carros chocones'};
+  const echoButton=document.createElement('button');
+  echoButton.type='button';
+  echoButton.id='ecosRoom';
+  $('rutaRoom').before(echoButton);
+  const names={ecos:'Ecos del Lago',ruta:'Tres gemas',bestia:'Guardián del Puerto',feria:'Copa de la Feria',regata:'Regata',pesca:'Torneo de pesca',duelo:'Duelo pirata',choques:'Carros chocones'};
   const arenas=k=>k==='duelo'||k==='choques';
   let active='',nextVoice=0;
   function quitArena(){
@@ -144,6 +148,7 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
       p.score+(p.cm?' ('+p.cm+' cm)':''):p.score?(p.score/1000).toFixed(2)+' s':'…')).join(' · ');
   }
   const tips={
+    ecos:'Dos personas al final del muelle del Lago. Envía la pista con F y activa tu símbolo con E. Las dos runas deben brillar a la vez durante cinco rondas.',
     ruta:'Buscad las tres gemas en Lago, Nevada y Puerto. Al menos dos jugadores deben recoger una. Tenéis ocho minutos.',
     bestia:'Id al bote del Puerto. Turnaos para tirar de la red en la ola. Doce tirones en 150 s.',
     feria:'Jugad en los nueve puestos durante cuatro minutos. Suma el mejor premio de cada puesto.'
@@ -152,9 +157,10 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     const task=world.adventure(match,me,now());
     board.hidden=!match?.start || !participant() || dialog.open || !playing();
     if(board.hidden)return;
+    board.classList.toggle('echoActive',match.kind==='ecos');
     const t=now(), wait=t<match.start;
     const s=Math.max(0,Math.ceil(((wait?match.start:match.end)-t)/1000));
-    const title=match.kind==='ruta'?'Gemas '+match.found.length+'/3':match.kind==='bestia'?'Guardián · '+match.hp+'/12':kind(match);
+    const title=match.kind==='ecos'?'Ecos '+match.round+'/5':match.kind==='ruta'?'Gemas '+match.found.length+'/3':match.kind==='bestia'?'Guardián · '+match.hp+'/12':kind(match);
     const label=title+(wait?' en ':' · ')+s+' s · '+(task||scores(match));
     if(board.textContent!==label) board.textContent=label;
   }
@@ -163,9 +169,13 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     $('result').textContent=match ? kind(match)+' · '+(waiting?'Esperando rival… ':now()<match.start?'Preparados · ':'En curso · ')+scores(match) : lastResult;
     for(const k of Object.keys(names)){
       const btn=$(k+'Room');
-      btn.hidden=!!(joined || match && (match.kind!==k || k==='duelo' && match.start || match.start && now()>=match.start));
+      btn.hidden=!!(joined || match && (match.kind!==k || ['duelo','ecos'].includes(k) && match.start || match.start && now()>=match.start));
       btn.disabled= !playing() || (k==='feria' && snapshot()[0]!=='feria') || (k==='bestia'&&snapshot()[0]!=='puerto') || (arenas(k)&&!canArena(k)) || (k==='regata' && !canRace());
       btn.textContent=match?'Unirme a '+kind(match):names[k];
+      if(k==='ecos' && snapshot()[0]!=='lago'){
+        btn.disabled=true;
+        btn.textContent='Ecos · viaja al Lago';
+      }
     }
     $('quitRoomGame').hidden=!joined;
     $('challengeHint').textContent=!playing()?'Empieza a jugar para competir.':
@@ -177,7 +187,7 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     match=m?.winners ? null : m;
     if(m?.winners){
       lastResult=(m.winners.length>1?'Empate · '+m.winners.join(', '):m.winners.length?'Ganó '+m.winners[0]:'Sin ganador')+' · '+scores(m);
-      if(m.kind==='ruta'||m.kind==='bestia'){
+      if(['ruta','bestia','ecos'].includes(m.kind)){
         lastResult=m.success?'¡Victoria en equipo!':'Fin de la expedición';
         if(m.success&&m.players.some(p=>p.id===me&&!p.out))world.prize(m.kind);
         else toast(lastResult,6);
@@ -604,6 +614,7 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),
     objective:type=>{if(match&&participant())post({type,key:match.key})},
+    echo:(round,hint)=>{if(match?.kind==='ecos' && participant())post({type:'checkpoint',key:match.key,round,hint})},
     booth(k,points){
       if(match?.kind==='feria'&&participant()&&now()>=match.start)
         post({type:'booth',key:match.key,k,points:Math.round(points)});
