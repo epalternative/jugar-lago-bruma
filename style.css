@@ -1306,7 +1306,7 @@ body:has(#panel:not([hidden])) #saveWarning { visibility:hidden; }
 #bMenu {
   display: none;
 }
-@media (max-width: 1350px), (pointer: coarse) {
+@media (max-width: 1540px), (pointer: coarse) {
   #bMenu {
     display: block;
   }
@@ -2487,3 +2487,20 @@ body:has(#bondStop:not([hidden])) #lightAction{display:none}
 #yardGrid :is(.v,.h){background:#fffbdd}
 #yard small{display:block;margin:10px 0}
 @media(max-width:540px){#roomDoors button{font-size:13px;padding:7px}}
+
+#wildBook{color:#153f47;line-height:1.35}
+#wildBook header,#wildBook article{border-radius:18px;padding:14px;margin:10px 0;background:#e4f1e8}
+#wildBook .season0{background:linear-gradient(125deg,#ffe5ed,#fff2cd)}
+#wildBook .season1{background:linear-gradient(125deg,#ffdf89,#ceefe4)}
+#wildBook .season2{background:linear-gradient(125deg,#ffd4ac,#ffedc9)}
+#wildBook .season3{background:linear-gradient(125deg,#c0ecfe,#f4ecff)}
+#wildBook small,#wildBook b{display:block;margin:4px 0}
+#wildBook p,#wildBook header h3{margin:6px 0}
+#wildBook button,#wildMap{display:block;background:#11545b;color:#fff7d7;font-size:16px;line-height:1.2;font-weight:bold;border-radius:16px;min-height:44px;padding:10px 15px;margin:8px 0}
+#wildMap{width:100%}
+#wildBook article strong{color:#186142}
+#hud #wildGuide{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);display:flex;align-items:center;gap:9px;width:max-content;max-width:72vw;min-height:42px;padding:9px 14px;border-radius:24px;background:#093d47ed;color:#fff8de;box-shadow:var(--trim);font-size:15px}
+#wildGuide i{width:17px;height:21px;flex:none;background:#ffd166;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%)}
+#hud:has(#menu.open,#friendGuide:not([hidden])) #wildGuide,body:has(#echoHUD:not([hidden])) #wildGuide{display:none}
+@media(pointer:coarse) and (min-height:520px){#hud #wildGuide{bottom:208px}}
+@media(max-height:519px){#hud #wildGuide{max-width:44vw;font-size:13px;bottom:86px}}

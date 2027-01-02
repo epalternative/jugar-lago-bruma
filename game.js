@@ -7064,9 +7064,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           sayT = 0;
           $('say').hidden = true;
         }
-        const routed=sharedNow&&!p.ctl&&!p.host&&!p.sea&&(p.path?.length>1||p.follow)&&pir.du?.p!==p;
+        const scheduled=!tut&&!p.ctl&&livingWorld.locate(p,S.hour);
+        const routed=scheduled||sharedNow&&!p.ctl&&!p.host&&!p.sea&&(p.path?.length>1||p.follow)&&pir.du?.p!==p;
         if(routed){
-          routeAt(p,t);
+          if(!scheduled)routeAt(p,t);
           tv=p.sp;ty=p.yaw;
         }else if (p.ctl) {
           const dx = p.ctl.x - p.x,
@@ -10603,7 +10604,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!foto) {
         if (nad.y < -0.55) {
           const a = nad.ox;
-          nad.ox = Math.max(0, nad.ox - dt);
+          nad.ox = Math.max(0, nad.ox - dt*(livingWorld.isSeason(1)?.8:1));
           if (a > 8 && nad.ox <= 8) {
             toast('Te queda poco aire: suelta y sube');
             tone(330, 0, 0.2, 0.12, 'square');
@@ -18255,7 +18256,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             const o = q.o,
               wet = o.w > 0;
             if (rain||S.irrigation) o.w = Math.max(o.w, 60);
-            if (o.g < 1) o.g = Math.min(1, o.g + (garT / (SEM[o.k].m * 60)) * (o.w > 0 ? 1 : 0.35));
+            if (o.g < 1) o.g = Math.min(1, o.g + (garT / (SEM[o.k].m * 60)) * (o.w > 0 ? 1 : 0.35) * (livingWorld.isSeason(0)?1.25:1));
             o.w = Math.max(0, o.w - garT);
             if (wet !== o.w > 0) ch = 1;
             const st = gStage(o.g);
@@ -18386,7 +18387,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         S.bait.maiz = (S.bait.maiz || 0) + D.cb;
         t = `${D.cb} × maíz para carnada`;
       } else {
-        const n = D.k || 1;
+        const n = (D.k || 1)+(livingWorld.isSeason(2)?1:0);
         S.crop[o.k] = (S.crop[o.k] || 0) + n;
         t = `${n} ${n > 1 ? D.p : D.n === 'Rosal' ? 'rosa' : D.n.toLowerCase()} a tu cesta`;
       }
@@ -20707,6 +20708,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function chat(p) {
       sayP = p;
+      if (livingWorld.quick(p)) return;
       if (story(p)) return;
       if (p.pet) {
         heart = 1.3;
@@ -22659,6 +22661,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       open(
         hd2('Mapa', 'map') +
+        '<button id="wildMap" data-wild="open">Mundo vivo · '+livingWorld.season()+' · Ver encargos y fiestas</button>' +
           '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
           `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Por 300 monedas puedes construir en Isla del Lago, Isla Nevada o Puerto Marea.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
           `<svg id="map" viewBox="0 0 900 710" role="group" aria-label="Mapa de las islas">
@@ -22925,6 +22928,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         (b ? BAITS[b].speed * (favB(F.fish.id, b) ? 1.25 : 0.9) : 0.6) /
         HOOKS[S.hook].v /
         (U.rain.value > 0.5 ? 1.25 : 1);
+      if (area === 'hielo' && livingWorld.isSeason(3)) F.t *= .8;
       if (area === 'mar' && brv.banco) F.t *= 0.5;
       F.nib = F.t * 0.55;
       if (tut && tut.k < 6) {
@@ -24679,6 +24683,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if(d.wild==='open')return openWorld();
+      if(view==='wild'&&'wild' in d){
+        close();
+        if(d.wild!=='stop'){following='';friendGuide.hidden=true}
+        livingWorld.action(d.wild);return;
+      }
       if('cell' in d)return editCell(+d.cell);
       if(d.life)return lifeAction(d.life);
       if ('duoCam' in d) {
@@ -25334,6 +25344,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         });
     }
 
+    const livingWorld=makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,blocked,
+      leafMat,hojaMat,hojas,people:GENTE,PZ,PX,ip,pl,nad,cam,state:()=>S,
+      clock:()=>sharedNow?.()??Date.now(),save,toast,tone,still:()=>still});
+    function openWorld(){
+      view='wild';
+      open(hd2('Mundo vivo')+livingWorld.panel());
+    }
+    $('bWorld').onclick=()=>{if(free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du)openWorld()};
+    $('wildGuide').onclick=()=>{if(free()&&!panelOn&&!livingWorld.quick())openWorld()};
     const scenery = makeScenery({T,scene,P,mk,box,cyl,height,hash,PZ,IX,PX,PTZ,FZ,MZ,HZ,
       CABIN,ENTRY,lampAt,shoreR,still,ring,phone,marY});
     // Las fichas de la expedición se pueden volver a buscar incluso con el álbum completo.
@@ -25943,6 +25962,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       else if(omen)omen.visible=false;
       friends.step(dt,area,mode);
       guideStep();
+      livingWorld.step(area,mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!drill&&!fer.g&&!fer.ride&&!pir.du&&!dig&&!passage&&!boatOn&&!seat&&!sailing,U.time.value);
       if (mode !== 'title' && mode !== 'foto' && mode !== 'edit') hud(dt);
       music(dt);
     }
