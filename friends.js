@@ -41,6 +41,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   const invite = url.searchParams.get('sala') || '';
   let code = /^[a-f0-9]{24}$/.test(invite) ? invite : '';
   const peers = new Map();
+  let confirmSeat=false;
   let socket, ready = false, retry, tries = 0, last = '', sent = 0, next = 0, nick = '', status = '';
   let remembered = false, mic = true;
   const saved=lagoRoom.last();
@@ -1069,7 +1070,9 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
     if(active && match.start<=now+offset)post({type:'input',key:active,...arenaInput()});
     const text=JSON.stringify({type:'move',data,snow:world.winter.data(),guide:world.canGuide(),pole:world.poleState(),appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,wing:world.wing(),house:hasHome()});
-    if(text!==last || now-sent>20000) {
+    if(text!==last || now-sent>20000 || confirmSeat&&now-sent>420) {
+      // Repetir una sola vez el asiento estable si la última posición llegó entre dos pulsos.
+      confirmSeat=data[0]==='hielo'&&data[5]===6&&text!==last;
       socket.send(text);
       last=text; sent=now;
     }

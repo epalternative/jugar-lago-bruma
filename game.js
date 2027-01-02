@@ -21989,7 +21989,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       peers:()=>friends.roster(),self:()=>friends.self(),still:()=>still,close,
       snap:()=>{cy=pl.yaw+Math.PI;snap()},open:html=>{view='winter';open(hd2('Estación de Nevada','map')+html)}
     });
-    const pueblo=makePueblo({T,kit:aurora.kit,ground,pl,state:()=>S,save:()=>save(),roster:()=>friends.roster(),
+    const pueblo=makePueblo({T,self:()=>friends.self(),kit:aurora.kit,ground,pl,state:()=>S,save:()=>save(),roster:()=>friends.roster(),
       online:()=>!!sharedNow,send:m=>friends.pairSend({type:'journal',op:'pueblo',...m}),
       sit:q=>{pl.v=0;seat=q},toast,tone,still:()=>still});
     function context() {
@@ -26454,8 +26454,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       snapshot() {
         const q = n => Math.round(n*100)/100;
         const action = mode==='title' || viaje ? 5 : seat ? 6 : nad.on ? 4 : boatOn ? 2 : F ? 3 : pl.v>.25||socialPose?.stepping ? 1 : 0;
-        const {x,y,z}=hero.position;
-        return [area,q(x),q(y),q(z),q(adiff(hero.rotation.y,0)),action,'',S.who||'nico',
+        const spot=action===6&&seat?.site?seat:null;
+        const {x,y,z}=spot||hero.position;
+        return [area,q(x),q(y),q(z),q(adiff(spot?spot.r:hero.rotation.y,0)),action,'',S.who||'nico',
           S.fit.coat,S.fit.pant,S.fit.hat,S.fit.scarf];
       },
     });
@@ -26513,6 +26514,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       winter.update(area==='hielo'&&!aurora.inCave());
       pueblo.step(area==='hielo'&&!aurora.inCave(),U.time.value);
+      if(seat?.site)pueblo.settle(seat);
       if(winter.active)winter.pose();
       ambient(dt);
       drawNet();

@@ -1,5 +1,5 @@
 // Villa Canela. No se construye hasta que el jugador se acerca por la orilla norte.
-function makePueblo({T,kit,ground,pl,state,save,roster,online,send,sit,toast,tone,still}){
+function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toast,tone,still}){
   const {X,Z,H,houses,fires,snow,spa,region,empty,apply}=plaza43;
   const {batch,group,lamp,glow}=kit,{sin,cos,PI,hypot,abs}=Math;
   const snowWhite='#f3fbff',cedar='#965336',honey='#cc8050',dark='#4d3641',gold='#ffc463';
@@ -22,7 +22,7 @@ function makePueblo({T,kit,ground,pl,state,save,roster,online,send,sit,toast,ton
   let seed=734;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   function chair(p,x,y,z,r,l){
-    seats.push({x:p.x+x,y:y+H,z:p.z+z,r,l});
+    seats.push({site:p,x:p.x+x,y:y+H,z:p.z+z,r,l});
   }
   const embers=[],bough=new T.ConeGeometry(1,1,12,1,true);
   const branch=bough.attributes.position;
@@ -425,10 +425,26 @@ function makePueblo({T,kit,ground,pl,state,save,roster,online,send,sit,toast,ton
     tone(490,0,.16);
   }
   const inside=p=>abs(pl.x-p.x)<5.13&&abs(pl.z-p.z)<4.34;
+  const occupies=(s,p)=>p.area==='hielo'&&p.act===6&&hypot(p.x-s.x,p.z-s.z)<.74;
+  function available(l,peers,site){
+    return seats.filter(s=>s.l===l&&dist(s)<14&&(!site||s.site===site)&&!peers.some(p=>occupies(s,p)))
+      .sort((a,b)=>dist(a)-dist(b))[0];
+  }
+  let nextCheck=0;
+  function settle(seat){
+    if(!seat?.site||!online()||performance.now()<nextCheck)return;
+    nextCheck=performance.now()+220;
+    const peers=roster(),id=self();
+    // Si ambos eligieron el mismo sitio antes de recibir la posición, solo uno cambia.
+    if(id&&peers.some(p=>p.id<id&&occupies(seat,p))){
+      const free=available(seat.l,peers,seat.site);
+      sit(free||null);
+      if(!free)toast('Los asientos están ocupados');
+    }
+  }
   function rest(l){
     return {l,f:()=>{
-      const peers=roster(),q=seats.filter(s=>s.l===l&&dist(s)<14&&!peers.some(p=>p.area==='hielo'&&p.act===6&&hypot(p.x-s.x,p.z-s.z)<.74))
-        .sort((a,b)=>dist(a)-dist(b))[0];
+      const q=available(l,roster(),houses.find(inside));
       if(q)sit(q);else toast('Los asientos están ocupados');
     }};
   }
@@ -518,5 +534,5 @@ function makePueblo({T,kit,ground,pl,state,save,roster,online,send,sit,toast,ton
       puff.material.opacity=.23*sin(u*PI);
     }
   }
-  return {actions,step,sip,indoors:()=>houses.find(inside),record,sync(data){remote=data;if(!data){rolling=null;served=false;previousCup=undefined}}};
+  return {actions,step,sip,settle,indoors:()=>houses.find(inside),record,sync(data){remote=data;if(!data){rolling=null;served=false;previousCup=undefined}}};
 }
