@@ -15,9 +15,9 @@ function makeAlpine(T,compact,time,detail){
   }
   const mask=new T.CanvasTexture(canvas);
   mask.flipY=false;
-  const light={value:new T.Vector4()},feet={value:new T.Vector3()},wind={value:0};
+  const motion={value:0},light={value:new T.Vector4()},feet={value:new T.Vector3()},wind={value:0};
   const tracks=[0,1,2].map(()=>new T.Vector3(-999,-999,1));
-  const uniforms={animalTracks:{value:tracks},alpineMap:{value:mask},alpineLight:light,alpineFeet:feet,alpineWind:wind,alpineTime:time,alpineDetail:detail};
+  const uniforms={mountainTime:motion,animalTracks:{value:tracks},alpineMap:{value:mask},alpineLight:light,alpineFeet:feet,alpineWind:wind,alpineTime:time,alpineDetail:detail};
   function pool(x,z,rx,rz,lit=false,amount=.82){
     if(!ctx){pending.push([x,z,rx,rz,lit,amount]);return}
     ctx.save();ctx.translate((x-2780)*scale,(z+200)*scale);ctx.scale(rx*scale,rz*scale);
@@ -32,6 +32,7 @@ function makeAlpine(T,compact,time,detail){
     const dusk=Math.max(0,1-Math.min(Math.abs(hour-6.5),Math.abs(hour-17.6))/2.4)*(1-cloud);
     light.value.set(night,dusk,Math.max(night,dusk*.64),cloud);
     feet.value.set(pl.x,pl.y,pl.z);
+    motion.value=still?0:time.value;
     wind.value=still?0:.055+.095*cloud;
   }
   const header=`uniform vec4 alpineLight;
@@ -41,11 +42,11 @@ function makeAlpine(T,compact,time,detail){
     mat.customProgramCacheKey=()=> 'nevado47';
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,uniforms);
-      s.vertexShader='varying vec3 icePoint;\n'+s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nicePoint=position;');
+      s.vertexShader='varying float steep;varying vec3 icePoint;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nicePoint=position;steep=1.-abs(normal.y);');
       s.fragmentShader=header+`
         uniform vec3 alpineFeet,animalTracks[3];
-        uniform float alpineDetail;
+        uniform float alpineDetail,mountainTime;varying float steep;
         varying vec3 icePoint;
       `+s.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 xz=icePoint.xz, field=poolAt(xz);
@@ -66,6 +67,22 @@ function makeAlpine(T,compact,time,detail){
           float dust=texture2D(map,q*vec2(.23,.54)).g;
           outgoingLight*=1.+closeUp*.47*(dust-.81);
           outgoingLight+=vec3(.07,.093,.12)*closeUp*smoothstep(.94,1.,dust)*(1.-alpineLight.x);
+        }
+        // Estratos de roca, cornisas de nieve y bruma a media ladera.
+        float ridge=smoothstep(10.,36.,icePoint.y);
+        if(ridge>.002){
+          float h=icePoint.y,range=distance(cameraPosition,icePoint);
+          vec2 cliff=vec2(xz.x+xz.y*.64,h-.15*xz.y+.05*xz.x);
+          float fleck=texture2D(map,cliff*vec2(.018,.056)).r;
+          float strata=.5+.5*sin(cliff.y*.96+fleck*15.+sin(cliff.x*.16));
+          float bare=smoothstep(.16,.53,steep+(fleck-.91)*1.32+.083*strata);
+          outgoingLight*=mix(vec3(1.),vec3(.50,.61,.73)*(.88+.22*strata),ridge*bare);
+          float band=h-29.-8.*sin(xz.x*.041+xz.y*.016+mountainTime*.054);
+          float mist=ridge*smoothstep(42.,148.,range)*(1.-smoothstep(3.,24.,abs(band)));
+          vec3 haze=mix(vec3(.74,.83,.95),vec3(.058,.108,.238),alpineLight.x);
+          haze+=vec3(.15,.015,-.09)*alpineLight.y;
+          outgoingLight=mix(outgoingLight,haze,mist*(.19+.35*alpineLight.w));
+          outgoingLight+=ridge*(1.-bare)*alpineLight.y*vec3(.17,.053,.028);
         }
         outgoingLight+=vec3(.84,.46,.12)*field.g*alpineLight.z;
         #include <opaque_fragment>`);
@@ -208,5 +225,138 @@ function makeAlpine(T,compact,time,detail){
     const tex=new T.CanvasTexture(tile);tex.wrapS=T.RepeatWrapping;
     return tex;
   }
-  return {feet,tracks,sun,pool,ground,exterior,pine,shoreFir,firTexture};
+  // Abedules y alerces de invierno, sin copas superpuestas. Todas sus
+  // piezas se combinan con la malla de la zona al construirla.
+  const pole=new T.CylinderGeometry(.51,1,1,5,1,true);
+  const tuft=new T.IcosahedronGeometry(1);
+  tuft.userData.fir=true;
+  function grove(b,x,y,z,scale,phase,birch,wx,wz){
+    const {sin,cos}=Math;
+    const bark=birch?'#dfd6c7':'#754941';
+    const h=(birch?6.7:5.3)*scale;
+    b.add(pole,bark,x,y+h*.45,z,0,phase,0,.17*scale,h*1.1,.17*scale);
+    if(birch)for(let j=0;j<6;j++){
+      const r=scale*(.17-j*.012);
+      b.add(pole,'#544a54',x,y+h*(.085+.12*j),z,.13*sin(j),phase,-.15*cos(j),r*1.24,.088*scale,r*1.24);
+    }
+    for(let i=0;i<8;i++){
+      const a=phase+2.4*i,len=h*(.385-.026*i),v=y+h*(.31+.086*i);
+      const dx=sin(a),dz=cos(a),angle=birch?.76:1.28;
+      const reach=len*sin(angle),rise=len*cos(angle),r=.076*scale;
+      b.add(pole,bark,x+reach*.5*dx,v+rise*.5,z+reach*.5*dz,0,a+Math.PI/2,angle,r,len,r);
+      const u=x+reach*.58*dx,w=z+reach*.58*dz,l=v+rise*.58;
+      if(!birch)b.add(tuft,i%2?'#ae632e':'#c18a47',u,l,w,0,a+Math.PI/2,angle,.58*scale,len*.61,.58*scale);
+      b.add(tuft,i%2?'#e3eff7':'#c3d9ec',u,l+(birch?.066:.36)*scale,w,0,a+Math.PI/2,angle,
+        (birch?.13:.38)*scale,len*(birch?.31:.52),(birch?.13:.38)*scale);
+    }
+    pool(wx,wz,2.2*scale,2*scale);
+  }
+  return {feet,tracks,sun,pool,ground,exterior,pine,shoreFir,firTexture,grove};
+}
+
+// Un único lote para botas, patas y surcos. La nevada acelera el borrado.
+function makeSnowTraces(T,scene,ground,sole,compact){
+  let marks,stamp,next=0,until=0,clock=0;
+  const capacity=compact?156:240,age={value:0},temp=new T.Object3D();
+  const history=new WeakMap();
+  function build(){
+    const cv=document.createElement('canvas');cv.width=512;cv.height=112;
+    const b=cv.getContext('2d');
+    b.drawImage(sole,20,0,88,112);
+    const ellipse=(x,y,w,h,rotation=0)=>{
+      b.beginPath();b.ellipse(x,y,w,h,rotation,0,Math.PI*2);b.fill();
+    };
+    b.fillStyle='#fff';
+    for(const s of [-1,1])ellipse(192+s*16,56,12,43,s*.12);
+    ellipse(320,69,31,22);
+    for(let i=-1.5;i<2;i++)ellipse(320+21*i,22+7*i*i,8,12,-i*.18);
+    for(const [x,w,a] of [[64,56,.28],[64,30,.9],[93,7,.48]]){
+      b.globalAlpha=a;b.fillRect(384+x-w/2,0,w,112);
+    }
+    const map=new T.CanvasTexture(cv);
+    const plane=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+    stamp=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2);
+    plane.setAttribute('mark',stamp);
+    const material=new T.ShaderMaterial({
+      uniforms:{atlas:{value:map},age},transparent:true,depthWrite:false,
+      vertexShader:`attribute vec2 mark;uniform float age;varying vec2 tile;varying float fade;
+        void main(){
+          tile=vec2((mark.x+.025+.95*uv.x)*.25,.02+.96*uv.y);
+          fade=1.-smoothstep(5.,24.,age-mark.y);
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`uniform sampler2D atlas;varying vec2 tile;varying float fade;
+        void main(){
+          gl_FragColor=vec4(.052,.148,.25,.55*fade*texture2D(atlas,tile).a);
+          #include <colorspace_fragment>
+        }`
+    });
+    marks=new T.InstancedMesh(plane,material,capacity);
+    marks.name='Rastros en la nieve';marks.count=0;marks.frustumCulled=false;
+    marks.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(marks);
+  }
+  function step(active,dt,rain){
+    clock+=dt*(1+rain*2.4);age.value=clock;
+    if(marks)marks.visible=active&&clock<until;
+  }
+  function put(x,z,yaw,side,type,w,h){
+    if(!marks)build();
+    const i=next++%capacity,e=.21;
+    x+=Math.cos(yaw)*side;z-=Math.sin(yaw)*side;
+    temp.position.set(x,ground(x,z)+.048,z);
+    temp.rotation.set(-Math.atan2(ground(x,z+e)-ground(x,z-e),2*e),yaw+Math.PI,
+      Math.atan2(ground(x+e,z)-ground(x-e,z),2*e),'ZXY');
+    temp.scale.set(w,1,h);temp.updateMatrix();
+    marks.setMatrixAt(i,temp.matrix);stamp.setXY(i,type,clock);
+    marks.count=Math.min(capacity,next);marks.instanceMatrix.needsUpdate=stamp.needsUpdate=true;
+    until=clock+24;marks.visible=true;
+  }
+  function follow(actor,x,z,kind){
+    const prev=history.get(actor),ride=kind>=4;
+    const d=prev?Math.hypot(x-prev.x,z-prev.z):0;
+    if(!prev||prev.kind!==kind||clock-prev.time>3||d>5){
+      history.set(actor,{x,z,kind,time:clock,side:1});return;
+    }
+    if(d<(ride?.68:kind===2?.38:.63))return;
+    const yaw=Math.atan2(x-prev.x,z-prev.z);
+    if(ride){
+      const width=kind===5?.56:.19,offset=kind===6?.53:.24;
+      const count=Math.ceil(d/1.05);
+      for(let j=0;j<count;j++){
+        const f=(j+.5)/count,u=prev.x+(x-prev.x)*f,v=prev.z+(z-prev.z)*f;
+        if(kind===5)put(u,v,yaw,0,3,width,d/count+.09);
+        else for(const s of [-1,1])put(u,v,yaw,offset*s,3,width,d/count+.09);
+      }
+    }else put(x,z,yaw,prev.side*(kind===0?.14:.084),kind===3?2:kind,kind===0?.36:.26,kind===0?.44:.32);
+    prev.x=x;prev.z=z;prev.time=clock;prev.side*=-1;
+  }
+  return {step,follow,reset:actor=>history.delete(actor)};
+}
+
+// El vaho se desprende de la boca y permanece en el aire al girar.
+function makeBreath(T,scene,head){
+  const origin=new T.Vector3(),direction=new T.Vector3();
+  let puff,elapsed=0;
+  return (active,dt,resting)=>{
+    if(!active){if(puff)puff.visible=false;elapsed=0;return}
+    if(!puff){
+      const cv=document.createElement('canvas');cv.width=cv.height=64;
+      const b=cv.getContext('2d'),fade=b.createRadialGradient(32,32,1,32,32,31);
+      fade.addColorStop(0,'white');fade.addColorStop(1,'#ffffff00');
+      b.fillStyle=fade;b.fillRect(0,0,64,64);
+      puff=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(cv),depthWrite:false,transparent:true}));
+      puff.name='Vaho';scene.add(puff);
+    }
+    if(!elapsed){
+      head.localToWorld(origin.set(0,-.1,.34));head.getWorldDirection(direction);
+    }
+    elapsed+=dt;
+    const f=Math.min(1,elapsed/1.24);
+    puff.visible=f<1;
+    puff.position.copy(origin).addScaledVector(direction,.55*f);
+    puff.position.y+=.29*f*f;puff.position.x+=.14*f;
+    puff.scale.setScalar(.12+.73*f);
+    puff.material.opacity=.42*Math.sin(Math.PI*f)*(1-f*.42);
+    if(elapsed>(resting?3.85:2.94))elapsed=0;
+  };
 }

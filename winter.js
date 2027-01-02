@@ -11,8 +11,8 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
   const status=document.createElement('div');
   status.id='snowStatus';status.hidden=true;document.getElementById('hud').append(status);
   const hud=document.getElementById('hud');
-  let run=null,finish=null,world,tracks,cable,chair,ghost,aim,route=0,kind=0,tint=0,top=false;
-  let previous=0,trailTip=0,selected='',offered='',seenOffer='';
+  let run=null,finish=null,world,cable,chair,ghost,aim,route=0,kind=0,tint=0,top=false;
+  let selected='',offered='',seenOffer='';
   const courses=[],models=new Map(),items=new WeakMap();
   const object=()=>new T.Group();
   const point=(i,t)=>nevada41.line(onP,i,clamp(1-t));
@@ -289,8 +289,6 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     cable=merge(line);world.add(cable);
     terminal(g,low,false);terminal(g,high,true);
     world.add(merge(g));chair=model(3,0).clone();world.add(chair);
-    tracks=new T.InstancedMesh(cube,new T.MeshBasicMaterial({color:'#bbd2de',transparent:true,opacity:.57,depthWrite:false}),110);
-    tracks.count=0;tracks.frustumCulled=false;world.add(tracks);
     ghost=object();aim=new T.Vector3();
   }
   function decorate(g,body,w,dt){
@@ -398,7 +396,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
   function begin(w){
     finish=null;
     run={w,d:0,x:0,v:2,side:0,jump:0,vy:0,taken:0,gates:0,spin:0,tricks:0,fall:0,age:0,y:pl.y};
-    hud.classList.add('onSnow');previous=0;pl.v=0;
+    hud.classList.add('onSnow');pl.v=0;
     if(w.phase==='go')run.x=w.race?(w.seat?-.78:.78):0;
   }
   function stop(msg,place){
@@ -568,17 +566,6 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       const x=sin(pl.yaw),z=cos(pl.yaw);
       const grade=(ground(pl.x-x,pl.z-z)-ground(pl.x+x,pl.z+z))*.5;
       w.pitch=clamp(Math.atan(grade),-.69,.69);
-    }
-    if(r.d-previous>.9&&r.jump===0){
-      previous=r.d;
-      for(const offset of sled?[-.53,.53]:w.kind===0?[-.24,.24]:[0]){
-        const x=pl.x+cos(pl.yaw)*offset,z=pl.z-sin(pl.yaw)*offset;
-        ghost.position.set(x,ground(x,z)+.066,z);
-        ghost.rotation.set(w.pitch,pl.yaw,0,'YXZ');ghost.scale.set(w.kind===1?.57:.109,.033,1.22);
-        ghost.updateMatrix();tracks.setMatrixAt(trailTip++%110,ghost.matrix);
-        tracks.count=min(tracks.count+1,110);
-      }
-      tracks.instanceMatrix.needsUpdate=true;
     }
     message(elapsed<0?'Salida en '+Math.ceil(-elapsed)+' · '+routes[w.route]:r.fall?'¡A la nieve!':Math.round(r.v*3.6)+' km/h · '+Math.ceil(c.length-r.d)+' m · '+r.gates+' puertas');
   }

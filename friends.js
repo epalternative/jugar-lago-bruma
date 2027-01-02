@@ -1142,6 +1142,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       }
       gear(p,id,dt);
       world.winter.decorate(g,g.userData,p.snow,dt);
+      if(area==='hielo')world.traceSnow(g,g.position.x,g.position.y,g.position.z,act===1,p.snow);
       if(p.snow?.phase==='go')p.tools.pole.visible=false;
       p.wasRiding=area==='feria' && p.ride && now()<p.ride.until && seatPeer(g,p.ride);
       point.copy(g.position); point.y+=2.9;

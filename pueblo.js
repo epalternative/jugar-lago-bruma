@@ -366,7 +366,9 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
         [-14,17,4],[-18,20,6],[18,8,3.6],[21,21,6],[29,16,5],[-6,27,4],[7,31,5.6],
         [-6,41,4.4],[6,49,4],[-6,56,3.8]]){
       const y=ground(X+x,Z+z)-H;
-      pine(b,x,y,z,h,rand()*PI);
+      const angle=rand()*PI;
+      if(x===-8||x===12||x===-14||x===7||x===-6)kit.alpine.grove(b,x,y,z,h/6,angle,x<0,X+x,Z+z);
+      else pine(b,x,y,z,h,angle);
       for(let j=0;j<4;j++){
         const a=j*1.57+rand(),r=1.04+rand()*.85,u=x+cos(a)*1.36,v=z+sin(a)*1.36;
         const base=ground(X+u,Z+v)-H;

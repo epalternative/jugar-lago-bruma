@@ -96,7 +96,7 @@ globalThis.nevada41=(()=>{
       }
       for(const p of [base,peak]){
         const y=iceH(p.x,p.z);
-        const x=p.x+5.25;
+        const x=p.x+(p===peak?13.5:5.25);
         for(const s of [-1,1]){
           lamp(b,x-1,y,p.z+s*4,3.1);alpine.pool(x-1,p.z+s*4,5,5,true);
           b.box('#734537',x,y+1.52,p.z+s*4,.32,4.6,.32);

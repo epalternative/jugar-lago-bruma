@@ -1760,6 +1760,7 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
       moon: { value: V(0, 1, 0) },
       night: { value: 0 },
       aur: { value: 0 },
+      polarTime:{value:0},polar:{value:0},
       rainbow: { value: 0 },
       starTime: { value: 0 },
       cloud: { value: 0.4 },
@@ -1777,7 +1778,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         uniforms: skyU,
         vertexShader:
           'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunC,sun,moon,lit;uniform float night,cloud,time,aur,rainbow,starTime;${NOISE}
+        fragmentShader: `varying vec3 d;uniform vec3 top,hor,sunC,sun,moon,lit;uniform float night,cloud,time,aur,rainbow,starTime,polarTime,polar;${NOISE}
  void main(){vec3 n=normalize(d);float y=max(n.y,0.);vec3 c=mix(hor,top,pow(y,.55));float s=max(dot(n,sun),0.);
  c+=sunC*(pow(s,7.)*.16+pow(s,60.)*.3);c=mix(c,vec3(1.,.97,.85),smoothstep(.9988,.9992,s)*(1.-night));
  float m=dot(n,moon);float md=smoothstep(.9985,.9988,m);c=mix(c,vec3(.95,.96,.86)-.12*step(.55,vn(n.xy*90.)),md*night);c+=vec3(.3,.4,.6)*pow(max(m,0.),50.)*.5*night;
@@ -1819,8 +1820,24 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
      c+=vec3(1.,.9,.7)*night*(1.-a*.94)*(1.-smoothstep(.68,1.,u))*smoothstep(0.,.14,u)*(tail+2.*core+.26*halo);
    }
  }
- if(aur>.01){vec2 k=n.xz/(n.y+.42);for(int i=0;i<3;i++){float fi=float(i);float cv=k.y+.55+fi*.42-.34*sin(k.x*1.5+time*.09+fi*2.1)-.4*vn(k*1.6+vec2(time*.04,fi*7.));
-  float b=smoothstep(-.03,.02,cv)*exp(-max(cv,0.)*3.4);b*=.45+.55*vn(vec2(k.x*13.+time*.35,fi*9.));c+=1.25*aur*b*smoothstep(.03,.2,n.y)*mix(vec3(.12,.95,.55),vec3(.55,.3,1.),clamp(cv*2.6+fi*.12,0.,1.))*(1.-.6*a);}}gl_FragColor=vec4(c,1.);
+ if(aur>.01 && n.y>.03){
+   vec2 k=n.xz/(n.y+.42);
+   float atime=mix(time,polarTime,polar);
+   for(int i=0;i<3;i++){
+     float fi=float(i),u=k.x*1.5+atime*.09+fi*2.1;
+     float cv=k.y+.55+fi*.42-.34*sin(u)-.4*vn(k*1.6+vec2(atime*.04,fi*7.));
+     cv+=polar*.055*sin(u*3.+.16*atime);
+     float ray=vn(vec2(k.x*13.+atime*.35,fi*9.));
+     float b=smoothstep(-.03,.02,cv)*exp(-max(cv,0.)*3.4)*(.45+.55*ray);
+     vec3 veil=mix(vec3(.12,.95,.55),vec3(.55,.3,1.),clamp(cv*2.6+fi*.12,0.,1.));
+     if(polar>.5){
+       float strand=.5+.5*sin(k.x*127.+ray*11.+cv*5.+atime*.61);
+       b*=.78+.38*strand+.23*exp(-21.*abs(cv));
+       veil=mix(veil,vec3(.06,.69,.82),.31+.22*sin(u));
+     }
+     c+=1.25*aur*b*smoothstep(.03,.2,n.y)*veil*(1.-.6*a);
+   }
+ }gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
  }`,
       }),
@@ -4540,6 +4557,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     MT = 1;
     /* ───────── Lago helado ───────── */
     let area = 'lago';
+    let snowSurface;
     const holes = [],
       iceShoal = [],
       IFIRE = V(CABIN.x + 4.6, 0, CABIN.z + 3.2);
@@ -4585,6 +4603,27 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       g.computeVertexNormals();
       // Conserva normales y texturas continuas en las juntas. Cada sector se descarta
       // por separado cuando queda fuera del campo de visión.
+      // Proyectar los rastros sobre los dos triángulos reales del sector.
+      // No se modifica la física ni la altura de las rutas compartidas.
+      snowSurface=(x,z)=>{
+        const d=iceD(x,z);
+        if(d<.1||d>rg[n-1]-1)return ground(x,z);
+        const j=Math.min(A-1,Math.floor(((Math.atan2(z,x-IX)+TAU)%TAU)*A/TAU));
+        let low=0,high=n-1;
+        while(high-low>1){const mid=(low+high)>>1;if(rg[mid]<d)low=mid;else high=mid}
+        for(let i=Math.max(0,low-1);i<=Math.min(low+1,n-2);i++){
+          const off=6*(i*A+j);
+          for(let face=off;face<off+6;face+=3){
+            const a=ix[face]*3,b=ix[face+1]*3,c=ix[face+2]*3;
+            const dx=x-pos[a],dz=z-pos[a+2],u=pos[b]-pos[a],v=pos[b+2]-pos[a+2];
+            const p=pos[c]-pos[a],q=pos[c+2]-pos[a+2],det=u*q-p*v;
+            const f=(dx*q-dz*p)/det,g=(dz*u-dx*v)/det;
+            if(f>=-.0001&&g>=-.0001&&f+g<=1.0001)
+              return pos[a+1]*(1-f-g)+pos[b+1]*f+pos[c+1]*g;
+          }
+        }
+        return ground(x,z);
+      };
       const snowMaterial=tierraMat(1),point=new T.Vector3();
       for(let start=0;start<A;start+=30){
         const sector=new T.BufferGeometry(),bounds=new T.Box3(),indices=[];
@@ -5037,9 +5076,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         depthWrite: false,
         uniforms: { time: U.time, o: { value: 0.3 }, px: { value: 1 }, c: { value: V() }, amb: watU.amb },
         vertexShader:
-          'uniform float time,o,px;uniform vec3 c;varying float a;void main(){vec3 p=position;float k=fract(p.x*7.3+p.z*3.1);p.y-=time*(1.3+k*1.2);p.x+=sin(time*.7+k*40.)*.8+time*.62+o*sin(time*.43);p.z+=.56*cos(time*(.4+k)+k*53.);p=mod(p-c,vec3(44.,26.,44.))+c-vec3(22.,11.,22.);a=step(k,.18+o*.82);vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(px*(.05+.06*k)/max(-m.z,.5),14.*px/900.);}',
+          'uniform float time,o,px;uniform vec3 c;varying float a;void main(){vec3 p=position;float k=fract(p.x*7.3+p.z*3.1);p.y-=time*(1.3+k*1.2);p.x+=sin(time*.7+k*40.)*.8+time*.62+o*(2.8*sin(time*.73+p.z*.08)+1.42*sin(time*.37));p.z+=.56*cos(time*(.4+k)+k*53.);p=mod(p-c,vec3(44.,26.,44.))+c-vec3(22.,11.,22.);a=step(k,.18+o*.82);vec4 m=viewMatrix*vec4(p,1.);a*=smoothstep(.85,3.,-m.z);gl_Position=projectionMatrix*m;gl_PointSize=min(px*(.05+.06*k)/max(-m.z,.5),14.*px/900.);}',
         fragmentShader:
-          'varying float a;uniform vec3 amb;void main(){float d=length(gl_PointCoord-.5);if(a<.5||d>.5)discard;gl_FragColor=vec4(amb*1.1+.12,smoothstep(.5,.2,d)*.9);\n#include <colorspace_fragment>\n}',
+          'varying float a;uniform vec3 amb;void main(){float d=length(gl_PointCoord-.5);if(a<.01||d>.5)discard;gl_FragColor=vec4(amb*1.1+.12,(1.-smoothstep(.17,.5,d))*.85*a);\n#include <colorspace_fragment>\n}',
       }),
     );
     snow.frustumCulled = false;
@@ -5068,6 +5107,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       soleCtx.lineTo(32,y+7);
       soleCtx.lineTo(55,y);
       soleCtx.stroke();
+    }
+    const traces=makeSnowTraces(T,scene,snowSurface,sole,phone),exhale=makeBreath(T,scene,head);
+    function traceSnow(actor,x,y,z,walking,snow){
+      if(area!=='hielo'||z< -410||iceD(x,z)<.3||plaza43.houses.some(p=>Math.abs(p.x-x)<5.2&&Math.abs(p.z-z)<4.5)){
+        traces.reset(actor);return;
+      }
+      if(snow?.phase==='go'){
+        if(snow.kind<3&&(!snow.seat||snow.race)&&y-ground(x,z)<.64)traces.follow(actor,x,z,4+snow.kind);
+        else traces.reset(actor);
+      }else if(walking)traces.follow(actor,x,z,0);
+      else traces.reset(actor);
     }
     const soleTexture = new T.CanvasTexture(sole);
     const fpG = new T.PlaneGeometry(.27,.45).rotateX(-Math.PI / 2);
@@ -5102,6 +5152,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function iceStep(dt) {
       const on = area === 'hielo' && !aurora.inCave(),
         t = U.time.value;
+      traces.step(on,dt,U.rain.value);
+      if(on)traceSnow(hero,pl.x,pl.y,pl.z,pl.v>.38&&!seat&&!boatOn&&!nad.on,winter.data());
+      else traces.reset(hero);
+      exhale(on&&!still&&!pueblo.indoors()&&!winter.active&&!ward&&!boatOn&&!nad.on&&pl.v<1.4,dt,!!seat);
       blob.visible = on && iceD(pl.x, pl.z) < 0;
       blob.position.set(pl.x, 0.022, pl.z);
       snow.visible = on && !pueblo.indoors() && !still;
@@ -5119,7 +5173,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       fxH.rotation.y =
         fd < 10 ? clamp(adiff(Math.atan2(pl.x - FOX.x, pl.z - FOX.z), 0.9), -1, 1) : Math.sin(t * 0.7) * 0.3;
       for (const m of prints) if (m.visible && (m.material.opacity -= dt * (0.018 + 0.062 * U.rain.value)) <= 0) m.visible = false;
+      const nearLake=(pl.x-IX)**2+pl.z**2<155**2;
+      for(const h of holes)h.g.visible=nearLake;
       for (const m of iceShoal) {
+        m.visible=nearLake;
+        if(!nearLake)continue;
         const u = m.userData;
         let v = u.v;
         if (u.hunt) {
@@ -21240,7 +21298,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       else stopGait(localRig);
       const exposed = idle && !greet && area !== 'casa' && !(area==='hielo'&&pueblo.indoors());
       reaction.rain += ((exposed && area !== 'hielo' ? U.rain.value : 0) - reaction.rain) * ease;
-      reaction.cold += ((exposed && area === 'hielo' ? 1 : 0) - reaction.cold) * ease;
+      reaction.cold += ((exposed && area === 'hielo' && !aurora.inCave() ? 1 : 0) - reaction.cold) * ease;
       let gaze = 0;
       if (idle && !greet) {
         let best = 5.8;
@@ -21282,7 +21340,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           shiver = reaction.cold * (0.32 + 0.68 * Math.max(0, Math.sin(t * 1.65))),
           shield = reaction.rain * (0.44 + 0.56 * sm(clamp(Math.sin(t * 1.2) + 0.4)));
         if (!walking) torso.rotation.y -= sway * 0.14;
-        torso.rotation.z += shiver * Math.sin(32 * t) * 0.023;
+        const warmHands=shiver*sm(clamp(Math.sin(t*.72)-.13));
+        torso.rotation.z+=shiver*Math.sin(24*t)*.015;
+        torso.rotation.x+=warmHands*.096;
+        head.rotation.x+=warmHands*.14;
+        aL.rotation.z+=warmHands*.27;
+        if(!rodHand)aR.rotation.z-=warmHands*.27;
         head.rotation.y += reaction.gaze + (walking ? 0 : sway * 0.1);
         head.rotation.x += slump * 0.34 + 0.14 * shield + 0.11 * shiver;
         head.rotation.z += slump * Math.sin(t * 11) * 0.09;
@@ -21496,10 +21559,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         .multiplyScalar(am * lerp(1, 0.62, night));
       skyU.rainbow.value = wx === 'lluvia' || area === 'casa' ? 0 : Math.min(1, U.rain.value*3)*(1-night);
       const ih = area === 'hielo';
+      skyU.polar.value=ih?1:0;
+      skyU.polarTime.value=still?0:U.time.value;
       skyU.aur.value = night * clamp(1.25 - wc * 0.95) * (ih ? (S.aurora40?.[3]?1.35:1) : S.album.reina ? 0.55 : 0);
       if (ih) {
+        const alpineGlow=sm(clamp(1-Math.abs(S.hour-17.9)/1.75))*(1-g);
+        skyU.hor.value.lerp(C('#ffaf89'),.61*alpineGlow);
+        skyU.top.value.lerp(C('#786fa6'),.57*alpineGlow);
         const cold = C('#d5e6f5').multiplyScalar(lerp(1, 0.2, night));
-        skyU.hor.value.lerp(cold, 0.42);
+        skyU.hor.value.lerp(cold, .42-.26*alpineGlow);
         hemi.groundColor.lerp(C('#9fc0e4').multiplyScalar(lerp(1, 0.45, night)), 0.75);
         hemi.intensity *= 0.93;
         sun.intensity *= 0.86;
@@ -21517,8 +21585,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       scene.fog.color.copy(skyU.hor.value);
       const morningMist = sm(clamp(1 - Math.abs(S.hour - 6.35) / 1.8)) * (1 - g);
-      scene.fog.near = watU.fogN.value = lerp(4, 75 - morningMist * 52, wf);
-      scene.fog.far = watU.fogF.value = lerp(85, 620 - morningMist * 330, wf);
+      const visibility=ih&&!aurora.inCave()?wf*(1-.36*U.rain.value):wf;
+      scene.fog.near = watU.fogN.value = lerp(4,75-morningMist*52,visibility);
+      scene.fog.far = watU.fogF.value = lerp(85,620-morningMist*330,visibility);
       const n = clamp(night + g * 0.35);
       glowMat.color.set('#fff0b8').multiplyScalar(lerp(0.75, 1.25, n));
       winMat.color.set('#4d7b88').lerp(C('#ffd070'), clamp(night * 1.3));
@@ -21979,8 +22048,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       rig.sit=still?+seated:clamp((rig.sit||0)+dt*(seated?2.45:-3.4));
       const t=sm(rig.sit), lean=Math.sin(Math.PI*t);
       const swing=still?0:Math.sin(U.time.value*2.8)*.075;
-      to.rotation.x=lerp(to.rotation.x,.09,t)+lean*.27;
-      hd.rotation.x=lerp(hd.rotation.x,-.07,t)-lean*.11;
+      const rest=!still&&area==='hielo'&&seated?.5-.5*Math.cos(U.time.value*1.48):0;
+      to.rotation.x=lerp(to.rotation.x,.09-.054*rest,t)+lean*.27;
+      hd.rotation.z+=.043*rest*t;
+      hd.rotation.x=lerp(hd.rotation.x,-.07-.077*rest,t)-lean*.11;
       l1.rotation.x=lerp(l1.rotation.x,-1.42+swing,t);
       l2.rotation.x=lerp(l2.rotation.x,-1.42-swing,t);
       a1.rotation.x=lerp(a1.rotation.x,-.68,t)-lean*.2;
@@ -22016,7 +22087,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       peers:()=>friends.roster(),self:()=>friends.self(),still:()=>still,close,
       snap:()=>{cy=pl.yaw+Math.PI;snap()},open:html=>{view='winter';open(hd2('Estación de Nevada','map')+html)}
     });
-    const forest=senda46.create({T,kit:aurora.kit,pl,ground,state:()=>S,save:()=>save(),say,still:()=>still});
+    const forest=senda46.create({T,traces,kit:aurora.kit,pl,ground:snowSurface,state:()=>S,save:()=>save(),say,still:()=>still});
     const pueblo=makePueblo({T,self:()=>friends.self(),kit:aurora.kit,ground,pl,state:()=>S,save:()=>save(),roster:()=>friends.roster(),
       online:()=>!!sharedNow,send:m=>friends.pairSend({type:'journal',op:'pueblo',...m}),
       sit:q=>{pl.v=0;seat=q},toast,tone,still:()=>still});
@@ -23686,7 +23757,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             const d = onDeck(pl.x, pl.z);
             tone(d ? 190 : 95, 0, 0.07, d ? 0.07 : 0.05, 'triangle', d ? 110 : 55);
             if (area !== 'lago') {
-              if (!onIce && !d && (area === 'hielo' || (area==='puerto' && pl.x - PX < -14 && height(pl.x, pl.z) > 0.03)
+              if (!onIce && !d && ((area==='puerto' && pl.x - PX < -14 && height(pl.x, pl.z) > 0.03)
                 || (['lago','pirata','feria'].includes(area) && pl.y>.05 && pl.y<1.3)))
                 footprint(pl.x, pl.z, pl.yaw, Math.floor(pl.ph / Math.PI) % 2 ? 1 : -1);
             } else if (!d && height(pl.x, pl.z) < 0.05) ring(pl.x, pl.z, 0.7, 0.8);
@@ -26293,7 +26364,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       track:k=>{clearRoutes();lakeWork.action('track-'+k)}
     });
     const crewWorld={
-      winter,pueblo,
+      winter,pueblo,traceSnow,
       canGuide:()=>area!=='casa'&&routes.owns(S,hereK()),
       isGuestTrip:a=>ISLAS.some(I=>I.a===a&&!routes.owns(S,I.k)),
       village,findDistrict(){

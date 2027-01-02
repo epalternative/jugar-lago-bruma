@@ -38,7 +38,7 @@ globalThis.senda46=(()=>{
     ['zorro',12,10,7,3,'Sus huellas forman una línea estrecha. Usa la cola como manta para dormir.'],
     ['búho',-13,-13,0,0,'Sus plumas amortiguan el sonido del vuelo. De noche vigila la cascada.']
   ];
-  function create({T,kit,ground,pl,state,save,say,still}){
+  function create({T,traces,kit,ground,pl,state,save,say,still}){
     const {group,batch}=kit,herd=[];
     let watch=null;
     let root,seed=4621;
@@ -109,7 +109,11 @@ globalThis.senda46=(()=>{
         if(abs(z)<4||abs(z-8)<4&&x>9||abs(x)<22&&z<1||animals.some(([,u,v,r])=>hypot(x-u,z-v)<r+3.5))continue;
         const y=height(x,z),h=3.3+rand()*7.4;
         b.add(twig,'#593b37',x,y+h*.19,z,0,0,0,.26,h*.56,.26);
-        kit.alpine.pine(b,x,y,z,h,i,X+x,Z+z);
+        if(i%5===1||i%7===3){
+          kit.alpine.grove(b,x,y,z,h/6.5,i,i%5===1,X+x,Z+z);
+        }else{
+          kit.alpine.pine(b,x,y,z,h,i,X+x,Z+z);
+        }
         b.add(stone,'#d2e3f1',x,y,z,0,i,0,1.56,.67,1.6);
       }
       // Dos saltos de hielo con estrías verticales, repisas nevadas y carámbanos.
@@ -200,6 +204,7 @@ globalThis.senda46=(()=>{
         const calm=still(),stride=1-.84*cos(q),walk=calm?0:Math.min(1,stride*.78);
         const beat=calm?0:sin(t*(i===1?7:4)),hop=i===1?max(0,beat)*walk:0;
         const breath=calm?0:sin(t*2.6+i);
+        if(i<3)traces.follow(g,X+u,Z+v,i+1);
         if(i<3)kit.alpine.tracks[i].set(X+u,Z+v,[1.36,.32,.65][i]);
         g.position.set(u,height(u,v)+(i===3?2.38:.32*hop+.038*beat*beat*walk),v);
         g.rotation.y=i===3?.38:Math.atan2(w*cos(phase),-d*sin(phase));
