@@ -905,11 +905,18 @@
     if (d > -5 && d < 30) q = Math.min(q, Math.abs(l) - 4.5);
     return q;
   }
+  const remanso=(()=>{
+    const p=RIO[38];return {x:p[0],z:p[1],nx:-p[4],nz:p[3],L:p[2]+5.5,count:0};
+  })();
   const BRI = (() => {
       const p = RIO[15];
       return { x: p[0], z: p[1], nx: -p[4], nz: p[3], L: p[2] + 5.5 };
     })(),
     puente = (x, z) => {
+      if(remanso.count===3&&Math.abs(x-remanso.x)<16){
+        const {nx,nz,L}=remanso,a=x-remanso.x,b=z-remanso.z,u=a*nx+b*nz;
+        if(Math.abs(a*nz-b*nx)<1.31&&Math.abs(u)<L)return .51+2.74*Math.cos(u*Math.PI/(2*L));
+      }
       if (x > -76 || x < -140) return 0;
       const a = x - BRI.x,
         b = z - BRI.z,
@@ -6912,6 +6919,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           'El cristal violeta se esconde al otro lado del río. Llévalo al aserradero para hacer un escritorio.']}
     ];
     GENTE.push(...locals);
+    ['Nela','Teo','Alba','Simón','Lía','Suri'].forEach((n,i)=>GENTE.push({
+      n,w:0,v:1.05+i*.09,say:[],q:{sk:['#a26043','#e6a16c','#cb835c'][i%3],h:i%2?'#40271c':'#602f21',st:['largo','bigote','colitas','corto','mono','lacio'][i],b:[1,.9+i*.03,1]},
+      R:{coat:{c:['#347966','#e57840','#915b9a','#386293','#d55072','#319591'][i],c2:'#fff0b7'},pant:{c:'#344966'},scarf:{c:'#f9b54e'}},
+      hat:{k:i%2?'gorra':'paja',c:i%2?'#a74832':'#e3ac5e',c2:'#ffe9a5'}
+    }));
     const WA = ['lago', 'hielo', 'puerto', 'mar', 'pirata', 'feria'];
     for (const [index, p] of GENTE.entries()) {
       p.g = p.k ? critter(p.k) : person(p.q, p.R, p.hat);
@@ -7057,7 +7069,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function folk(dt) {
       const t = sharedNow ? sharedNow()/1000 : U.time.value;
       for (const p of GENTE) {
-        const on = WA[p.w] === area && (!p.en || p.en === brv.en);
+        const on = WA[p.w] === area && (p.visitor===undefined||Math.floor(S.hour/4)%2===p.visitor%2) && (!p.en || p.en === brv.en);
         p.g.visible = on;
         if (!on) continue;
         const d = Math.hypot(pl.x - p.x, pl.z - p.z);
@@ -8401,11 +8413,28 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (DECO.retrato.si()) L.push(['retrato', -0.95, -4.4, 0, 2.9]);
       S.mu = L.map(([k, x, z, r, y]) => (y ? { k, x, z, r, y } : { k, x, z, r }));
     }
-    function wingMask(){return Object.keys(wingDefs).reduce((m,k,i)=>S.wings?.[k]?m|(1<<i):m,0)}
+    function wingMask(){
+      const mask=Object.keys(wingDefs).reduce((m,k,i)=>S.wings?.[k]?m|(1<<i):m,0);
+      return S.wideHome&&mask&&S.lot?.a==='lago'?mask|8:mask;
+    }
+    function sideRooms(L,mask){
+      if(!L||L.a!=='lago'||!(mask&8))return [];
+      return Object.keys(wingDefs).filter((_,i)=>mask&(1<<i)).slice(0,2).map((k,i)=>{
+        const offset=i?-3.62:3.62;
+        return {x:L.x+offset*Math.cos(L.r),z:L.z-offset*Math.sin(L.r),r:1.28,k,offset};
+      });
+    }
+    function canWiden(L,mask){
+      const decor=[...unpackYard(S.yard).keys()].map(key=>gridPoint(key));
+      return sideRooms(L,mask).every(q=>canStand(q.x,q.z)&&Math.abs(height(q.x,q.z)-height(L.x,L.z))<1.3&&
+        solids.every(o=>o===casaSol||o.wing||Math.hypot(o.x-q.x,o.z-q.z)>o.r+1.45)&&
+        [...decor,...S.gar.map(p=>[p.x,p.z])].every(([x,z])=>Math.hypot(x-q.offset,z)>1.95)&&
+        (area!=='lago'||Math.hypot(pl.x-q.x,pl.z-q.z)>1.78));
+    }
     function gridPoint(key){return [(key%23-11)*1.2,(Math.floor(key/23)-11)*1.2]}
     function unpackYard(str){
       const cells=new Map();
-      for(const row of (str||'').match(/[0-9a-z]{2}[pbvh]/g)||[])cells.set(parseInt(row.slice(0,2),36),row[2]);
+      for(const row of (str||'').match(/[0-9a-z]{2}[pbvhuf]/g)||[])cells.set(parseInt(row.slice(0,2),36),row[2]);
       return cells;
     }
     function casaMesh(w, t,mask=wingMask(),tiles='',plot=null) {
@@ -8504,8 +8533,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         P(box(0.035, 0.47, 0.035), w2, 2.355, 1.365, 3.716),
         P(box(0.163, 0.132, 0.041), '#f16e48', 2.424, 1.53, 3.721),
       );
-      // Crecer hacia arriba conserva el terreno y las plantas existentes.
+      // Las alas son opcionales para respetar las parcelas antiguas.
       const stories=Object.keys(wingDefs).filter((k,i)=>mask&(1<<i));
+      const wings=sideRooms(plot,mask);
+      stories.splice(0,wings.length);
       const lift=stories.length*1.85;
       for(const p of [...W,...wi])if(p.m.elements[13]>=2.84)p.m.elements[13]+=lift;
       stories.forEach((k,i)=>{
@@ -8525,11 +8556,28 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           }
         }
       });
+      for(const {offset:x,k} of wings){
+        const accent={dormitorio:'#c76b69',estudio:'#357988',invernadero:'#368867'}[k];
+        W.push(P(box(2.37,3.65,2.65),c,x,.63,0),P(box(2.65,.16,3.06),f,x,2.5,0,0,0,-Math.sign(x)*.26),
+          P(box(2.37,.23,2.74),w2,x,.22,0),P(box(1.64,1.47,.14),accent,x,1.46,1.35),
+          P(box(1.77,.12,.32),'#ffe0ac',x,.78,1.44),P(box(.09,1.3,.2),'#ffedbf',x,1.43,1.46));
+        for(const s of [-1,1]){
+          wi.push(P(box(.61,1.16,.14),'#fff',x+s*.36,1.47,1.41));
+          W.push(P(box(.13,2.5,.16),w2,x+s*1.1,1.13,1.32));
+        }
+      }
       if(plot&&tiles){
         const base=lotY(plot);
         for(const [key,type] of unpackYard(tiles)){
           const [x,z]=gridPoint(key),[wx,wz]=garAt({x,z},plot),y=height(wx,wz)-base+(plot.a==='puerto'?tide:0);
-          if(type==='p'||type==='b'){
+          if(type==='u'){
+            W.push(P(cyl(.53,.59,.36,12),'#b89a81',x,y+.16,z),P(cyl(.47,.47,.05,12),'#46bec6',x,y+.35,z),
+              P(cyl(.1,.15,.58,9),'#fae5bc',x,y+.57,z),P(cyl(.32,.14,.24,12),'#dbb996',x,y+.87,z),
+              P(ball(.13,8),'#87edf0',x,y+1.04,z));
+          }else if(type==='f'){
+            W.push(P(cyl(.07,.11,1.65,8),w2,x,y+.81,z),P(cone(.4,.32,8),'#27656a',x,y+2.18,z));
+            wi.push(P(cyl(.23,.18,.51,8),'#fff',x,y+1.82,z));
+          }else if(type==='p'||type==='b'){
             const tone=type==='p'?['#bab6ac','#d9d4c6']:['#bf7251','#dd9067'];
             for(const s of [-1,1])W.push(P(box(1.18,.24,.58),tone[s>0?1:0],x,y-.072,z+s*.3));
           }else{
@@ -8546,6 +8594,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let casaG = null;
     const casaSol = { x: 1e6, z: 1e6, r: 3.35 };
     solids.push(casaSol);
+    let sideSolids=[];
     const lotY = (L) => {
       let y = -1e9;
       for (const [a, b] of [
@@ -8635,7 +8684,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function rebuildNeighbors() {
       indexedSolids = -1;
-      for (const { g, sign, solid } of neighborHouses) {
+      for (const { g, sign, solid, sides } of neighborHouses) {
+        for(const o of sides){const j=solids.indexOf(o);if(j>=0)solids.splice(j,1)}
         const i = solids.indexOf(solid);
         if (i >= 0) solids.splice(i, 1);
         scene.remove(g);
@@ -8675,7 +8725,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         g.rotation.y = L.r;
         g.add(sign);
         scene.add(g);
-        neighborHouses.push({ id, name, g, sign, L, solid, y: g.position.y, door: lotDoor(L), placed: false });
+        neighborHouses.push({ id, name, g, sign, L, solid, sides:sideRooms(L,L.mask), y: g.position.y, door: lotDoor(L), placed: false });
       }
       updateNeighbors();
     }
@@ -8683,8 +8733,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       for (const p of neighborHouses) {
         const d = Math.hypot(pl.x - p.L.x, pl.z - p.L.z);
         // Si la casa acaba de llegar justo donde pisamos, dar tiempo a salir.
-        if (!p.placed && d > 3.85) {
-          solids.push(p.solid);
+        if (!p.placed && d > 3.85 && p.sides.every(o=>Math.hypot(pl.x-o.x,pl.z-o.z)>1.75)) {
+          solids.push(p.solid,...p.sides);
           p.placed = true;
         }
         p.g.visible = p.placed && area === p.L.a;
@@ -8699,6 +8749,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         casaG.traverse((o) => o.geometry && o.geometry.dispose());
         casaG = null;
       }
+      for(const o of sideSolids){const j=solids.indexOf(o);if(j>=0)solids.splice(j,1)}
+      sideSolids=[];
       casaSol.x = casaSol.z = 1e6;
       if (sharedParcels.length) rebuildNeighbors();
       if (!S.home || !S.lot) return;
@@ -8710,6 +8762,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       scene.add(casaG);
       casaSol.x = L.x;
       casaSol.z = L.z;
+      sideSolids=sideRooms(L,wingMask()).map(o=>({...o,wing:true}));
+      solids.push(...sideSolids);
       indexedSolids = -1;
     }
     /* Obra: la casa camina delante de ti y la dejas donde quieras */
@@ -8856,6 +8910,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         S.home = 1;
       }
       S.lot = { ...obra.L };
+      S.wideHome=false;
       migrateHome();
       const L = S.lot,
         gn = garMove();
@@ -21836,6 +21891,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       B = null;
     function context() {
       if(mine.active){[A,B]=mine.actions();return}
+      if(area==='lago'&&free()&&!panelOn&&!tut&&!task&&!passage&&!sailing){
+        const clue=journey.act();
+        if(clue){context1();B=A||B;A=clue;return}
+      }
       const job=area==='lago'&&!panelOn&&free()&&!tut&&!boatOn&&!task&&!drill&&!passage&&!sailing&&lakeWork.actions();
       if(job){
         [A,B]=job;
@@ -21871,6 +21930,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return;
       }
       context1();
+      if(area==='lago'&&free()&&!panelOn&&!tut&&!task&&!drill&&!sailing){
+        const help=friends.rodHelp(pl.x,pl.z);
+        if(help){if(!B)B=help;else if(!A||A.h)A=help}
+      }
       if(!B && !panelOn && canGesture() && tours.near(area,pl.x,pl.z)){
         B={l:islandGames[area][3]+' en pareja',f:()=>friends.openPairs()};
       }
@@ -22689,7 +22752,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       open(
         hd2('Mapa', 'map') +
-        (area==='lago'?'<button id="lakeMap" data-lake="open">Nivel 1 · Oficios del Lago</button>':'') +
+        (area==='lago'?'<div class="lakeDoors"><button id="lakeMap" data-lake="open">Oficios del Lago</button><button data-route="diary">La carta del farero</button></div>':'') +
         '<button id="wildMap" data-wild="open">Mundo vivo · '+livingWorld.season()+' · Ver encargos y fiestas</button>' +
           '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
           `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Por 300 monedas puedes construir en Isla del Lago, Isla Nevada o Puerto Marea.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
@@ -23054,6 +23117,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       failT = '';
       S.bag.push({ id: f.id, cm });
+      if(area==='lago'&&S.lake29)lakeWork.grow();
       friends.catchFish(cm,f.id);
       const discovery=neu&&f.bait&&f.boss;
       if(discovery)S.coins+=750;
@@ -23184,7 +23248,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           if (F.M) toast(({ reina: 'La Reina', marlin: 'El Marlín' }[F.fish.id] || 'El Abuelo') + ' cambia de táctica');
           F.M = M;
         }
-        if (reelPhys(F, hold, dt, {k:R.k*(upgraded(0)?.9:1),reel:R.reel*(upgraded(1)?1.12:1)})) {
+        const help=F.assist||0;
+        if (reelPhys(F, hold, dt, {k:R.k*(upgraded(0)?.9:1)*(1-.08*help),reel:R.reel*(upgraded(1)?1.12:1)*(1+.1*help)})) {
           splash(F.x, F.z, 9, 1);
           plop(0.25);
         }
@@ -23278,9 +23343,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         l = 1;
       }
       if (boatOn) {
-        const sp = S.oars ? 8.5 : 5.4;
+        const kayak=area==='lago'&&S.farero?.kayak&&!G;
+        const sp = (S.oars ? 8.5 : 5.4)*(kayak?1.24:1);
         bt0.v += (iy * sp * (iy < 0 ? 0.45 : 1) - bt0.v) * (1 - Math.exp(-dt * 1.1));
-        bt0.yaw -= ix * dt * 1.15 * (0.55 + 0.45 * Math.min(1, Math.abs(bt0.v) / 3));
+        bt0.yaw -= ix * dt * (kayak?1.6:1.15) * (0.55 + 0.45 * Math.min(1, Math.abs(bt0.v) / 3));
         let nx = bt0.x + Math.sin(bt0.yaw) * bt0.v * dt,
           nz = bt0.z + Math.cos(bt0.yaw) * bt0.v * dt,
           s = Math.sign(bt0.v) || 1,
@@ -23340,8 +23406,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
         runT = l > 0.6 ? runT + dt : 0;
         const run = keys.shift || (l > 0.93 && stick.on) || (runT > 0.75 && area !== 'casa'),
-          sp = l * (run ? 7.4 : 4.3);
-        pl.v += (sp * (onIce ? 1.12 : 1) - pl.v) * (1 - Math.exp(-dt * (onIce ? 2.4 : 11)));
+          sp = l * (run ? 7.4 : 4.3) * (area==='hielo'&&S.farero?.kit.coat?1.1:
+              area==='lago'&&pl.y>4&&S.farero?.kit.boots?1.12:1);
+        pl.v += (sp * (onIce ? 1.12 : 1) - pl.v) * (1 - Math.exp(-dt * (onIce ? (S.farero?.kit.boots?5.4:2.4) : 11)));
         if (l > 0.05) {
           const wx = -Math.sin(cy) * iy + Math.cos(cy) * ix,
             wz = -Math.cos(cy) * iy - Math.sin(cy) * ix;
@@ -23433,6 +23500,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const t = U.time.value,
         g = ground(pl.x, pl.z),
         by = waterY(bt0.x, bt0.z);
+      if(boat.visible)paintHull(boat,area==='lago'&&S.farero?.kayak&&!G?6:crewWorld.paint());
       boat.position.set(bt0.x, by - 0.02, bt0.z);
       boat.rotation.set(Math.sin(t * 1.1) * 0.025 - bt0.v * 0.008, bt0.yaw, Math.sin(t * 1.4) * 0.035);
       oars.forEach((o, i) => {
@@ -24129,7 +24197,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     };
     const gridKey=(x,z)=>Math.round(x/1.2)+11+23*(Math.round(z/1.2)+11);
     const packYard=cells=>Array.from(cells,([n,t])=>n.toString(36).padStart(2,'0')+t).join('');
-    const surf={h:'Cerca horizontal',v:'Cerca vertical',p:'Losas',b:'Ladrillos'};
+    const surf={h:'Cerca horizontal',v:'Cerca vertical',p:'Losas',b:'Ladrillos',u:'Fuente',f:'Farol de jardín'};
     let movingPlant=null,previousTiles=null;
     function yard(){
       view='yard';movingPlant=null;previousTiles=null;
@@ -24158,7 +24226,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function paintGrid(note=''){
       const cells=unpackYard(S.yard),tool=$('yardTool').value,plants=new Map(S.gar.map(o=>[gridKey(o.x,o.z),o]));
-      const labels={p:'▦',b:'▤',h:'═',v:'║'};
+      const labels={p:'▦',b:'▤',h:'═',v:'║',u:'⛲',f:'🏮'};
       const erase=tool==='erase';
       $('eraseTile').setAttribute('aria-pressed',String(erase));
       $('eraseTile').textContent=erase?'Dejar de quitar':'Quitar adornos';
@@ -24228,6 +24296,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             const action=here?(read?'<strong>Estás aquí</strong>':btn('decorate','Decorar')):available?btn('go-'+k,'Entrar'):btn('buy-'+k,'Ampliar · '+spec.cost,S.coins<spec.cost);
             html+=`<article>${roomArt(k)}<div><b>${spec?.name||'Sala principal'}</b><small>${available?(here?'Estás aquí · ':'')+(k==='main'?rooms.mu:rooms.wings[k].mu).length+' muebles':guide[k]}</small>${action}</div></article>`;
           }
+          if(!read&&S.lot?.a==='lago'&&wingMask())html+=btn('widen',S.wideHome?'Volver a pisos':'Extender a los lados');
           if(area==='casa')html+=btn('leave',read?'Salir de visita':'Salir de casa');
         }
       }else if(tab==='garden'){
@@ -24262,6 +24331,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function lifeAction(key){
       if(view==='yard'&&key==='returnGarden')return life('garden');
       if(view!=='life')return;
+      if(key==='widen'&&!visit&&S.home&&S.lot?.a==='lago'&&wingMask()){
+        if(!S.wideHome&&!canWiden(S.lot,wingMask()|8))return life('rooms','Deja libres los costados de la casa. Revisa las plantas, las cercas y tu posición.');
+        S.wideHome=!S.wideHome;showCasa();save();return life('rooms','Nueva distribución exterior');
+      }
       if(key==='yard'&&S.home&&S.lot)return yard();
       if(['rooms','garden','pets'].includes(key))return life(key);
       const [op,k]=key.split('-');
@@ -24292,6 +24365,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const w=wingDefs[k];if(S.coins<w.cost)return;
         S.coins-=w.cost;
         (S.wings??={})[k]={floor:w.floor,wall:w.wall,mu:w.items.map(([k,x,z])=>({k,x,z,r:0}))};
+        if(S.wideHome&&!canWiden(S.lot,wingMask()))S.wideHome=false;
         showCasa();if(area==='casa')buildHome();save();return life('rooms',w.name+' disponible · '+S.coins+' monedas');
       }
       if(op==='go'&&!communal()&&(S.home||visit)&&(k==='main'||residence().wings?.[k])){
@@ -24709,9 +24783,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
     });
     $('sheet').addEventListener('click', (e) => {
-      const b = e.target.closest('button,[data-go]');
+      const b = e.target.closest('button,[data-go],[data-route]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if(d.route&&area==='lago'){
+        if(d.route==='diary'){
+          following='';friendGuide.hidden=true;lakeWork.stop();livingWorld.action('stop');return journey.panel();
+        }
+        return journey.action(d.route);
+      }
       if(d.lake==='open')return openLake();
       if(view==='lake'&&d.lake)return lakeWork.action(d.lake);
       if(d.wild==='open')return openWorld();
@@ -25387,6 +25467,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       leafMat,hojaMat,hojas,people:GENTE,PZ,PX,ip,pl,nad,cam,state:()=>S,
       clock:()=>sharedNow?.()??Date.now(),save,toast,tone,still:()=>still});
     function openWorld(){
+      journey.stop();
       lakeWork.stop();
       view='wild';
       open(hd2('Mundo vivo')+livingWorld.panel());
@@ -25414,9 +25495,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     if(roads.kitchen.length)assignPath(GENTE[1],roads.kitchen);
     assignPath(locals[0],roads.ranch.slice(2,-2));
     assignPath(locals[1],roads.mill.slice(2,-2));
-    const mine=makeLakeMine({T,hero,scene,rod,keys,stick,tone,still:()=>still,
+    const mine=makeLakeMine({post:m=>friends.pairSend(m),reinforced:()=>S.farero?.kit.axe,T,hero,scene,rod,keys,stick,tone,still:()=>still,
       walk:(dt,speed)=>{pl.v=speed*4;pl.ph+=speed*dt*11;pose0(dt);pl.v=0}});
-    const lakeWork=makeLakeWork({field:lakeSites,mine,focus:k=>{
+    const lakeWork=makeLakeWork({field:lakeSites,mine,cook:(...args)=>tours.localDish(...args),
+      pair:()=>friends.openPairs(),focus:k=>{
       if(still)return;
       centerTime=.5;centerYaw=lakeSites.sites[k].g.rotation.y;dragT=2;
     },get:()=>S,save:()=>{save();goal()},toast,tone,close,sites:lakeSites.sites,pl,cam,
@@ -25425,7 +25507,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         $('bFriends').click();
         if($('rooms').open&&!$('crewRoom').hidden){$('barter').open=true;$('barter').scrollIntoView({block:'center'})}
       }});
+    MT=1;
+    const journey=makeLakeJourney({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,pl,cam,
+      bridge:remanso,shared:()=>friends.bridge(),share:n=>friends.pairSend({type:'journal',op:'bridge',n}),
+      PZ,cuP,RIO,ISL,CAMP,people:GENTE,roster:()=>friends.roster(),state:()=>S,
+      save:()=>{save();goal()},toast,tone,still:()=>still,close,level:()=>lvl,
+      open:h=>{view='journey';open(hd2('La carta del farero')+h)},track:k=>lakeWork.action('track-'+k)});
+    MT=0;
     function openLake(){
+      journey.stop();
       if(area!=='lago'||boatOn||passage||G||F||seat||obra||busy||viaje||tut||task||sailing||mode!=='play'){
         if(panelOn)close();
         return toast('Ve a pie a la Isla del Lago para empezar');
@@ -25691,6 +25781,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const a=S.album[f.id];
         S.album[f.id]={...(a && cm<=a.max?a:{}),n:(a?.n||0)+1,max:Math.max(cm,a?.max||0)};
         S.bag.push({id:f.id,cm});
+        if(area==='lago'&&S.lake29)lakeWork.grow();
         save();goal();
         splash(bt0.x,bt0.z,12,1);plop(.45);
         toast('¡Pesca en equipo! Cada uno recibe '+f.n+' de '+cm+' cm.',6);
@@ -25721,10 +25812,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     const finishes=['#ff6a4d','#16afa9','#f5b731','#b692db','#348466','#345582'];
     const hulls=[boat.children[0]];
+    function kayakHull(){
+      const parts=[];
+      for(let j=-12;j<=12;j++){
+        const z=j*.22,t=j/12,r=.72*(1-t*t)+.075,y=.23+.27*t*t;
+        parts.push(P(box(2*r,.23,.24),'#198e8a',0,y-.12,z));
+        for(const s of [-1,1])parts.push(P(box(.102,.28,.24),'#ffb947',r*s,y+.09,z),
+          P(box(.11,.062,.24),'#fff4c2',r*s,y+.24,z));
+        if(Math.abs(j)>7)parts.push(P(box(2*r,.22,.24),'#f57542',0,y+.1,z));
+      }
+      return mk(parts,0);
+    }
     function paintHull(model,index){
-      if(!Number.isInteger(index)||!finishes[index])index=0;
+      if(index!==6&&(!Number.isInteger(index)||!finishes[index]))index=0;
       if(model.userData.finish===index)return;
-      hulls[index] ||= hull(finishes[index],'#fff6dc');
+      hulls[index] ||= index===6?kayakHull():hull(finishes[index],'#fff6dc');
       const old=model.children[0],part=hulls[index].clone();
       model.remove(old);
       model.add(part);
@@ -25788,7 +25890,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       omen.rotation.z=.28*Math.cos(2*a);
       if(omen.position.y>.35)wake(omen.position.x,omen.position.z,-a,3,omen.userData,U.time.value);
     }
-    const tours=makeIslandGames({T,scene,ground,still,toast,now:()=>friends.now(),
+    const shoreCam=new T.PerspectiveCamera(52,1,.1,1400);
+    const tours=makeIslandGames({T,scene,ground,still,toast,backdrop:renderer=>{
+      shoreCam.aspect=innerWidth/innerHeight;shoreCam.updateProjectionMatrix();
+      shoreCam.position.set(14,4.2,PZ-8);shoreCam.lookAt(-7,-8,-43);
+      sky.position.copy(shoreCam.position);renderer.render(scene,shoreCam);
+    },now:()=>friends.now(),
       spots:{lago:[-3.5,PZ+3],hielo:[ENTRY.x+3.6,ENTRY.z-8],puerto:[PARR.x+3.6,PARR.z-2],
         pirata:[3.5,PTZ+63],feria:[-3.5,FZ+94],mar:[-2.4,MZ+3]},
       post:m=>friends.pairSend(m),
@@ -25811,7 +25918,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       poleState:()=>[activeRod(),rod.visible?(rod.parent===aR?2:1):0,
         Math.round(clamp(bend,-1,3)*20),upgraded(2)?1:0],
       wing:()=>wing,enterRefuge,syncRefuge,
-      tours,roomIdentity:app.roomIdentity,photos:()=>FOTOS,
+      assist(n){if(area==='lago'&&F?.st==='reel'){F.assist=n;toast('¡Te ayudan con la caña! · '+n+' de 3')}},
+      assistReward(){S.coins+=12;save();goal();toast('¡Pesca en equipo! +12 monedas')},
+      tours,mine,roomIdentity:app.roomIdentity,photos:()=>FOTOS,
       myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,stopNet,netUpdate,
       canGesture,
       contacts:()=>S.friendBook||{},
@@ -25848,7 +25957,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
       vessel(){
         if(!boatOn||passage||G||!['lago','puerto'].includes(area))return null;
-        return [bt0.x,bt0.z,bt0.yaw,bt0.v,bt0.row%TAU,this.paint()].map(n=>Math.round(n*100)/100);
+        return [bt0.x,bt0.z,bt0.yaw,bt0.v,bt0.row%TAU,area==='lago'&&S.farero?.kayak?6:this.paint()].map(n=>Math.round(n*100)/100);
       },
       pilot:()=>passage?.id||'',
       canJoin:a=>a===area&&!boatOn&&!tut&&!nad.on&&!sailing&&!seat,
@@ -26053,8 +26162,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       friends.step(dt,area,mode);
       guideStep();
       livingWorld.step(area,mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!drill&&!fer.g&&!fer.ride&&!pir.du&&!dig&&!passage&&!boatOn&&!seat&&!sailing,U.time.value);
+      if($('bLake').hidden!==(area!=='lago'))$('bLake').hidden=area!=='lago';
+      journey.step(area==='lago'&&mode==='play',!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!seat&&!sailing&&!drill&&!passage&&$('wildGuide').hidden&&friendGuide.hidden,boatOn,U.time.value);
       lakeSites.step(area==='lago'&&mode!=='title',U.time.value);
-      lakeWork.step(area==='lago'&&mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!passage&&!boatOn&&!seat&&!sailing&&$('wildGuide').hidden&&friendGuide.hidden,panelOn&&view==='lake',U.time.value);
+      lakeWork.step($('journeyGuide').hidden&&area==='lago'&&mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!passage&&!boatOn&&!seat&&!sailing&&$('wildGuide').hidden&&friendGuide.hidden,panelOn&&view==='lake',U.time.value);
       if (mode !== 'title' && mode !== 'foto' && mode !== 'edit') hud(dt);
       music(dt);
     }

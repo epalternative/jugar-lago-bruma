@@ -8,7 +8,7 @@ const islandGames={
   feria:['Festival de chispas','Color','Lanzamiento','Fuegos'],
   mar:['Regata del faro','Timón','Velas','Vela']
 };
-function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}){
+function makeIslandGames({T,scene,spots,ground,backdrop,still,now,post,award,pause,toast}){
   const $=id=>document.getElementById(id),pi=Math.PI;
   const coral=0xf76448, sun=0xffca4d,sea=0x18adac,ink=0x153d49,cream=0xfff3ca,wood=0xab5735,blue=0x367ad9;
   const mats=new Map(),geo={
@@ -186,46 +186,104 @@ function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}
   const light=new T.DirectionalLight(0xffefbe,2.25);light.position.set(4,10,7);stage.add(light);
   const root=group(stage);
   let animate;
+  // Mesa de primer plano sobre la vista real del Lago. Las coordenadas proyectadas
+  // sirven tanto para arrastrar alimentos como para tocarlos directamente.
+  let solo=null,trays=[],spoon,bowl,drag=null,flight=null;
+  function cookTable(){
+    stage.background=null;
+    lens.position.set(0,9,12);lens.lookAt(0,1.1,0);
+    const oak=0xc78249,butter=0xffdc96;
+    for(let j=-3;j<=8;j++){
+      box(root,j%2?oak:0xd69756,0,-.18,j*.82,48,.34,.8);
+      for(let i=0;i<5;i++)box(root,0xb56d42,Math.sin(i*9+j)*6,.001,j*.82+i*.095- .22,.5+i*.14,.009,.014);
+    }
+    for(const s of [-1,1]){
+      box(root,0x265c60,s*3.25,.015,1,1.32,.03,7);
+      for(let i=-2;i<=2;i++)box(root,i%2?cream:0xd56442,s*3.25+i*.25,.04,1,.066,.02,7);
+      lantern(root,s*3.06,.2,-1.72);
+      const plant=group(root,s*2.33,.1,-2.22);
+      cyl(plant,0xbe6043,0,.4,0,.8,.77);
+      cyl(plant,0xe89360,0,.78,0,.92,.16);
+      for(let j=0;j<7;j++){
+        const a=j*2.4,stem=group(plant);stem.rotation.y=a;
+        orb(stem,j%2?0x5f9952:0x90bb59,.22,.99+j*.048,0,.45,.85,.23).rotation.z=-.72;
+        if(j%2)orb(stem,butter,.34,1.43,.1,.19);
+      }
+    }
+    const fire=group(root,0,.13,-.7);fire.scale.setScalar(1.42);
+    cyl(root,0x80472d,0,.06,-.7,3.22,.14);
+    cyl(root,butter,0,.145,-.7,3,.045);
+    pot(fire);
+    for(const y of [.29,.76])cyl(fire,0xb56d43,0,y,0,1.69,.055);
+    bowl=orb(fire,solo?butter:0xf48d39,0,1.056,0,1.52,.08,1.52);
+    spoon=group(fire,0,1,0);
+    box(spoon,wood,.39,.57,0,.115,1.51,.12).rotation.z=-.46;
+    orb(spoon,oak,.68,1.18,0,.145,.2,.14);
+    const names=solo?solo.items:['Tomate','Maíz','Hierbas'];
+    trays=names.map((name,i)=>{
+      const x=(i-(names.length-1)/2)*1.74,z=1.53;
+      cyl(root,0x935033,x,.11,z,1.56,.21);
+      cyl(root,cream,x,.23,z,1.5,.09);
+      const rim=shape(root,'ring',sea,x,.29,z,1.38,1.38,.46);rim.rotation.x=pi/2;
+      const g=group(root,x,.32,z);
+      const c={Tomate:coral,Manzana:0xe44a32,Pera:0xb2c746,Huevo:cream,Fresa:0xdf3948,Pimiento:0xef792e}[name];
+      if(name==='Maíz'){
+        for(let a=0;a<6;a++)for(let b=0;b<5;b++)orb(g,b%2?sun:butter,(a-2.5)*.145,.24+.16*Math.cos(b*1.25),.16*Math.sin(b*1.25),.18);
+        for(const s of [-1,1])orb(g,0x7eab44,0,.11,s*.2,1.1,.14,.23);
+      }else if(name==='Hierbas'){
+        for(let j=0;j<9;j++){
+          const leaf=group(g);leaf.rotation.y=j*2.4;
+          orb(leaf,j%2?0x78bc49:0x409652,.25,.21,0,.62,.17,.33).rotation.z=.5;
+        }
+      }else if(name==='Leche'){
+        cyl(g,cream,0,.38,0,.66,.76);cyl(g,sea,0,.72,0,.69,.1);
+        shape(g,'ring',cream,.33,.47,0,.53,.55,.8);
+      }else if(name==='Zanahoria'){
+        cone(g,0xff7621,0,.24,0,.52,1.1).rotation.z=pi/2;
+        orb(g,0x659d35,.48,.36,0,.37,.28,.25);
+      }else{
+        orb(g,c||coral,0,.36,0,.81,name==='Huevo'?.94:.73,.78);
+        if(name!=='Huevo'){
+          if(name==='Pera')orb(g,c,0,.68,0,.51);
+          cyl(g,wood,0,.73,0,.068,.31);
+          orb(g,0x669b3f,.15,.84,0,.43,.1,.23).rotation.z=.36;
+        }
+      }
+      return {g,x,z,rim};
+    });
+    const steam=Array.from({length:7},()=>orb(root,cream,0,0,0,.2));
+    const bits=Array.from({length:12},(_,i)=>orb(fire,[coral,sun,0x7bb341][i%3],0,1.09,0,.155,.09,.13));
+    animate=(q,t)=>{
+      const elapsed=flight?(now()-flight.at)/680:2;
+      const turn=drag?.angle??t*1.5;
+      spoon.rotation.y=turn;
+      bits.forEach((m,i)=>{
+        m.visible=q.step>0||q.n>0;
+        const a=i*2.4+turn*.56,r=.22+i%4*.113;
+        m.position.set(Math.cos(a)*r,1.09+.022*Math.sin(t*3+i),Math.sin(a)*r);
+      });
+      trays.forEach(({g,x,z,rim},i)=>{
+        const flying=flight?.i===i&&elapsed<1&&!still;
+        const f=flying?elapsed:0;
+        if(drag?.i!==i)g.position.set(x*(1-f),.32+1.35*f+Math.sin(f*pi)*1.96,z-2.2*f);
+        g.scale.setScalar(flying?1-f*.9:1);
+        g.visible=flying||!solo||!solo.used.includes(i);
+        rim.material=mats.get((solo?!solo.used.includes(i):!index&&q.step<2)?sea:cream);
+      });
+      steam.forEach((m,i)=>{const a=(i*.2+t*.32)%1;m.position.set(Math.sin(i*3+t)*.51,1.76+a*1.75,-.8);m.scale.setScalar((1-a)*.26)});
+    };
+  }
   function build(k){
     root.clear();
     stage.background=new T.Color({lago:0xf7bd76,hielo:0x9edaf0,puerto:0x087898,pirata:0x318e96,feria:0x243260,mar:0x8bded9}[k]);
     lens.position.set(0,k==='pirata'?15:k==='hielo'?9:5.2,12);
     lens.lookAt(0,1,0);
     const floor=(color,y=0)=>box(root,color,0,y-.2,0,100,.4,110);
-    if(k==='lago'||k==='pirata'){
+    if(k==='pirata'){
       for(let i=0;i<32;i++)orb(root,0x6ecac0,(i*3.7%19)-9,.018,(i*5.71%18)-11,.38+i%4*.18,.026,.12);
     }
     if(k==='lago'){
-      floor(0x458782);
-      for(const s of [-1,1]){
-        lantern(root,s*3.18,1.46,-3.3);
-        orb(root,0x618d56,s*5,.16,-7.4,6,.89,3.4);
-        for(let j=0;j<4;j++)pine(root,s*(3.3+j),-7.3+.4*Math.sin(j),1.2+.4*Math.sin(j*4));
-      }
-      for(let i=-6;i<=6;i++)box(root,i%2?0xbc7042:0xda9057,i*.82,.1,0,.8,.22,8);
-      const fire=group(root,0,.3,0);fire.scale.setScalar(1.5);pot(fire);
-      const spoon=group(fire,0,1,0);box(spoon,wood,.38,.58,0,.13,1.38,.13).rotation.z=-.48;
-      const chef=figure(root,coral),cook=figure(root,sea);
-      for(const g of [chef,cook]){
-        cyl(g,cream,0,1.43,0,.6,.35);
-        for(let j=-1;j<=1;j++)orb(g,cream,j*.22,1.6,0,.43);
-        box(g,cream,0,.57,.296,.49,.49,.07);
-      }
-      chef.position.set(-2,.25,0);cook.position.set(2,.25,0);
-      chef.rotation.y=.8;cook.rotation.y=-.8;
-      const veg=[coral,sun,0x75bb48].map((c,i)=>orb(root,c,i-1,.5,1.62,.6));
-      for(const m of veg)cyl(root,cream,m.position.x,.23,1.62,.9,.095);
-      veg[1].scale.set(.42,.73,.42);
-      veg[2].scale.set(.24,.75,.48);
-      veg[2].rotation.z=.55;
-      orb(veg[0],0x29774d,0,.47,0,.56,.16,.52);
-      const steam=Array.from({length:6},()=>orb(root,cream,0,0,0,.2));
-      animate=(p,t)=>{
-        spoon.rotation.y=t*2.6;
-        chef.rotation.z=.08*Math.sin(t*3);cook.rotation.z=-chef.rotation.z;
-        veg.forEach((m,i)=>m.position.y=.5+(p.target[p.step]===i?.28+.09*Math.sin(t*4):0));
-        steam.forEach((m,i)=>{const a=(i*.2+t*.42)%1;m.position.set(Math.sin(i*3+t)*.6,1.9+a*1.8,0);m.scale.setScalar((1-a)*.37)});
-      };
+      cookTable();
     }else if(k==='hielo'){
       floor(0xd9f6fc);
       for(const i of [-1,0,1]){
@@ -360,21 +418,67 @@ function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}
     b.type='button';b.dataset.move=i;b.onclick=()=>move(i);
     $('pairKeys').append(b);return b;
   });
+  const screen=v=>{
+    const q=v.clone().project(lens);
+    return [(1+q.x)*innerWidth/2,(1-q.y)*innerHeight/2];
+  };
+  dialog.onpointerdown=e=>{
+    if(p?.area!=='lago'||e.target.closest('button')||drag)return;
+    const [cx,cy]=screen(bowl.getWorldPosition(new T.Vector3()));
+    const unit=innerHeight/(lens.top-lens.bottom);
+    const i=trays.findIndex(({x,z})=>{
+      const [a,b]=screen(new T.Vector3(x,.53,z));
+      return Math.hypot(a-e.clientX,b-e.clientY)<Math.max(24,.9*unit);
+    });
+    if(i===-1&&Math.hypot(cx-e.clientX,cy-e.clientY)>unit*2)return;
+    drag={i,cx,cy,unit,id:e.pointerId,angle:0};dialog.setPointerCapture(e.pointerId);
+  };
+  dialog.onpointermove=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const {i,cx,cy,unit}=drag;
+    if(i<0)drag.angle=Math.atan2(cy-e.clientY,e.clientX-cx);
+    else trays[i].g.position.set((e.clientX-cx)/unit,1.64,-.7+(e.clientY-cy)/(unit*.6));
+  };
+  dialog.onpointerup=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const {i}=drag;drag=null;
+    if(i<0&&(solo?solo.used.length===solo.items.length:index===1))move(0);
+    else if(i>=0&&(solo?solo.used.length<solo.items.length:index===0))move(i);
+  };
+  dialog.onpointercancel=()=>{drag=null};
+  function localDish(name,items,finish){
+    if(p)return;
+    solo={items,used:[],finish};
+    index=0;flight=drag=null;lastTap=noticeUntil=0;
+    p={area:'lago',step:0,n:0,at:now(),start:now(),end:Number.MAX_SAFE_INTEGER,target:[],moves:[]};
+    $('pairTitle').textContent=name;$('pairRoles').textContent='Cocina del Lago';
+    pause(true);build('lago');dialog.showModal();update();
+  }
   function move(value){
     if(!p||buttons[value].disabled||now()-lastTap<150)return;
     lastTap=now();
+    if(solo){
+      if(p.step<solo.items.length){
+        if(solo.used.includes(value))return;
+        solo.used.push(value);p.step++;flight={i:value,at:now()};
+      }else if(p.step++>solo.items.length){
+        const done=solo.finish;end('dish');done();return;
+      }
+      update();return;
+    }
     post({type:'pairMove',key:p.key,seq:p.seq,round:p.n,value});
   }
   function end(result='left'){
     if(!p)return;
-    p=null;
+    p=solo=flight=drag=null;
     dialog.close();
     pause(false);
+    if(result==='dish')return;
     if(result==='won')award();
     else toast(result==='time'?'Se acabó el tiempo. Pueden intentarlo de nuevo.':'Actividad terminada. Volvieron a la isla.',4);
   }
   function quit(){
-    if(p)post({type:'pairLeave',key:p.key});
+    if(p&&!solo)post({type:'pairLeave',key:p.key});
     end();
   }
   $('pairQuit').onclick=quit;
@@ -389,6 +493,7 @@ function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}
   function receive(m){
     const q=m.pair;
     if(m.result){if(p?.key===q.key)end(m.result);return}
+    if(solo)end();
     if(!p){
       index=m.index;
       const [name,...roles]=islandGames[q.area];
@@ -403,6 +508,7 @@ function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}
       feedback=p.miss!==q.miss?'¡Casi! −2,5 s':'¡Muy bien!';
       noticeUntil=now()+600;
     }
+    if(q.area==='lago'&&q.step&&p&&q.step>p.step)flight={i:q.target[q.step-1],at:now()};
     p=q;update();
   }
   const labels={
@@ -417,17 +523,21 @@ function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}
     if(!p)return;
     const t=now(),left=Math.max(0,Math.ceil((p.end-t)/1000)),age=(t-p.at)/1000;
     if(t>p.end+1000){post({type:'pairLeave',key:p.key});end('time');return}
-    const a=labels[p.area],choices=a[index]||a[0],x=p.target[0],y=p.target[1];
+    const a=labels[p.area];let choices=a[index]||a[0],x=p.target[0],y=p.target[1];
     let msg='',ready=true;
     const locked=p.step&(1<<index);
     switch(p.area){
       case 'lago':
-        if(p.step<2){
-          msg=(index?'Preparando · ':'Añade ')+a[0][p.target[p.step]]+' ('+(p.step+1)+'/2)';
+        if(solo){
+          const n=solo.items.length;
+          choices=p.step<n?solo.items:[p.step===n?'Mezclar':'Servir'];
+          msg=p.step<n?'Toca o arrastra los ingredientes a la olla':p.step===n?'Gira la cuchara sobre la olla':'¡A la mesa!';
+        }else if(p.step<2){
+          msg=index?'Tu pareja elige los ingredientes':'Combina dos ingredientes a tu gusto';
           ready=!index;
         }else{
-          msg=age<1.5?'Calentando…':age<=6?(index?'¡Sirve ahora!':'Esperando que sirvan…'):'Se enfrió · pulsa Servir para repetir';
-          ready=index===1 && age>=1.5;
+          msg=index?'Remueve la sopa y sirve cuando quieras':'Tu pareja está sirviendo la sopa';
+          ready=index===1;
         }
         break;
       case 'hielo':
@@ -452,15 +562,15 @@ function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}
         break;
     }
     if(t<p.at){ready=false;msg=t<p.start?'Empieza en '+Math.ceil((p.start-t)/1000):'Siguiente ronda…'}
-    if(t<noticeUntil)msg=feedback;
-    const score=p.n+' / '+p.total+'   ·   '+Math.min(90,left)+' s   ·   +40 monedas';
+    if(t<noticeUntil&&p.area!=='lago')msg=feedback;
+    const score=p.area==='lago'?(solo?'Preparación · '+p.step+' / '+(solo.items.length+1):'Servicio '+(p.n+1)+' de 3  ·  +40 monedas por persona'):p.n+' / '+p.total+'   ·   '+Math.min(90,left)+' s   ·   +40 monedas';
     if($('pairScore').textContent!==score)$('pairScore').textContent=score;
     if($('pairPrompt').textContent!==msg)$('pairPrompt').textContent=msg;
     buttons.forEach((b,i)=>{
       const label=choices[i]||'';
       if(b.textContent!==label)b.textContent=label;
       b.hidden=!label;
-      b.disabled=!ready||!label||!left;
+      b.disabled=!ready||!label||!left||!!(solo&&p.step<solo.items.length&&solo.used.includes(i));
       b.classList.toggle('picked',p.moves[index]===i && ['hielo','feria','mar'].includes(p.area));
     });
     animate(p,still?0:(t-p.start)/1000,Math.max(0,age));
@@ -469,13 +579,17 @@ function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}
     if(!p)return false;
     update();if(!p)return false;
     const ratio=innerWidth/innerHeight;
-    const h=Math.max(5.45,4.2/ratio);
-    const offset={pirata:-1.05,lago:-.25,hielo:.14,puerto:.15,feria:.48,mar:.52}[p.area];
+    const h=p.area==='lago'?Math.max(4.6,3.08/ratio):Math.max(5.45,4.2/ratio);
+    const offset={pirata:-1.05,lago:.18,hielo:.14,puerto:.15,feria:.48,mar:.52}[p.area];
     lens.left=-h*ratio;lens.right=h*ratio;lens.top=h+offset;lens.bottom=-h+offset;
     lens.updateProjectionMatrix();
-    renderer.render(stage,lens);
+    if(p.area==='lago'){
+      backdrop(renderer);
+      const clear=renderer.autoClearColor;renderer.autoClearColor=false;
+      try{renderer.render(stage,lens)}finally{renderer.autoClearColor=clear}
+    }else renderer.render(stage,lens);
     return true;
   }
-  return {receive,draw,landmark,end,active:()=>!!p,
+  return {localDish,receive,draw,landmark,end,active:()=>!!p,
     near:(a,x,z)=>spots[a] && Math.hypot(x-spots[a][0],z-spots[a][1])<4.8};
 }

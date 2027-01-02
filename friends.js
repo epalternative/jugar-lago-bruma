@@ -332,7 +332,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   function updateRadio(){
     const t=now(), inRoom=dialog.open;
-    if(world.tours.active()||world.campaign.active()){radio.hidden=true;return}
+    if(world.mine.active||world.tours.active()||world.campaign.active()){radio.hidden=true;return}
     if(pairOffer && (pairOffer.until<=t || !peers.has(pairOffer.id)||$('silentRoom').checked))pairOffer=null;
     if(danceOffer && (danceOffer.until<=t || !peers.has(danceOffer.id) || $('silentRoom').checked))danceOffer=null;
     for(const [id,msg] of signals)if(msg.until<=t || !peers.has(id) || $('silentRoom').checked)signals.delete(id);
@@ -523,6 +523,10 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='assistReel')return world.assist(m.count);
+    if(m.type==='assisting')return toast('¡Línea reforzada! Si sale el pez recibirás 12 monedas.');
+    if(m.type==='reelReward')return world.assistReward();
+    if(m.type==='tunnel')return world.mine.receive(m,peers.get(m.id)?.g);
     if(m.type==='refuge'){
       if(m.enter&&dialog.open&&!visiting()&&playing()){
         closeForDance(()=>{if(ready&&!world.enterRefuge(m.house))toast('Termina tu actividad para entrar al refugio')});
@@ -1066,7 +1070,13 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
-  return {step,sharePhoto:journal.share,action:arenaAction,quitArena,openPairs,pairSend:post,
+  return {step,bridge:journal.bridge,
+    rodHelp(x,z){
+      if(!ready||participant())return null;
+      for(const [id,p] of peers)if(p.cast?.[0]==='reel'&&p.data[0]==='lago'&&Math.hypot(x-p.data[1],z-p.data[3])<8)
+        return {l:'Ayudar a pescar',f:()=>post({type:'assistReel',to:id})};
+      return null;
+    },sharePhoto:journal.share,action:arenaAction,quitArena,openPairs,pairSend:post,
     locationId,refuge:msg=>post({type:'refuge',...msg}),
     now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
@@ -1087,6 +1097,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       }
     },
     catchFish(cm,species){
+      if(ready&&!participant())post({type:'reelLanded'});
       if(['pesca','tallas','variedad'].includes(match?.kind) && participant() && match.start && now()>=match.start && now()<match.end)
         post({type:'catch',key:match.key,cm,species});
     },

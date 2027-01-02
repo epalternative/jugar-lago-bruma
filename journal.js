@@ -238,6 +238,6 @@ function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,myG
     toast('Tu amigo salió. Sigues en la copia de su casa.',4);
     return true;
   }
-  return {clear,start,share,receive,draw,visit,tick,house,keepVisit,
+  return {bridge:()=>book?.bridge||0,clear,start,share,receive,draw,visit,tick,house,keepVisit,
     neighbors:peers=>(book?.houses||[]).filter(h=>!h.mine&&!peers.has(h.host))};
 }

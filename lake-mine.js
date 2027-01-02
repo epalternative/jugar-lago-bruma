@@ -1,5 +1,5 @@
 // Interior local. La posición compartida sigue siendo la boca de la mina.
-function makeLakeMine({T,hero,scene,rod,keys,stick,walk,tone,still}){
+function makeLakeMine({post,reinforced,T,hero,scene,rod,keys,stick,walk,tone,still}){
   const room=new T.Scene(),camera=new T.PerspectiveCamera(46,1,.1,60);
   room.name='Mina de Bruma';
   room.background=new T.Color(0x10152c);room.fog=new T.FogExp2(0x171932,.037);
@@ -28,20 +28,45 @@ function makeLakeMine({T,hero,scene,rod,keys,stick,walk,tone,still}){
       const o=new T.Object3D();o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.y=angle;o.updateMatrix();
       batches.get(k).items.push(o.matrix);
     }
+    // Reflejos, minerales y vegetación en lotes compartidos.
+    for(let i=0;i<90;i++){
+      const u=13*Math.sin(i*24.3),v=-14-(i%19)*.19;
+      put(0,i%2?0x2a8191:0x46afbb,u,-.56,v,.22+Math.abs(Math.cos(i*2.4)),.023,.038,i*.03,true);
+    }
     put(0,0x0b5166,0,-.69,-16,42,.2,44);
     for(let u=-14;u<=14;u++)for(let v=-29;v<7;v++){
       const h=Math.abs(Math.sin(u*43+v*27)),wet=v<=-14&&v>=-17;
       if(wet){
         if(h>.78)put(0,0x38a9be,u,-.57,v,.8,.018,.043,h*.35,true);
       }else if(floor(u,v)){
-        put(0,h>.73?0x696780:0x63627a,u,-.39,v,1.01,.78,1.01);
+        put(0,h>.73?0x806d74:0x786b75,u,-.39,v,1.01,.78,1.01);
+        put(1,h>.5?0x87777b:0x806d74,u,-.074,v,.61,.117,.66,h*6);
+        if(h>.68)put(1,0xa68d83,u+.21,.035,v-.37,.13,.06,.09,h);
         if(h<.25)put(1,rock,u,.01,v,.18,.09,.23,h);
       }else if([[-1,0],[1,0],[0,1],[0,-1],[-1,-1],[1,1],[1,-1],[-1,1]].some(([a,b])=>floor(u+a,v+b))){
         const r=floor(u,v-1)?.58:1.35+h;
         put(1,h>.5?rock:shadow,u,.14,v,.99,r,.99,h);
         put(1,shadow,u,-.28,v,1,1,1);
+        put(1,h>.5?0x737288:0x535a76,u+.12,r*.34,v+.32,.92,r*.69,.81,h*2);
+        if(h>.38&&h<.87){
+          for(let b=-2;b<=2;b++){
+            put(1,b%2?0x3c847c:0x53866a,u+b*.23,.15,v+.62,.38,.32,.36,h*b);
+            if(b%2)put(2,0x90ddaf,u+b*.21,.42,v+.74,.07,.34,.07,h);
+          }
+          put(1,0xffba65,u,.66,v+.89,.22,.16,.2,h,true);
+          put(0,0xf4cd93,u,.47,v+.89,.09,.29,.09);
+        }
         if(h>.84)put(2,0x7288bc,u,r*.74,v,.27,.9,.3,h);
         if(h<.18)for(let i=0;i<3;i++)put(2,aqua,u+i*.18,.56+i*.18,v+.59,.14,.54,.14,h,true);
+      }
+    }
+    for(const v of [-3,-11,-21]){
+      for(const s of [-1,1]){
+        const a=s*2.75;
+        put(0,oak,a,1,v,.12,2,.12);
+        put(0,gold,a,2.08,v,.32,.48,.32,0,true);
+        put(1,shadow,a,2.35,v,.34,.16,.34);
+        for(let i=0;i<5;i++)put(1,i%2?0x65769a:0x799480,a+i*.15,.13,v+.25,.28,.27,.24,i);
       }
     }
     for(let j=3;j>=-12;j--){
@@ -93,7 +118,7 @@ function makeLakeMine({T,hero,scene,rod,keys,stick,walk,tone,still}){
   }
   function exit(){
     if(!active)return;
-    active=false;scene.add(hero);pick.visible=false;hud.classList.remove('inMine');title.hidden=true;walk(0,0);
+    active=false;team.clear();post({type:'tunnel',off:true});nextSend=0;scene.add(hero);pick.visible=false;hud.classList.remove('inMine');title.hidden=true;walk(0,0);
   }
   const target=()=>veins.find(v=>v.g.visible&&Math.hypot(x-v.a,z-v.b)<2.35);
   function strike(){
@@ -101,11 +126,46 @@ function makeLakeMine({T,hero,scene,rod,keys,stick,walk,tone,still}){
     yaw=Math.atan2(v.a-x,v.b-z);hit=.4;
     sparks.forEach(m=>m.position.set(v.a,1,v.b));
     tone(410+v.hits*185,0,.18,.12,'triangle');
+    chip(v);sync(veins.indexOf(v));
+  }
+  const team=new Map();
+  let nextSend=0;
+  function sync(hit=-1){
+    post({type:'tunnel',x:Math.round(x*100)/100,z:Math.round(z*100)/100,yaw,hit});
+  }
+  function receive(m,g){
+    if(!active||!g||m.off){team.delete(m.id);return}
+    let other=team.get(m.id);
+    if(!other){
+      other={g,point:new T.Vector3(m.x,.14,m.z),aim:new T.Vector3()};
+      team.set(m.id,other);
+    }
+    other.aim.set(m.x,.14,m.z);other.angle=m.yaw;other.seen=performance.now();
+    if(m.hit>=0){
+      const v=veins[m.hit];
+      if(v?.g.visible&&Math.hypot(m.x-v.a,m.z-v.b)<2.55&&(!v.rare||bridgeOpen)){
+        other.swing=.4;chip(v);
+      }
+    }
+  }
+  function chip(v){
     v.g.scale.setScalar(1-.14*++v.hits);
-    if(v.hits===3){
+    if(v.hits>=(reinforced()?2:3)){
       v.g.visible=false;pay(v.rare?'cristal':'hierro');
       if(veins.every(q=>!q.side||!q.g.visible))bridgeOpen=true;
     }
+  }
+  function draw(r){
+    const restore=[];
+    for(const {g,point,angle,swing} of team.values()){
+      if(!g.parent||!g.visible)continue;
+      const {a2}=g.userData,arm=a2.rotation.x;
+      const parent=g.parent,pos=g.position.clone(),rotation=g.rotation.clone();
+      restore.push(()=>{parent.add(g);g.position.copy(pos);g.rotation.copy(rotation);a2.rotation.x=arm});
+      room.add(g);g.position.copy(point);g.rotation.set(0,angle,0);
+      if(swing>0)a2.rotation.x=-1.4*Math.sin(swing*7.85);
+    }
+    try{r.render(room,camera)}finally{for(const fn of restore)fn()}
   }
   function step(dt){
     const dx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft))+stick.x;
@@ -124,15 +184,22 @@ function makeLakeMine({T,hero,scene,rod,keys,stick,walk,tone,still}){
       if(m.visible){m.position.x+=dt*4*Math.sin(i*2);m.position.z+=dt*4*Math.cos(i*2);m.position.y+=dt*(hit*18-3)}
     });
     bridge.visible=bridgeOpen;
+    const now=performance.now();
+    if(now>=nextSend){sync();nextSend=now+(speed>.1?110:700)}
+    for(const [id,o] of team){
+      if(now-o.seen>3000||!o.g.parent)team.delete(id);
+      else{o.point.lerp(o.aim,1-Math.exp(-dt*14));o.swing=Math.max(0,(o.swing||0)-dt)}
+    }
     const n=veins.filter(q=>q.side&&!q.g.visible).length;
     title.textContent=!bridgeOpen?'Puente · Vetas turquesa '+n+'/2':veins.at(-1).g.visible?'Cruza el puente hacia el norte':'Cristal recuperado';
+    if(team.size)title.textContent+=' · '+(team.size+1)+' mineros';
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
     const zoom=camera.aspect<.8?1.25:1;
     camera.position.set(x,9*zoom,z+7*zoom);camera.lookAt(x,.58,z-1);
   }
   function actions(){
     const v=target();
-    return [v?{l:'Picar · '+v.hits+'/3',f:strike}:null,{l:'Salir',f:exit}];
+    return [v?{l:'Picar · '+v.hits+'/'+(reinforced()?2:3),f:strike}:null,{l:'Salir',f:exit}];
   }
-  return {enter,exit,actions,step,get active(){return active},draw:r=>r.render(room,camera)};
+  return {enter,exit,actions,step,get active(){return active},draw,receive};
 }

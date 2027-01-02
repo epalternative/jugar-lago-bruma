@@ -267,7 +267,7 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
       const p=state?.trees?.[key],stage=p?.stage??'ripe';
       trunk.visible=!!p;m.visible=!!p&&stage==='ripe';
       const growing=effect==='water'+key&&elapsed<1&&!calm;
-      const size=stage==='young'?.33:growing?.33+.67*elapsed:1;
+      const size=stage==='young'?.33:stage==='growing'?.56+.2*p.work-(growing?.23*(1-elapsed):0):1;
       trunk.scale.setScalar(size);m.scale.setScalar(size);
       trunk.rotation.z=!calm&&effect===key&&elapsed<.6?.14*Math.sin(elapsed*29):0;
       drops.forEach((d,i)=>{
@@ -279,7 +279,7 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
       m.visible=!!state?.animals?.[key];
       if(!m.visible)continue;
       const t=calm?0:time*1.16+x*2,walk=calm?0:Math.sin(t);
-      m.position.set(x+.24*walk,.026+(key==='conejo'?Math.max(0,Math.sin(t*3))*.16:0),z);
+      m.position.set(x+.24*walk,.026+(!calm&&effect===key&&elapsed<.6?.38*Math.sin(elapsed*5.2):0)+(key==='conejo'?Math.max(0,Math.sin(t*3))*.16:0),z);
       m.rotation.y=calm?0:.69*Math.cos(t);
       m.rotation.x=calm?0:(key==='gallina'?.14:.046)*Math.sin(t*5);
     }

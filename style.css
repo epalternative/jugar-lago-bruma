@@ -2473,7 +2473,7 @@ body:has(#bondStop:not([hidden])) #lightAction{display:none}
 #yardActions button{flex:1;padding:8px 4px;min-height:44px;border-radius:14px;background:#ffe0ac;color:#163f43;font-size:15px;font-weight:700}
 #yardActions button[aria-pressed=true]{background:#9b3930;color:white}
 #yardActions button:disabled{opacity:.55}
-#sheet #yardGrid.erasing :is(.v,.h,.p,.b){box-shadow:inset 0 0 0 3px #ac4438;cursor:pointer}
+#sheet #yardGrid.erasing :is(.v,.h,.p,.b,.u,.f){box-shadow:inset 0 0 0 3px #ac4438;cursor:pointer}
 #yardPan{overflow:auto;height:min(48dvh,445px);border-radius:14px;overscroll-behavior:contain;touch-action:pan-x pan-y}
 #yardGrid{display:grid;width:max-content;grid-template-columns:repeat(23,34px);gap:1px;background:#edf4da;touch-action:pan-x pan-y}
 #sheet #yardGrid button{padding:0;margin:0;min-width:0;width:34px;min-height:34px;height:34px;border:none;border-radius:4px;box-shadow:none;font-size:22px;color:#153d42;touch-action:pan-x pan-y;opacity:1}
@@ -2482,6 +2482,7 @@ body:has(#bondStop:not([hidden])) #lightAction{display:none}
 #yardGrid .house{background:#edc477}
 #yardGrid .sprout{background:#f5ddae}
 #yardGrid img{width:30px;height:30px}
+#yardGrid :is(.u,.f){background:#84c2a0}
 #yardGrid .p{background:#ebe5d6}
 #yardGrid .b{background:#dd9273}
 #yardGrid :is(.v,.h){background:#fffbdd}
@@ -2567,3 +2568,20 @@ body #hud #menu.open{
 #lakeWork .trails button{display:grid;gap:4px;place-items:center;padding:10px 2px;background:linear-gradient(155deg,#26756c,#154c52)}
 #lakeWork .trails span{font-size:26px}
 #lakeWork .trails small{color:#ffe3a6;margin:0}
+#islandPair[open]{touch-action:none}
+#islandPair header,#islandPair section{background:#103c43ed;backdrop-filter:blur(6px)}
+#islandPair #pairKeys button{border-radius:18px;background:#ffe29e}
+#islandPair #pairKeys button:disabled{opacity:.56}
+@media(max-height:470px){
+ #islandPair header,#islandPair section{padding:4px 10px}
+ #islandPair #pairPrompt{font-size:14px}
+ #islandPair #pairScore{font-size:12px}
+}
+
+.lakeDoors{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:8px;margin:6px 0}
+.lakeDoors button,#lakeWork button[data-route="diary"]{width:100%;min-height:48px;padding:8px;background:#19575b;color:#fff2ca;font-size:15px;border-radius:14px}
+#hud #journeyGuide{position:absolute;bottom:120px;left:50%;transform:translateX(-50%);color:#fff5cf;background:#13434aee;padding:10px 16px;display:flex;align-items:center;gap:8px;box-shadow:var(--trim);font-size:15px}
+#journeyGuide i{flex:none;width:15px;height:20px;background:#ffdb85;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
+#hud:has(#menu.open) #journeyGuide{display:none}
+@media(pointer:coarse){#hud #journeyGuide{bottom:202px}}
+@media(max-height:519px){#hud #journeyGuide{bottom:90px;font-size:13px}}

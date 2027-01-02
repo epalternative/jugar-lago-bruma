@@ -1,9 +1,9 @@
 // No almacenar enlaces privados de sala, datos de voz ni respuestas de otros sitios.
-const cacheName='lago-bruma-app-32';
+const cacheName='lago-bruma-app-34';
 const files=['./','./privacidad.html','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
-  './style.css?v=senderos32','./crest.svg','./vendor/three.min.js','./persistence.js?v=app9',
+  './style.css?v=bruma34','./crest.svg','./vendor/three.min.js','./persistence.js?v=app9',
   './cloud.js?v=diario22','./app.js?v=diario22','./scenery.js?v=mareas23','./voice.js?v=mareas23','./micro.js?v=app9','./crew.js?v=rueda17',
-  './islands.js?v=mareas23','./online.js?v=invitar20','./journal.js?v=barrio28','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=barrio28','./pack.js?v=mochila7','./wheel.js?v=lago29','./echo.js?v=mareas23','./species.js?v=pesca26','./living.js?v=hogar27','./world.js?v=senderos32','./lake-sites.js?v=senderos32','./lake-work.js?v=senderos32','./lake-mine.js?v=senderos32','./game.js?v=senderos32'];
+  './islands.js?v=bruma34','./online.js?v=invitar20','./journal.js?v=bruma34','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=bruma34','./pack.js?v=mochila7','./wheel.js?v=lago29','./echo.js?v=mareas23','./species.js?v=pesca26','./living.js?v=hogar27','./world.js?v=senderos32','./lake-sites.js?v=bruma34','./lake-work.js?v=bruma34','./lake-journey.js?v=bruma34','./lake-mine.js?v=bruma34','./game.js?v=bruma34'];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 const build=cacheName.split('-').pop();
 self.addEventListener('install',event=>{

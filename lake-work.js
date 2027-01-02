@@ -7,7 +7,7 @@ globalThis.lakeGoods={
   zanahoria:['Zanahoria',16,'crop'],tomate:['Tomate',7,'crop'],pimiento:['Pimiento',13,'crop'],fresa:['Fresa',5,'crop'],
   banco:['Banco de jardín',32,'inv'],mesita:['Mesita',22,'inv'],escritorio:['Escritorio',56,'inv'],rascador:['Torre de mascotas',49,'inv']
 };
-function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,barter,field,mine,focus}){
+function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,barter,field,mine,focus,cook,pair}){
   const goods=globalThis.lakeGoods;
   const places={
     orchard:['Huerto','Manzanos y perales','🍐'],ranch:['Granja','Gallinero, establo y corral','🐓'],
@@ -25,7 +25,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   };
   const $=id=>document.getElementById(id);
   const guide=$('lakeGuide');
-  let selected='',page='',owner,lastTick=0;
+  let selected='',page='',owner;
   const record=()=>get().lake29??={animals:{},trees:{},stock:{},xp:{},found:{},tasks:{}};
   const bin=k=>goods[k][2]?get()[goods[k][2]]:record().stock;
   const amount=k=>bin(k)[k]||0;
@@ -47,7 +47,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   function menu(){
     const f=record(),tasks=taskList(),n=tasks.filter(t=>t[1]).length;
     let h='<section class="lakeHero"><small>ISLA DEL LAGO · NIVEL 1</small><h3>Los oficios del Lago</h3><progress value="'+n+'" max="6"></progress><small>'+n+' de 6 metas · '+get().coins+' monedas</small></section>'+
-      '<p>Elige un destino y sigue la flecha a pie.</p><div class="trails">';
+      '<button data-route="diary">La carta del farero · Explorar y preparar equipo</button>'+commissions()+'<p>Elige un destino y sigue la flecha a pie.</p><div class="trails">';
     for(const k of ['orchard','ranch','market','kitchen','mill','mine']){
       const [name,,icon]=places[k];
       h+=btn('track-'+k,'<span>'+icon+'</span>'+name+'<small>'+Math.ceil(dist(k))+' m'+(f.found[k]?' · Nv. '+level(k):'')+'</small>');
@@ -58,16 +58,71 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
       btn('prize',f.prize?'Distintivo conseguido':'Recibir distintivo y 300 monedas',n<6||f.prize);
     return h;
   }
-  function farmRows(k){
-    let h='<p>Recoge la producción para iniciar otra tanda. Puedes salir durante la espera. Desde el nivel 3 recibes una unidad adicional.</p>';
-    for(const [id,[name,cost,sec,yieldCount,animal]] of Object.entries(producers)){
-      if(!animal)continue;
-      const p=owned(id),ready=p&&p.at<=now();
-      h+=card(name,(yieldCount+(level(k)>=3?1:0))+' × '+goods[id][0]+' cada '+sec+' s · Tienes '+amount(id),
-        !p?btn('buy-'+id,'Adoptar · '+cost,get().coins<cost):
-        '<button data-lake="collect-'+id+'" data-ready="'+p.at+'" '+(ready?'':'disabled')+'>'+(ready?'Recoger':'En espera')+'</button>');
+  const uses={
+    manzana:'2 + 1 huevo → tarta',pera:'2 + 1 leche → batido',huevo:'Tarta o tortilla en la cocina',
+    leche:'Batido o tortilla en la cocina',lana:'Torre de mascotas en el aserradero',abono:'Acelera un árbol regado',
+    hierro:'Banco o escritorio en el aserradero',cristal:'Escritorio para tu casa',madera:'4 → mesita para tu casa'
+  };
+  function hint(id){return uses[id]+' · Venta '+price(id)+' 🪙'}
+  const jobs={
+    tarta:['La merienda de Inés',135,'Lleva una tarta al mercado'],
+    mesita:['El rincón de Chelo',55,'Entrega una mesita en el mercado'],
+    escritorio:['El taller de Roque',145,'Muestra tu escritorio en el mercado y consérvalo']
+  };
+  function next(id){
+    if(amount(id))return ['market',jobs[id][2]];
+    const missing=Object.entries(recipes[id]).filter(([k,n])=>amount(k)<n);
+    if(!missing.length)return [id==='tarta'?'kitchen':'mill',(id==='tarta'?'Cocina la tarta':'Fabrica '+goods[id][0].toLowerCase())];
+    const tree=record().trees.manzana;
+    if(id==='tarta'&&tree?.stage==='growing'&&missing.some(([k])=>k==='huevo'))return ['ranch','Recoge un huevo de la gallina'];
+    const [k,n]=missing[0];
+    return [{manzana:'orchard',huevo:'ranch',madera:'mill',hierro:'mine',cristal:'mine'}[k],
+      goods[k][0]+' '+amount(k)+'/'+n+' · '+({manzana:'Cuida el manzano',huevo:'Busca la gallina',madera:'Corta sobre el dorado',hierro:'Pica una veta',cristal:'Cruza el puente'})[k]];
+  }
+  function commissions(atMarket=false){
+    const f=record();
+    return Object.entries(jobs).filter(([id])=>!f.tasks[id]).map(([id,[title,coins,goal]])=>{
+      const [k,step]=next(id);
+      return card(title+' · '+coins+' 🪙',(amount(id)?'':goal+'. ')+step,
+        atMarket&&amount(id)?btn('deliver-'+id,id==='escritorio'?'Mostrar':'Entregar'):btn('track-'+k,places[k][0]));
+    }).join('');
+  }
+  function grow(){
+    for(const tree of Object.values(record().trees)){
+      if(tree.stage==='growing'){
+        tree.work++;
+        if(tree.work>=2)tree.stage='ripe';
+      }
     }
-    return h;
+  }
+  const livestock=['leche','huevo','abono','lana'];
+  function ranch(){
+    const {x=0}=field.activity('ranch');
+    const id=livestock[x<-1.27?0:x<.01?1:x<1.27?2:3];
+    const [name,cost,secs,qty,animal]=producers[id],p=owned(id);
+    const info={l:'Corral',f:()=>enter('ranch')};
+    if(!p)return [{l:'Adoptar '+name.toLowerCase()+' · '+cost,f:()=>{
+      if(get().coins<cost)return toast('Necesitas '+cost+' monedas');
+      if(owned(id))return;
+      get().coins-=cost;record().animals[animal]={at:now()+secs*1000};grow();save();
+      focus?.('ranch');toast(name+' · '+hint(id));
+    }},info];
+    if(p.at>now())return [{l:'Cuidar '+name.toLowerCase(),f:()=>{
+      if(p.cared)return toast(name+' ya recibió cuidados · '+hint(id));
+      p.cared=true;p.at=Math.max(now(),p.at-secs*600);field.animate(animal);grow();save();
+      toast('¡Gracias! · '+hint(id));
+    }},info];
+    return [{l:'Recoger '+goods[id][0].toLowerCase(),f:()=>{
+      if(p.at>now())return;
+      const n=qty+(level('ranch')>=3?1:0);
+      change(id,n);p.at=now()+secs*1000;p.cared=false;gain('ranch');grow();save();
+      field.animate(animal);toast(goods[id][0]+' +'+n+' · '+hint(id));
+    }},info];
+  }
+  function farmRows(){
+    return '<p>Camina frente al corral. De izquierda a derecha encontrarás estos cuatro espacios. Cuida al animal para adelantar su producción.</p>'+
+      livestock.map(id=>card(producers[id][0]+' · '+goods[id][0],hint(id),
+        '<b>'+(!owned(id)?producers[id][1]+' 🪙':owned(id).at<=now()?'Listo':'En el corral')+'</b>')).join('');
   }
   function craftRows(k){
     let h=k==='mill'?'<p>Los muebles quedan guardados. Entra a tu casa y pulsa Decorar para colocarlos.</p>':'<p>Usa tus propias cosechas y los productos del corral. Vende o intercambia los platos preparados.</p>';
@@ -81,7 +136,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   }
   function market(){
     const day=Math.floor((now()-18000000)/86400000),k=['batido','tarta','tortilla','ensalada'][day%4];
-    let h=card('Pedido del día',goods[k][0]+' · 110 monedas',btn('order-'+k,record().order===day?'Entregado':'Entregar',!amount(k)||record().order===day));
+    let h=commissions(true)+card('Pedido del día',goods[k][0]+' · 110 monedas',btn('order-'+k,record().order===day?'Entregado':'Entregar',!amount(k)||record().order===day));
     h+=btn('trade','Intercambiar con amigos')+'<h3>Tu puesto</h3><p>Vendes una unidad por toque. Las ventas incluyen una bonificación por nivel de mercado.</p>';
     for(const [id,[name]] of Object.entries(goods))if(amount(id)>0)h+=card(name,'Disponibles · '+amount(id),btn('sell-'+id,'Vender · '+price(id)));
     if(!Object.keys(goods).some(amount))h+='<small>Aún no hay productos. Consigue madera o minerales gratis en los minijuegos.</small>';
@@ -94,16 +149,11 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     let html=k?'<div class="lakeTop">'+btn('home','‹ Lago')+'<b>Nivel '+level(k)+' · '+get().coins+' monedas</b></div><small>'+(level(k)===5?'Nivel máximo':(4-(record().xp[k]||0)%4)+' acciones para subir de nivel')+'</small>':'';
     if(message)html+='<p role="status">'+message+'</p>';
     if(!k)html+=menu();
-    if(k==='ranch')html+=farmRows(k);
+    if(k==='ranch')html+=farmRows();
+    if(k==='kitchen')html+=btn('soup','Preparar sopa en pareja · 40 monedas');
     if(k==='mill'||k==='kitchen')html+=craftRows(k);
     if(k==='market')html+=market();
-    show(heading,'<section id="lakeWork">'+html+'</section>');updateTime();
-  }
-  function updateTime(){
-    for(const button of document.querySelectorAll('#lakeWork [data-ready]')){
-      const secs=Math.ceil((+button.dataset.ready-now())/1000);
-      button.disabled=secs>0;button.textContent=secs>0?secs+' s':'Recoger';
-    }
+    show(heading,'<section id="lakeWork">'+html+'</section>');
   }
   let near='',lastCut=-10,cuts=0;
   function harvest(){
@@ -115,10 +165,15 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
       if(s.coins<cost)return toast('Necesitas '+cost+' monedas');
       s.coins-=cost;f.trees[id]={stage:'young'};toast('Busca el barril de agua frente a los árboles');
     });
+    if(p.stage==='growing'){
+      if(!p.fed&&amount('abono')&&p.work===0)return act('Abonar · 1 abono',()=>{
+        change('abono',-1);p.work=1;p.fed=true;toast('Falta una actividad · Pesca o cuida un animal');
+      });
+      return {l:'Creciendo · '+p.work+'/2',f:()=>toast('Pesca, corta madera o cuida la granja. También crece en 3 min.')};
+    }
     if(['young','dry'].includes(p.stage)){
-      if(!f.full&&amount('abono'))return act('Abonar '+name.toLowerCase(),()=>{change('abono',-1);p.stage='ripe'});
       if(!f.full)return {l:'Agua en el barril',f:()=>toast('Camina al barril azul frente al huerto')};
-      return act('Regar '+name.toLowerCase(),()=>{p.stage='ripe';f.full=false;field.animate('water'+id)});
+      return act('Regar '+name.toLowerCase(),()=>{Object.assign(p,{stage:'growing',work:0,fed:false,at:now()+180000});f.full=false;field.animate('water'+id);toast('Completa 2 actividades o vuelve en 3 min · Pesca o cuida la granja')});
     }
     if(p.stage!=='fallen')return act('Sacudir '+name.toLowerCase(),()=>{
       p.stage='fallen';p.mask=0;field.animate(id);toast('Acércate a cada fruta para recogerla');
@@ -128,13 +183,14 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
       if(p.mask&(1<<fruit))return;
       p.mask|=1<<fruit;change(id,1);
       if(p.mask===7){p.stage='dry';gain('orchard');if(level('orchard')>=3)change(id,1)}
-      toast(goods[id][0]+' · '+amount(id)+' en la cesta');
+      toast(goods[id][0]+' · '+amount(id)+' · '+hint(id));
     });
   }
   function actions(){
     if(!near)return null;
     const key=near;
     const open={l:places[key][0],f:()=>enter(key)};
+    if(key==='ranch')return ranch();
     if(key==='mine')open.l='Entrar a la mina';
     if(key==='orchard')return [harvest(),null];
     if(key==='mill')return [{l:'Cortar en dorado · '+cuts+'/3',f:()=>{
@@ -145,20 +201,21 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
       tone(420,0,.16,.09,'triangle');
       if(++cuts===3){
         cuts=0;const n=4+Math.floor(level('mill')/2);change('madera',n);record().tasks.cut=true;
-        gain('mill');save();toast('Madera +'+n);
+        gain('mill');grow();save();toast('Madera +'+n+' · '+hint('madera'));
       }
     }},{l:'Fabricar',f:open.f}];
     return [open,null];
   }
   function reward(id){
     const n=id==='hierro'?2+Math.floor(level('mine')/2):1;
-    change(id,n);gain('mine');save();toast(goods[id][0]+' +'+n);
+    change(id,n);gain('mine');grow();save();toast(goods[id][0]+' +'+n+' · '+hint(id));
   }
   function action(raw){
     const [op,id]=raw.split('-'),s=get(),f=record();
     if(op==='home')return render();
     if(op==='track'&&Object.hasOwn(places,id)){selected=id;close();return}
     if(op==='race'){close();return regatta()}
+    if(op==='soup'&&page==='kitchen'){close();return pair()}
     if(op==='trade'){close();return barter()}
     if(op==='prize'&&!f.prize&&taskList().every(q=>q[1])){
       f.prize=true;s.coins+=300;save();return render('','¡Artesano del Lago! +300 monedas');
@@ -166,24 +223,27 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     if(!page||!f.found[page])return;
     if(!Object.hasOwn(goods,id))return;
     let message='';
-    if(page==='ranch'&&Object.hasOwn(producers,id)){
-      const [name,cost,secs,qty,animal]=producers[id],p=owned(id);
-      if(!animal)return;
-      if(op==='buy'&&!p&&s.coins>=cost){
-        s.coins-=cost;f.animals[animal]={at:now()+secs*1000};
-        message=name+' en tu '+places[page][0].toLowerCase();
-      }else if(op==='collect'&&p&&now()>=p.at){
-        const count=qty+(level(page)>=3?1:0);
-        change(id,count);p.at=now()+secs*1000;gain(page);
-        message='Recogiste '+count+' × '+goods[id][0];
-      }else return;
+    if(op==='deliver'&&page==='market'&&Object.hasOwn(jobs,id)&&!f.tasks[id]&&amount(id)){
+      if(id!=='escritorio')change(id,-1);
+      f.tasks[id]=true;s.coins+=jobs[id][1];gain('market');
+      message=jobs[id][0]+' · +'+jobs[id][1]+' monedas'+(id==='escritorio'?' · Conservas tu escritorio':'');
     }else if(op==='craft'&&recipes[id]&&page===(goods[id][2]==='inv'?'mill':'kitchen')){
       const needs=Object.entries(recipes[id]);
       if(needs.some(([a,n])=>amount(a)<n))return;
+      if(page==='kitchen'&&cook){
+        close();
+        const owner=get();
+        return cook(goods[id][0],needs.flatMap(([a,n])=>Array(n).fill(goods[a][0])),()=>{
+          if(owner!==get()||needs.some(([a,n])=>amount(a)<n))return toast('Revisa tus ingredientes');
+          for(const [a,n] of needs)change(a,-n);
+          change(id,1);gain('kitchen');grow();save();
+          toast(goods[id][0]+' · '+(id==='tarta'&&!f.tasks.tarta?'Inés te ofrece 135 monedas en el mercado':'Vende en el mercado por '+price(id)+' monedas'));
+        });
+      }
       for(const [a,n] of needs)change(a,-n);
-      change(id,1);gain(page);
+      change(id,1);gain(page);grow();
       if(page==='mill')f.tasks.furniture=true;
-      message=goods[id][0]+' · '+(page==='mill'?'Guardado para decorar':'Listo para el mercado');
+      message=goods[id][0]+' · '+(jobs[id]&&!f.tasks[id]?jobs[id][2]+' · '+jobs[id][1]+' monedas':page==='mill'?'Guardado para decorar':'Vende en el mercado por '+price(id)+' monedas');
     }else if(page==='market'&&amount(id)>0&&(op==='sell'||op==='order')){
       const day=Math.floor((now()-18000000)/86400000);
       if(op==='order'){
@@ -205,7 +265,9 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   }
   function step(active,panel,t){
     if(owner!==get()){owner=get();selected=''}
-    if(panel&&t-lastTick>.3){lastTick=t;updateTime()}
+    if(active&&get().lake29)for(const tree of Object.values(record().trees)){
+      if(tree.stage==='growing'&&tree.at<=now()){tree.stage='ripe';save()}
+    }
     near='';
     if(!active){guide.hidden=true;return}
     let k=selected||Object.keys(places).find(id=>dist(id)<3.6);
@@ -224,7 +286,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     guide.firstElementChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
   }
   guide.onclick=()=>{if(!guide.hidden){const k=guide.dataset.place;if(dist(k)<=3.6)enter(k);else{selected='';toast('Ruta desactivada')}}};
-  return {step,render,action,actions,stop:()=>{near=selected='';guide.hidden=true},
+  return {step,render,action,actions,grow,stop:()=>{near=selected='';guide.hidden=true},
     catalog:()=>Object.keys(goods).map(k=>['goods',k,1]),
     inventory:()=>Object.keys(goods).filter(k=>amount(k)>0).map(k=>['goods',k,1]),change};
 }
