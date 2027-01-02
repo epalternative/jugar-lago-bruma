@@ -121,8 +121,6 @@ function makeEchoIsland({T,scene,pl,still,snap,toast,now,post,PZ,IX,PX,FZ,PTZ,MZ
   for(let i=0;i<18;i++){
     const light=shape(groups.lago,'orb',0xfff7b4,(i%2?1:-1)*(6+i*.34),2,PZ-2+i*.6,.12);
     moving.lago.push(t=>light.position.y=1.6+Math.sin(t+i*4));
-    const band=shape(groups.hielo,'gem',i%3?mint:0x94a6ff,IX-54+i*6,27,-46,8,18,1,-.45);
-    moving.hielo.push(t=>band.position.y=29+6*Math.sin(t*.38+i*.33));
   }
   const hud=document.createElement('aside');
   hud.id='echoHUD';hud.hidden=true;

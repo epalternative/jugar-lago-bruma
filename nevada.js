@@ -109,10 +109,14 @@ globalThis.nevada41=(()=>{
       }
       for(const p of [base,peak]){
         const y=iceH(p.x,p.z);
-        for(const s of [-1,1])lamp(b,p.x,y,p.z+s*4,3.1);
-        b.box('#734537',p.x,y+4,p.z,.5,.72,9);
-        b.box('#effbff',p.x,y+4.44,p.z,.58,.21,9.2);
-        for(let i=-1;i<=1;i++)b.box(paint[i+1],p.x,y+3.6,p.z+2*i,.53,.64,1.3);
+        const x=p.x+5.25;
+        for(const s of [-1,1]){
+          lamp(b,x-1,y,p.z+s*4,3.1);
+          b.box('#734537',x,y+1.52,p.z+s*4,.32,4.6,.32);
+        }
+        b.box('#734537',x,y+4,p.z,.5,.72,9);
+        b.box('#effbff',x,y+4.44,p.z,.58,.21,9.2);
+        for(let i=-1;i<=1;i++)b.box(paint[i+1],x,y+3.6,p.z+2*i,.53,.64,1.3);
       }
       for(let i=0;i<=10;i++){
         const a=i*PI/10;
@@ -274,11 +278,13 @@ globalThis.nevada41=(()=>{
       const tag=state().nevada41||{};
       const data={
         neighbors:[['Pueblo nevado','Cruza el lago hacia el norte. El camino de faroles une el hielo con el pueblo.','town'],
+          ['Bosque de las Huellas','Al oeste de Villa Canela, busca las pisadas junto al farol. Vera recorre el sendero por la mañana y Omar al atardecer.','forest'],
           ['Café Canela','Prepara el chocolate junto a la barra y descansa con tus amigos.','cafe'],
           ['Cabañas alpinas','Entra a pie, elige los textiles de la sala y siéntate junto a la estufa.','lodges']],
         events:[['Aguas termales','Sigue el vapor entre las rocas. Hay sitio para compartir el baño.','spring'],
           ['Fogatas','Enciende el fuego y descansa con tus amigos en los bancos de troncos.','bonfire']],
-        work:[['Jardín de nieve','Empieza junto a un montón de nieve. Camina para hacer crecer cada bola y vuelve para colocarla. Podéis turnaros.','snowman']]
+        work:[['Cascadas gemelas','Sigue las pezuñas hacia el norte. Observa al ciervo, la liebre, el zorro y el búho. Cada hallazgo se anota una sola vez. Llevas '+Object.keys(state().fauna46||{}).length+' de 5.','falls'],
+          ['Jardín de nieve','Empieza junto a un montón de nieve. Camina para hacer crecer cada bola y vuelve para colocarla. Podéis turnaros.','snowman']]
       };
       const original={
         neighbors:[['Nilo','En la cabaña de la orilla oeste te espera Nilo con el barreno. La campana del barco te ayudará a llegar a Puerto Marea.','fox'],
@@ -293,8 +299,12 @@ globalThis.nevada41=(()=>{
       };
       return [...(data[id]||[]),...original[id]].map(([title,text,track])=>({html:'<small>Isla Nevada</small><h3>'+title+'</h3><p>'+text+'</p>',label:'Marcar camino',track}));
     }
-    const targets={...plaza43.targets,home,base,peak,fox,door,pass:door,ingrid:{x:ENTRY.x-5.5,z:ENTRY.z-7},wreck:{x:2990,z:-24}};
+    const targets={...senda46.targets,...plaza43.targets,home,base,peak,fox,door,pass:door,ingrid:{x:ENTRY.x-5.5,z:ENTRY.z-7},wreck:{x:2990,z:-24}};
     function mark(id){
+      if(senda46.targets[id]){
+        if(pl.z>plaza43.Z+32)return plaza43.targets.town;
+        if(pl.x>3005)return {x:3001,z:plaza43.Z};
+      }
       if(plaza43.targets[id]&&pl.z>plaza43.Z+32)return plaza43.targets.town;
       if(id==='peak'){
         let t=0,min=Infinity;

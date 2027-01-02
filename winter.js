@@ -11,7 +11,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
   const status=document.createElement('div');
   status.id='snowStatus';status.hidden=true;document.getElementById('hud').append(status);
   const hud=document.getElementById('hud');
-  let run=null,finish=null,world,tracks,chair,ghost,aim,route=0,kind=0,tint=0,top=false;
+  let run=null,finish=null,world,tracks,cable,chair,ghost,aim,route=0,kind=0,tint=0,top=false;
   let previous=0,trailTip=0,selected='',offered='',seenOffer='';
   const courses=[],models=new Map(),items=new WeakMap();
   const object=()=>new T.Group();
@@ -99,13 +99,79 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     for(const [key,a] of [['position',pos],['color',col],['normal',normal]])geo.setAttribute(key,new T.Float32BufferAttribute(a,3));
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));return new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,map:brush}));
   }
-  function model(k,c){
-    const key=k*4+c;
+  function terminal(g,p,high){
+    const q=object(),s=high?1:-1;
+    q.position.set(p.x,ground(p.x,p.z),p.z);g.add(q);
+    const trim=high?'#a54239':'#156968',oak='#925839',cream='#fff1c3',ink='#24394a';
+    // Andén de madera y pórtico de embarque hacia la pista.
+    for(let i=0;i<15;i++){
+      const z=-5.93+i*.59;
+      box(q,i%3?'#ad744c':'#c18a5a',0,.08,z,6.7,.22,.568);
+    }
+    for(const j of [-1,1]){
+      for(let i=0;i<4;i++){
+        const z=-5.83+i*1.39;
+        tube(q,oak,.14,[[j*3,-.5,z],[j*3,1.19,z]],1);
+        oval(q,'#eff9ff',j*3,1.2,z,.24,.13,.24);
+      }
+      for(const h of [.57,1.01])tube(q,oak,.073,[[j*3,h,-5.88],[j*3,h,-1.63]],1);
+      tube(q,trim,.13,[[j*2.67,-.3,-2.05],[j*2.67,3.29,-2.05]],1);
+      box(q,oak,j*2.67,3.26,-2.05,1.47,.19,.2,0,0,j*.76);
+      box(q,trim,j*1.75,4.35,-2.84,4.08,.24,2.56,0,0,-j*.4);
+      box(q,'#e6f4ff',j*1.75,4.54,-2.84,4.12,.22,2.61,0,0,-j*.4);
+      tube(q,oak,.041,[[j*2.4,3.94,-3.78],[j*2.4,3.16,-3.78]],1);
+      oval(q,'#ffcd6c',j*2.4,3.11,-3.78,.21,.29,.21);
+      for(let n=0;n<3;n++)box(q,cream,j*.73,.211,-4.9+n*.82,1.42,.036,.115,0,j*.45);
+    }
+    box(q,oak,0,3.72,-2.88,7,.26,2.35);
+    cushion(q,trim,0,3.53,-4.12,1.92,.58,.095);
+    // Silueta de la cabina, cable en diagonal y monte nevado.
+    box(q,cream,0,3.88,-4.25,2.48,.064,.06,0,0,s*.13);
+    box(q,cream,0,3.66,-4.25,.07,.36,.07);
+    cushion(q,cream,0,3.35,-4.25,.52,.31,.058);
+    for(const j of [-1,1])box(q,ink,j*.22,3.42,-4.32,.36,.21,.04);
+    for(const j of [-1,1])for(let k=0;k<2;k++)
+      box(q,cream,j*1.2+(k?1:-1)*.14,3.31,-4.24,.065,.49,.04,0,0,k?.66:-.66);
+    // Contrapeso y poleas al otro lado de la línea.
+    tube(q,ink,.22,[[s*3.75,-.8,0],[s*3.75,5.68,0],[s*2.87,5.87,0]],5);
+    for(const x of [3.68,4.18]){
+      const wheel=box(q,ink,s*x,5.32,0,1,1,1);wheel.geometry=new T.TorusGeometry(.34,.092,6,18);
+      oval(q,'#ecad53',s*x,5.32,0,.12,.12,.12);
+    }
+    tube(q,ink,.055,[[0,5.38,0],[3.76*s,5.72,0],[4.52*s,5.44,0],[4.57*s,.65,0]]);
+  }
+  function deck(g,paint,gold,ink){
+    const rows=[[-1.59,.01,.31],[-1.54,.237,.24],[-1.4,.407,.135],[-1.13,.448,.053],[-.68,.412,.046],
+      [0,.376,.073],[.68,.412,.046],[1.13,.448,.053],[1.4,.407,.135],[1.54,.237,.24],[1.59,.01,.31]];
+    const pos=[],idx=[];
+    rows.forEach(([z,w,y],i)=>{
+      for(const [x,h] of [[-w,y],[w,y],[w,y-.084],[-w,y-.084]])pos.push(x,h,z);
+      if(i)for(let j=0;j<4;j++){
+        const a=(i-1)*4+j,b=(i-1)*4+(j+1)%4;
+        idx.push(a,a+4,b,b,a+4,b+4);
+      }
+    });
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(idx);geo.computeVertexNormals();
+    box(g,paint,0,0,0,1,1,1).geometry=geo;
+    for(const s of [-1,1]){
+      tube(g,ink,.032,rows.map(([z,w,y])=>[w*s,y-.048,z]),22);
+      tube(g,gold,.017,rows.map(([z,w,y])=>[w*s*.85,y+.012,z]),22);
+      for(let i=0;i<2;i++)for(const j of [-1,1])
+        box(g,i?gold:'#f9f3d0',j*.153,.083,s*(.82+i*.19),.362,.024,.092,0,s*j*.51);
+      cushion(g,ink,0,.108,s*.31,.323,.055,.168);
+      tube(g,'#ffca66',.038,[[-.1,.14,s*.31-.15],[-.1,.27,s*.31],[-.1,.14,s*.31+.15]]);
+    }
+    for(let j=0;j<3;j++)box(g,'#fff7ec',0,.089,0,.38,.022,.034,0,j*PI/3);
+  }
+  function model(k,c,solo=false){
+    const key=k*4+c+(solo?16:0);
     if(models.has(key))return models.get(key);
     const g=object(),paint=colors[c],gold='#ffbd59',wood='#924938',dark='#203954';
-    if(k<2){
-      for(const s of k?[0]:[-.24,.24]){
-        const w=k?.84:.21;
+    if(k===1)deck(g,paint,gold,dark);
+    else if(k===0){
+      for(const s of [-.24,.24]){
+        const w=.21;
         box(g,paint,s,.045,0,w,.1,2.42);
         box(g,gold,s,.104,.72,w,.028,.22);
         box(g,dark,s,.11,-.58,w,.03,.34);
@@ -127,7 +193,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       tube(g,ash,.078,[[-.55,.32,1.19],[0,.37,1.22],[.55,.32,1.19]]);
       tube(g,dark,.055,[[-.41,.67,.49],[0,.69,.49],[.41,.67,.49]]);
       for(let i=-2;i<=2;i++)cushion(g,i%2?ash:pine,i*.25,-.085,-.5,.119,.081,1.31);
-      for(const z of [0,-1.17]){
+      for(const z of solo?[0]:[0,-1.17]){
         cushion(g,gold,0,.015,z,.604,.043,.51);
         cushion(g,paint,0,.067,z,.575,.073,.49);
         for(const s of [-1,1])box(g,rope,.48*s,.14,z,.026,.012,.79);
@@ -161,6 +227,13 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
         box(g,'#fff1bf',0,-.025,1.374*s,.39,.037,.029,0,0,i*PI/3);
     }
     const mesh=merge(g);
+    if(solo){
+      // Acortar la mitad posterior sin separar las manos del manillar.
+      const points=mesh.geometry.attributes.position;
+      for(let i=0;i<points.count;i++)if(points.getZ(i)<-.45)
+        points.setZ(i,-.45+(points.getZ(i)+.45)*.36);
+      mesh.geometry.computeVertexNormals();
+    }
     if(k===3){
       const pane=new T.Mesh(shell([[.41,1.79,1.4],[1.16,1.855,1.43],[2.19,1.7,1.3]]),
         new T.MeshPhongMaterial({color:'#96e6f6',opacity:.18,transparent:true,depthWrite:false,shininess:45}));
@@ -195,23 +268,26 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
         }
       }
     }
+    const line=object();
     for(let i=0;i<=40;i++){
       const p=liftAt(i/40);
       if(i){
         const q=liftAt((i-1)/40);
-        tube(g,'#304455',.059,[[q.x,q.y+4.23,q.z],[p.x,p.y+4.23,p.z]],1);
+        tube(line,'#304455',.059,[[q.x,q.y+4.23,q.z],[p.x,p.y+4.23,p.z]],1);
       }
       if(i%10===0){
         const h=ground(p.x,p.z);
         for(const s of [-1,1]){
-          tube(g,'#33525c',.19,[[p.x,h-.6,p.z+s*3],[p.x,p.y+4.72,p.z+s*2.63]],1);
-          tube(g,'#547782',.11,[[p.x,p.y+3.14,p.z+s*2.66],[p.x,p.y+4.68,p.z+s*1.34]],1);
-          oval(g,'#2e465e',p.x,p.y+4.55,p.z+s*.3,.34,.34,.14);
+          tube(line,'#33525c',.19,[[p.x,h-.6,p.z+s*3],[p.x,p.y+4.72,p.z+s*2.63]],1);
+          tube(line,'#547782',.11,[[p.x,p.y+3.14,p.z+s*2.66],[p.x,p.y+4.68,p.z+s*1.34]],1);
+          oval(line,'#2e465e',p.x,p.y+4.55,p.z+s*.3,.34,.34,.14);
         }
-        box(g,'#aa6040',p.x,p.y+4.72,p.z,.7,.58,5.99);
-        box(g,'#e9fdff',p.x,p.y+5.07,p.z,.78,.14,6.22);
+        box(line,'#aa6040',p.x,p.y+4.72,p.z,.7,.58,5.99);
+        box(line,'#e9fdff',p.x,p.y+5.07,p.z,.78,.14,6.22);
       }
     }
+    cable=merge(line);world.add(cable);
+    terminal(g,low,false);terminal(g,high,true);
     world.add(merge(g));chair=model(3,0).clone();world.add(chair);
     tracks=new T.InstancedMesh(cube,new T.MeshBasicMaterial({color:'#bbd2de',transparent:true,opacity:.57,depthWrite:false}),110);
     tracks.count=0;tracks.frustumCulled=false;world.add(tracks);
@@ -221,7 +297,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     let gear=items.get(g);
     if(!w||w.phase!=='go'){
       if(gear)gear.visible=false;
-      if(body.onSlope){body.onSlope=false;g.rotation.x=g.rotation.z=0;g.rotation.order='XYZ'}
+      if(body.onSlope){body.onSlope=false;body.l1.rotation.z=body.l2.rotation.z=0;body.to.rotation.y=0;if(body.hd)body.hd.rotation.y=0;g.rotation.x=g.rotation.z=0;g.rotation.order='XYZ'}
       return;
     }
     body.onSlope=true;g.rotation.order='YXZ';
@@ -236,8 +312,10 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
         g.position.x+=sin(pl.yaw)*d*cos(run.w.pitch);g.position.z+=cos(pl.yaw)*d*cos(run.w.pitch);g.position.y-=d*sin(run.w.pitch);
       }
     }
+    const boarding=w.kind===3&&!still()?clamp((now()-w.start)/1350):1;
+    const approach=1-boarding*boarding*(3-2*boarding);
     if(draw){
-      const m=model(w.kind,w.tint);
+      const m=model(w.kind,w.tint,w.kind===2&&(!w.partner||w.race));
       if(!gear||gear.geometry!==m.geometry){
         if(gear)gear.removeFromParent();
         gear=m.clone();g.add(gear);items.set(g,gear);
@@ -245,16 +323,37 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       // El vehículo conserva su medida en metros, incluso con avatares de estatura distinta.
       if(w.kind>=2)gear.scale.set(1/g.scale.x,1/g.scale.y,1/g.scale.z);
       gear.visible=true;
+
       gear.position.set(w.kind===3&&w.partner?.63/g.scale.x:0,w.kind===2?.25/g.scale.y:0,0);
+      if(w.kind===3){
+        gear.position.z=approach*3.95/g.scale.z;
+        gear.position.y=approach*.93/g.scale.y;
+      }
       gear.rotation.y=w.kind===1?-PI/2:0;
     }else if(gear)gear.visible=false;
     const {to,a1,a2,l1,l2,joints}=body;
-    g.rotation.x=w.pitch;g.rotation.z=-w.bank*(w.kind===2?.09:.27);
+    g.rotation.x=w.kind===1?w.bank*.21:w.pitch;
+    g.rotation.z=w.kind===1?w.pitch:-w.bank*(w.kind===2?.09:.27);
     l1.rotation.x=l2.rotation.x=w.kind===2?-1.49:w.kind===3?-1.38:-.36;
     a1.rotation.x=a2.rotation.x=w.kind===2?-1.14:w.kind===3?-.75:.25;
     a1.rotation.z=w.kind===1?1.32:w.kind===2?.09:.38;a2.rotation.z=-a1.rotation.z;
     to.rotation.x=w.kind>=2?.05:.36;to.rotation.z=-w.bank*.21;
+    if(w.kind===1){
+      body.hd.rotation.y=-1.04;to.rotation.y=-.46;to.rotation.x=.19;
+      l1.rotation.z=.32;l2.rotation.z=-.32;
+      a1.rotation.z=1.04+.21*w.bank;a2.rotation.z=-1.04+.21*w.bank;
+    }
+    if(w.kind===2){
+      to.rotation.x=.19;if(body.hd)body.hd.rotation.y=-.32*w.bank;
+      a1.rotation.x=-1.33+w.bank*.3;a2.rotation.x=-1.33-w.bank*.3;
+    }
     if(joints)for(let i=0;i<4;i++)joints[i].value=i<2?(w.kind===2?.57:w.kind===3?1.21:.68):-.28;
+    if(approach>0){
+      const stride=sin(PI*boarding*6)*.58,walk=clamp(approach*5);
+      l1.rotation.x=mix(-1.38,stride,walk);l2.rotation.x=mix(-1.38,-stride,walk);
+      a1.rotation.x=mix(-.75,-stride,walk);a2.rotation.x=mix(-.75,stride,walk);
+      if(joints)joints[0].value=joints[1].value=1.21-walk;
+    }
   }
 
   const available=()=>peers().map(p=>p.snow?.phase==='done'?{...p,snow:null}:p).filter(p=>p.area==='hielo'&&p.act<=1&&hypot(p.x-pl.x,p.z-pl.z)<18);
@@ -274,7 +373,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       '<small>'+Math.round(courses[route].length)+' m · '+['Verde · curvas amplias','Azul · dos troncos','Roja · curvas cerradas'][route]+
       (record?' · Récord '+(record/1000).toFixed(1)+' s':'')+'</small>'+
       '<div>'+buttons(['Coral','Turquesa','Violeta','Miel'],tint,'t')+'</div>'+
-      '<p>Gira con la palanca o A/D. Atrás para frenar, adelante para acelerar. '+(kind===2?'El trineo sigue la pista. Dirige la punta entre las banderas y salta los troncos.':'Salta los troncos y gira en el aire.')+' Pasar entre los banderines da un impulso.</p>'+
+      '<p>Gira con la palanca o A/D. Atrás para frenar, adelante para acelerar. '+(kind!==0?'El equipo sigue la pista. Dirige la punta entre las banderas y salta los troncos.':'Salta los troncos y gira en el aire.')+' Pasar entre los banderines da un impulso.</p>'+
       '<button data-snow="solo">Bajar · '+names[kind]+'</button>'+
       (friend?'<button data-snow="race">Invitar a '+friend.name+' a competir</button>'+
       (kind===2?'<button data-snow="duo">Compartir trineo</button>':''):'<small>Acérquense a la salida para competir o compartir un trineo.</small>'):'')+
@@ -322,7 +421,10 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
         {l:'Saltar juntos',f:()=>{w.hops=((w.hops||0)+1)%256}},
         {l:'Dejar trineo',f:cancel}
       ];
-      if(w.phase!=='go'||w.kind===3)return [{l:w.phase!=='go'?'Cancelar':'Volver a la estación',f:cancel},null];
+      if(w.phase!=='go')return [{l:'Cancelar',f:cancel},null];
+      if(w.kind===3)return [{l:'Volver a la estación',f:cancel},{l:run.panorama?'Ver cabina':'Ver paisaje',f:()=>{
+        run.panorama=!run.panorama;run.az=0;run.el=0;run.manual=false;
+      }}];
       return [{l:'Saltar',f:jump},{l:'Terminar',f:cancel}];
     }
     const p=invitation();
@@ -382,7 +484,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     if(record)best[key]=w.time;
     if(first)s.coins+=40;
     save();sound(880,0,.35,.09,'triangle');
-    const text=(w.time/1000).toFixed(1)+' s · '+(w.seat&&!w.race?'En pareja':r.gates+' puertas'+(w.kind===2?'':' · '+r.tricks+' giros'))+(first?' · +40 monedas':record?' · Récord':'');
+    const text=(w.time/1000).toFixed(1)+' s · '+(w.seat&&!w.race?'En pareja':r.gates+' puertas'+(w.kind!==0?'':' · '+r.tricks+' giros'))+(first?' · +40 monedas':record?' · Récord':'');
     if(w.race||w.kind===2&&w.partner&&!w.seat)finish={w:{...w,phase:'done'},until:t+60000,text,shown:false};
     stop(text,base);
   }
@@ -393,11 +495,14 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     const elapsed=(t-w.start)/1000;
     const ride=w.kind===3,pass=w.seat&&!w.race;
     if(ride){
-      const a=clamp(elapsed/25),u=w.down?1-a:a;
+      const a=clamp((elapsed-1.6)/22),s=a*a*(3-2*a),u=w.down?1-s:s;
+      r.transit=a;
       const q=liftAt(u);
-      pl.x=q.x+(w.partner?(w.seat?.63:-.63):0);pl.z=q.z;pl.yaw=0;r.y=q.y;
-      if(a===1)return stop(w.down?'Estación del valle':'Estación de la cumbre',dock(!w.down));
-      return message(elapsed<0?'Salida en '+Math.ceil(-elapsed):'Teleférico · '+Math.round(100*a)+' %');
+      pl.x=q.x+(w.partner?(w.seat?.63:-.63):0);const enter=still()?1:clamp(elapsed/1.35);
+      r.walk=1-enter*enter*(3-2*enter);
+      pl.z=q.z-3.95*r.walk;pl.yaw=0;r.y=q.y-.93*r.walk;
+      if(elapsed>=25)return stop(w.down?'Estación del valle':'Estación de la cumbre',{x:q.x,z:q.z-4.85});
+      return message(elapsed<0?'Salida en '+Math.ceil(-elapsed):a===0?'Embarcando…':a===1?'Llegada a la estación':!r.manual&&a<.35?'Arrastra para mirar alrededor':'Teleférico · '+Math.round(100*s)+' %');
     }
     if(pass){
       if(!p||!p.snow)return;
@@ -414,9 +519,9 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       r.hops=p.snow.hops||0;jump();
     }
     const c=courses[w.route];
-    const sled=w.kind===2;
+    const sled=w.kind===2,board=w.kind===1;
     const input=clamp((keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+stick.x,-1,1);
-    const turn=sled?Math.sign(input)*clamp((abs(input)-.08)/.92):input;
+    const turn=sled||board?Math.sign(input)*clamp((abs(input)-.08)/.92):input;
     const drive=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-stick.y;
     const cur=c.sample(r.d);
     if(elapsed>=0){
@@ -425,7 +530,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       r.v=clamp(r.v+dt*(accel-r.v*r.v*(w.kind===2?.023:.019)-abs(turn)*.86),1,24);
       if(r.fall)r.v=2;
       const steer=sled?min(6.6,r.v*.49):w.kind===1?10:8.5;
-      const response=sled?(turn?7:12):5;
+      const response=sled?(turn?7:12):board?(turn?6:9):5;
       r.side=mix(r.side,r.fall?0:turn*steer,1-Math.exp(-dt*response));
       // El eje lateral apunta a la derecha visto desde detrás.
       r.x+=r.side*dt;
@@ -434,7 +539,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       r.d+=r.v*dt;
       if(r.jump>0){
         r.vy-=15*dt;r.jump=max(0,r.jump+r.vy*dt);
-        if(!sled)r.spin+=turn*dt*7;
+        if(w.kind===0)r.spin+=turn*dt*7;
         if(!r.jump){if(abs(r.spin)>4.6){r.tricks++;r.v+=1.5;sound(740,0,.16,.05,'triangle')}r.spin=0}
       }
       const gate=c.gates[r.taken];
@@ -448,14 +553,14 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     }
     const q=c.sample(r.d),ahead=c.sample(r.d+4);
     pl.x=q.x-cos(q.yaw)*r.x;pl.z=q.z+sin(q.yaw)*r.x;pl.yaw=q.yaw;
-    if(sled){
+    if(sled||board){
       // La posición lateral se mide hacia la derecha de pantalla (−X local).
-      const steer=Math.atan2(r.side,max(1,r.v));
+      const steer=clamp(Math.atan2(r.side,max(1,r.v)),-.61,.61);
       pl.yaw-=steer;
       r.heading=q.yaw-steer*.32;
     }
-    r.y=ground(pl.x,pl.z)+r.jump+(sled?.32:.09);
-    if(!sled){
+    r.y=ground(pl.x,pl.z)+r.jump+(sled?.32:board?.13:.09);
+    if(!sled&&!board){
       w.pitch=Math.round(Math.asin(clamp(q.grade,-.5,.5))*100)/100;
       r.heading=ahead.yaw;
     }
@@ -480,7 +585,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
 
   function update(active){
     if(active&&!world)build();
-    if(world)world.visible=active;
+    if(world){world.visible=active;cable.visible=!run?.panorama}
     if(!active){if(run)stop();finish=null;return}
     const t=now();
     const isLift=w=>w?.kind===3&&w.phase==='go';
@@ -509,17 +614,43 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     decorate(hero,rig,w);rod.visible=false;
     if(r.fall&&!still())hero.rotation.z=(w.kind===2?.14:1.23)*sin(PI*r.fall);
   }
+  function orbit(dx,dy){
+    if(!run||run.w.phase!=='go'||run.w.kind!==3)return false;
+    run.az=(run.az||0)-dx*.007;
+    run.el=clamp((run.el||0)+dy*.005,-.46,.72);
+    run.manual=true;return true;
+  }
   function camera(dt){
     if(!run||run.w.phase!=='go')return false;
     const r=run,ride=r.w.kind===3;
     const duo=r.w.kind===2&&r.w.partner&&!r.w.race;
-    const yaw=ride?(r.w.down?2.23:4.05):(r.heading??pl.yaw);
+    if(ride){
+      const dx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0)+stick.x;
+      const dy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0)+stick.y;
+      if(abs(dx)+abs(dy)>.06)orbit(dx*dt*220,dy*dt*135);
+      if(!r.manual&&!still())r.az=(r.panorama?.094:.53)*sin(PI*(r.transit||0));
+    }
+    const yaw=ride?(r.w.down?2.23:4.05)+(r.az||0):(r.heading??pl.yaw)+(r.w.kind===2?.075:0);
     const narrow=cam.aspect<.84;
     // El punto de seguimiento es el centro del vehículo, también para el pasajero.
     const offset=duo?(r.w.seat?.59:-.59):0;
     const cx=pl.x+offset*sin(pl.yaw)*cos(r.w.pitch)+(ride&&r.w.partner?(r.w.seat?-.63:.63):0);
     const cz=pl.z+offset*cos(pl.yaw)*cos(r.w.pitch),cy=r.y-offset*sin(r.w.pitch);
-    const d=ride?(narrow?13:9.6):duo?(narrow?10:8.4):r.w.kind===2?(narrow?9:7.4):7.8;
+    if(ride){
+      const eye=cy+1.34+.93*(r.walk||0);
+      if(r.panorama){
+        const a=-PI/2-.09+(r.az||0),pitch=.23+(r.el||0);
+        cam.position.set(cx+sin(a)*2.54,eye,cz+cos(a)*2.54);
+        cam.lookAt(cx+sin(a)*30,eye-28*Math.tan(pitch),cz+cos(a)*30);
+      }else{
+        const d=(narrow?15:12.4)+4*sin(PI*(r.transit||0)),pitch=.24+(r.el||0);
+        const x=cx-sin(yaw)*d*cos(pitch),z=cz-cos(yaw)*d*cos(pitch);
+        cam.position.set(x,max(ground(x,z)+1.8,eye+sin(pitch)*d),z);
+        cam.lookAt(cx,eye,cz);
+      }
+      return true;
+    }
+    const d=duo?(narrow?10:8.4):r.w.kind===2?(narrow?9:7.4):7.8;
     const x=cx-sin(yaw)*d,z=cz-cos(yaw)*d;
     const y=max(ground(x,z)+2.9,cy+(ride?2.62:duo?5.95:r.w.kind===2?5.18:4.4));
     const k=r.age&&!ride?1-Math.exp(-dt*9):1;
@@ -534,6 +665,6 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     cam.lookAt(aim);
     return true;
   }
-  return {remove:g=>items.get(g)?.removeFromParent(),actions,choose,step,stop,update,pose,camera,decorate,cancel,
+  return {orbit,remove:g=>items.get(g)?.removeFromParent(),actions,choose,step,stop,update,pose,camera,decorate,cancel,
     get active(){return !!run},data:()=>run?.w||finish?.w||null};
 }

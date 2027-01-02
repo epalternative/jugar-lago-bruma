@@ -335,6 +335,7 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
     }
     for(let k=0;k<54;k++){
       const x=k<18?-36+k*4:(k%2?-1:1)*(33+rand()*5),z=k<18?-29-rand()*3:-26+(k-18)*1.57;
+      if(x< -31&&abs(z)<4)continue;
       pine(b,x+rand()*1.6-1,-.23,z+rand()*1.8-1,3.6+rand()*6,rand()*PI);
     }
     const drift=new T.SphereGeometry(1,9,5,0,2*PI,0,PI*.5);
