@@ -1,9 +1,9 @@
 // No almacenar enlaces privados de sala, datos de voz ni respuestas de otros sitios.
-const cacheName='lago-bruma-app-27';
+const cacheName='lago-bruma-app-28';
 const files=['./','./privacidad.html','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
-  './style.css?v=hogar27','./crest.svg','./vendor/three.min.js','./persistence.js?v=app9',
+  './style.css?v=barrio28','./crest.svg','./vendor/three.min.js','./persistence.js?v=app9',
   './cloud.js?v=diario22','./app.js?v=diario22','./scenery.js?v=mareas23','./voice.js?v=mareas23','./micro.js?v=app9','./crew.js?v=rueda17',
-  './islands.js?v=mareas23','./online.js?v=invitar20','./journal.js?v=mareas23','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=hogar27','./pack.js?v=mochila7','./wheel.js?v=rueda17','./echo.js?v=mareas23','./species.js?v=pesca26','./living.js?v=hogar27','./game.js?v=hogar27'];
+  './islands.js?v=mareas23','./online.js?v=invitar20','./journal.js?v=barrio28','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=barrio28','./pack.js?v=mochila7','./wheel.js?v=rueda17','./echo.js?v=mareas23','./species.js?v=pesca26','./living.js?v=hogar27','./game.js?v=barrio28'];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 const build=cacheName.split('-').pop();
 self.addEventListener('install',event=>{

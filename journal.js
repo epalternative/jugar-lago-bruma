@@ -1,5 +1,5 @@
 // El diario solo muestra datos compartidos con esta sala.
-function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,visitHome,visiting,exitVisit,updateVisit,lots,names}){
+function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,myGarden,visitHome,visiting,exitVisit,updateVisit,lots,names}){
   const $=id=>document.getElementById(id);
   const root=document.createElement('details');
   root.id='journal';root.hidden=true;
@@ -15,7 +15,8 @@ function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,vis
   const chapters=['El umbral','Bosque de los relevos','La cueva del eco','La vagoneta','Guardián de piedra'];
   let token=0,book=null,tab='progress',history=[],totals={},focus='',choosing=false,baseline='',next=0;
   const pictures=new Map(),waiting=new Set();
-  const current=()=>({home:myHome(),lot:myLot()});
+  // La visita sin conexión solo necesita una imagen de cada etapa del cultivo.
+  const current=()=>({home:myHome(),lot:myLot(),garden:myGarden().map(([k,x,z,g,w])=>[k,x,z,g>=100?100:g>=28?55:0,w])});
   const mine=()=>book?.houses.find(h=>h.mine);
   const house=id=>book?.houses.find(h=>h.id===id);
   const send=(op,data)=>post({type:'journal',op,...data});
@@ -153,7 +154,20 @@ function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,vis
     if(!book.houses.some(h=>!h.mine))node(page,'p','Aquí aparecerán las casas que tus amigos dejen abiertas.');
     if(!playing())node(page,'small','Empieza a jugar para visitar.');
   }
+  const offline=document.createElement('section');
+  offline.id='offlineHome';
+  offline.innerHTML='<b></b><p>Las visitas pueden recorrer tu casa y ver el jardín cuando sales. Solo tú puedes editar tu casa.</p><button type="button"></button>';
+  root.before(offline);
+  offline.querySelector('button').onclick=()=>{
+    if(!book)return;
+    if(mine()){
+      if(confirm('¿Retirar la copia de esta sala y terminar las visitas sin conexión?'))send('close');
+    }else if(confirm('¿Dejar una copia de tu casa en esta sala para que quienes tengan el código puedan visitarla cuando salgas?'))send('house',current());
+  };
   function draw(){
+    offline.hidden=!book||!playing()||!myLot();
+    offline.querySelector('b').textContent=mine()?'Tu casa sigue visible cuando sales':'Tu casa desaparece al salir de esta sala';
+    offline.querySelector('button').textContent=mine()?'Retirar mi casa de la sala':'Mantener visible mi casa';
     page.replaceChildren();
     if(!book){badge.textContent='';return}
     badge.textContent='Nivel '+stats().level;

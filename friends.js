@@ -878,7 +878,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       toast('Ya estás en la sala · Micrófono apagado',4);
     };
   }
-  const journal=makeJournal({dialog,post,toast,identity:world.roomIdentity,playing,photos:world.photos,myHome,myLot,
+  const journal=makeJournal({dialog,post,toast,identity:world.roomIdentity,playing,photos:world.photos,myHome,myLot,myGarden:world.myGarden,
     visitHome,visiting,exitVisit,updateVisit:world.updateVisit,lots,names});
   $('journal').after($('events'));
   $('events').hidden=true;

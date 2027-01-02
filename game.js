@@ -8218,6 +8218,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const residence=()=>visit?.house||S;
     const furnishing=()=>residence().wings?.[wing]||residence();
     const restricted=()=>!!wing||communal();
+    const doorPaint={dormitorio:'#bc6265',estudio:'#287b85',invernadero:'#437c4a'};
+    const doorZ=k=>(Object.keys(wingDefs).indexOf(k)-1)*2.8;
     function changeRoom(key){
       if(area!=='casa'||communal()||(key&&!residence().wings?.[key]))return;
       wing=key;seat=seatAnchor=null;pl.v=0;
@@ -8378,13 +8380,20 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (DECO.retrato.si()) L.push(['retrato', -0.95, -4.4, 0, 2.9]);
       S.mu = L.map(([k, x, z, r, y]) => (y ? { k, x, z, r, y } : { k, x, z, r }));
     }
-    function casaMesh(w, t) {
+    function wingMask(){return Object.keys(wingDefs).reduce((m,k,i)=>S.wings?.[k]?m|(1<<i):m,0)}
+    function gridPoint(key){return [(key%23-11)*1.2,(Math.floor(key/23)-11)*1.2]}
+    function unpackYard(str){
+      const cells=new Map();
+      for(const row of (str||'').match(/[0-9a-z]{2}[pbvh]/g)||[])cells.set(parseInt(row.slice(0,2),36),row[2]);
+      return cells;
+    }
+    function casaMesh(w, t,mask=wingMask(),tiles='',plot=null) {
       MT = 1;
-      const r = casaMesh0(w, t);
+      const r = casaMesh0(w,t,mask,tiles,plot);
       MT = 0;
       return r;
     }
-    function casaMesh0(w, t) {
+    function casaMesh0(w,t,mask,tiles,plot) {
       const W = [],
         wi = [],
         a = 5.6,
@@ -8474,6 +8483,41 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         P(box(0.035, 0.47, 0.035), w2, 2.355, 1.365, 3.716),
         P(box(0.163, 0.132, 0.041), '#f16e48', 2.424, 1.53, 3.721),
       );
+      // Crecer hacia arriba conserva el terreno y las plantas existentes.
+      const stories=Object.keys(wingDefs).filter((k,i)=>mask&(1<<i));
+      const lift=stories.length*1.85;
+      for(const p of [...W,...wi])if(p.m.elements[13]>=2.84)p.m.elements[13]+=lift;
+      stories.forEach((k,i)=>{
+        const y=3+i*1.85,trim='#fff0ce',accent={dormitorio:'#c76b69',estudio:'#357988',invernadero:'#368867'}[k];
+        W.push(P(box(a,1.87,d),c,0,y+.91,0),P(box(a+.25,.15,d+.25),w2,0,y,0));
+        for(const side of [-1,1]){
+          for(const x of [-1.8,0,1.8]){
+            const z=side*2.42;
+            W.push(P(box(1.43,1.28,.09),accent,x,y+.9,z),P(box(1.55,.1,.34),trim,x,y+.25,z),
+              P(box(.06,1.14,.18),trim,x,y+.9,z),P(box(1.19,.06,.18),trim,x,y+.95,z));
+            wi.push(P(box(1.16,1.06,.12),'#fff',x,y+.9,z));
+            if(k==='invernadero')for(const dx of [-.37,0,.37])W.push(P(ball(.21,6),dx?'#79a444':'#acc95f',x+dx,y+.46,z+side*.16));
+          }
+          for(const z of [-1,1]){
+            W.push(P(box(.09,1.33,1.4),accent,side*2.82,y+.9,z),P(box(.18,1.18,.07),trim,side*2.82,y+.9,z));
+            wi.push(P(box(.12,1.1,1.18),'#fff',side*2.82,y+.9,z));
+          }
+        }
+      });
+      if(plot&&tiles){
+        const base=lotY(plot);
+        for(const [key,type] of unpackYard(tiles)){
+          const [x,z]=gridPoint(key),[wx,wz]=garAt({x,z},plot),y=height(wx,wz)-base+(plot.a==='puerto'?tide:0);
+          if(type==='p'||type==='b'){
+            const tone=type==='p'?['#bab6ac','#d9d4c6']:['#bf7251','#dd9067'];
+            for(const s of [-1,1])W.push(P(box(1.18,.24,.58),tone[s>0?1:0],x,y-.072,z+s*.3));
+          }else{
+            const turn=type==='v'?Math.PI/2:0;
+            for(const h of [.26,.62])W.push(P(box(1.21,.12,.08),'#cf9459',x,y+h,z,0,turn));
+            for(const i of [-.45,-.15,.15,.45])W.push(P(box(.18,1.01,.13),'#fff1cd',x+(turn?0:i),y+.32,z+(turn?i:0),0,turn));
+          }
+        }
+      }
       const g = new T.Group();
       g.add(mk(W, 0), new T.Mesh(merge(wi), winMat));
       return g;
@@ -8504,17 +8548,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function myLot() {
       if (!S.home || !S.lot || !canBuild(S.lot.a)) return null;
       const { a, x, z, r, w, t } = S.lot, round = (n) => Math.round(n * 1000) / 1000;
-      return [a, round(x), round(z), round(adiff(r, 0)), w ?? 0, t ?? 0];
+      return [a, round(x), round(z), round(adiff(r, 0)), w ?? 0, t ?? 0,...(wingMask()||S.yard?[wingMask(),S.yard||'']:[])];
     }
     function readLot(lot) {
-      if (!Array.isArray(lot) || lot.length !== 6) return null;
+      if (!Array.isArray(lot) || ![6,8].includes(lot.length)) return null;
       const [a, x, z, r, w, t] = lot;
       if (!canBuild(a) || ![x, z, r].every(Number.isFinite) || Math.abs(r) > 3.142 ||
           !Number.isInteger(w) || !CASAW[w] || !Number.isInteger(t) || !CASAR[t]) return null;
       // No aceptar coordenadas de otra zona aunque el nombre de isla sea válido.
       const center = a === 'puerto' ? PX : a === 'hielo' ? IX : 0;
       if (Math.abs(x - center) > 350 || Math.abs(z) > 350) return null;
-      return { a, x, z, r, w, t };
+      return { a,x,z,r,w,t,mask:lot[6]||0,tiles:lot[7]||'' };
     }
     function parcelsOverlap(a, b) {
       if (!a || !b || a.a !== b.a) return false;
@@ -8552,6 +8596,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return sign;
     }
     function syncLots(rows) {
+      savedGardens=(rows||[]).filter(row=>row?.garden);
+      syncGardens(liveGardens);
       const next = [];
       for (const row of rows || []) {
         if (!row || typeof row.id !== 'string' || !row.id || next.some((p) => p.id === row.id)) continue;
@@ -8559,7 +8605,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if (!lot) continue;
         const name = String(row.name || '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 18) || 'Vecino';
         next.push({ id: row.id, name, lot });
-        if (next.length === 2) break;
+        if (next.length === 10) break;
       }
       next.sort((a, b) => a.id.localeCompare(b.id));
       if (JSON.stringify(next) === JSON.stringify(sharedParcels)) return;
@@ -8602,7 +8648,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             continue;
           }
         }
-        const g = casaMesh(L.w, L.t), sign = lotSign(name, L !== lot), solid = { x: L.x, z: L.z, r: 3.35 };
+        const g = casaMesh(L.w,L.t,L.mask,L.tiles,L), sign = lotSign(name, L !== lot), solid = { x: L.x, z: L.z, r: 3.35 };
         g.visible = false;
         g.position.set(L.x, lotY(L), L.z);
         g.rotation.y = L.r;
@@ -8636,7 +8682,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (sharedParcels.length) rebuildNeighbors();
       if (!S.home || !S.lot) return;
       const L = S.lot;
-      casaG = casaMesh(L.w, L.t);
+      casaG = casaMesh(L.w,L.t,wingMask(),S.yard,L);
       casaG.userData.y = lotY(L);
       casaG.position.set(L.x, casaG.userData.y, L.z);
       casaG.rotation.y = L.r;
@@ -18058,12 +18104,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         n = Math.sin(L.r);
       return [L.x + o.x * c + o.z * n, L.z - o.x * n + o.z * c];
     };
-    function garBad(gx, gz) {
+    function garBad(gx, gz, paving=false, ignoreYard=false) {
+      if(!ignoreYard&&unpackYard(S.yard).has(gridKey(gx,gz)))return 'Retira primero la decoración';
       const L = S.lot,
         [x, z] = garAt({ x: gx, z: gz }),
         y = height(x, z);
       if (Math.hypot(gx, gz) > 14) return 'Muy lejos de tu casa';
-      if ((Math.abs(gx) < 3.7 && gz > -3.3 && gz < 3.5) || (Math.abs(gx) < 1 && gz > 0 && gz < 6))
+      if ((Math.abs(gx) < 3.7 && gz > -3.3 && gz < 3.5) || (!paving && Math.abs(gx) < 1 && gz > 0 && gz < 6))
         return 'Deja libre la entrada';
       if (
         onDeck(x, z) ||
@@ -18117,10 +18164,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         Math.round(o.z * 100) / 100, Math.floor(clamp(o.g) * 100), o.w > 0 ? 1 : 0]);
     }
     const gardens = new Map();
+    let savedGardens=[],liveGardens=[];
     function syncGardens(rows) {
       if (!Array.isArray(rows)) return;
+      liveGardens=rows;
       const keep = new Set();
-      for (const {id, garden} of rows.slice(0, 2)) {
+      for (const {id, garden} of rows.concat(savedGardens).slice(0, 12)) {
         if (!id || !Array.isArray(garden) || !garden.length || garden.length > GMAX) continue;
         if (!garden.every(row => Array.isArray(row) && row.length === 5 &&
           typeof row[0] === 'string' && Object.hasOwn(SEM, row[0]) &&
@@ -18246,9 +18295,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         hx = pl.x + Math.sin(pl.yaw) * 1.15 - L.x,
         hz = pl.z + Math.cos(pl.yaw) * 1.15 - L.z;
       if (Math.hypot(hx, hz) > 15.5) return;
-      // la planta más cercana a donde miras
+      // Una casilla libre entre dos plantas tiene prioridad si se apunta al centro.
+      const cx=Math.cos(L.r),sn=Math.sin(L.r);
+      const [ax,az]=gridPoint(gridKey(hx*cx-hz*sn,hx*sn+hz*cx));
+      const gap=owned().length&&S.gar.length<GMAX&&Math.hypot(hx*cx-hz*sn-ax,hx*sn+hz*cx-az)<.58&&
+        !S.gar.some(o=>Math.hypot(o.x-ax,o.z-az)<.7)&&!garBad(ax,az);
       let b = null,
-        bd = 1.15;
+        bd = gap ? 0 : 1.15;
       for (const q of garM) {
         const d = Math.hypot(q.x - L.x - hx, q.z - L.z - hz);
         if (d < bd) {
@@ -18359,6 +18412,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     // al mudar la casa, lo que no cabe en el terreno nuevo vuelve como semilla
     function garMove() {
+      const cells=unpackYard(S.yard);
+      for(const [key,k] of cells)if(garBad(...gridPoint(key),'pb'.includes(k),true))cells.delete(key);
+      S.yard=packYard(cells);
       let n = 0;
       S.gar = S.gar.filter((o) => {
         if (!garBad(o.x, o.z)) return 1;
@@ -19234,6 +19290,29 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         P(box(1.7, 0.05, 0.9), '#e2583e', 0, 0.03, 3.95),
         P(box(1.4, 0.055, 0.6), '#ffd166', 0, 0.032, 3.95),
       );
+      const nav=$('roomDoors');
+      const keys=communal()?[]:Object.keys(wingDefs).filter(k=>residence().wings?.[k]);
+      nav.replaceChildren();
+      if(keys.length){
+        for(const k of (wing?['',...keys.filter(k=>k!==wing)]:keys)){
+          const b=document.createElement('button');
+          b.textContent=wingDefs[k]?.name||'Sala principal';
+          b.dataset.door=k;
+          b.onclick=()=>{if(area==='casa'&&!busy&&free()&&!panelOn&&!communal())changeRoom(k)};
+          nav.append(b);
+        }
+      }
+      if(!wing)for(const k of keys){
+        const z=doorZ(k),paint=doorPaint[k],trim='#fff4d7';
+        W.push(P(box(.12,2.72,1.66),'#815439',5.4,1.36,z),
+          P(box(.14,2.57,1.39),paint,5.36,1.29,z),
+          P(box(.18,.78,1.05),trim,5.33,1.93,z),
+          P(box(.2,.62,.89),'#93d8dc',5.32,1.93,z),
+          P(box(.23,.06,.93),trim,5.32,1.93,z),
+          P(box(.23,.67,.06),trim,5.32,1.93,z),
+          P(ball(.092,8),'#ffd166',5.19,1.1,z+.44),
+          P(box(1.05,.036,1.41),paint,4.71,.02,z));
+      }
       // Friso, uniones de las tablas y una guirnalda de luces al fondo.
       const bulbs = [];
       for (let i = 0; i < 16; i++) {
@@ -21498,16 +21577,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
                         ? 'Habla con Nilo en la cabaña.'
                         : S.album.reina
                           ? 'La Reina ya es leyenda. Mira la aurora.'
-                          : 'Busca a la Reina del hielo de noche, junto al barco.'
+                          : activeRod()<2?'Equipa la caña de montaña o superior para la Reina.':'Pesca de noche en un agujero a menos de 21 m del barco atrapado. La Reina puede tardar varios intentos.'
                       : S.album.abuelo
                         ? S.album.reina
                           ? S.album.marlin
                             ? 'Atrapaste a las tres leyendas.'
                             : 'Abre el Mapa y viaja a Puerto Marea.'
                           : 'Abre el Mapa y viaja a la Isla Nevada.'
-                        : S.rod < 2
-                          ? 'Consigue la caña de montaña para ir por el Abuelo del lago.'
-                          : 'Busca al Abuelo del lago de noche, en aguas hondas.'));
+                        : activeRod() < 2
+                          ? 'Equipa la caña de montaña o superior para el Abuelo.'
+                          : 'Pesca al Abuelo de noche. Lanza a más de 5,2 m de profundidad. Puede tomar varios intentos.'));
       $('goalList').innerHTML =
         `<small>Álbum de peces · ${n} de ${FISH.length}</small>` +
         (ev && area === 'lago' && S.gift !== dstr() ? `<small>${EV[ev].n}: ${EV[ev].g}, en la plaza</small>` : '') +
@@ -21839,6 +21918,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if(wing&&pl.z>HZ+3.1){A={l:'Sala principal',f:()=>changeRoom('')};B=visit?null:{l:'Decorar',f:decorar};return}
         if(communal()){
           A=chairAction()||{l:'Salir del refugio',f:exitVisit};B={l:'Decorar juntos',f:decorar};return;
+        }
+        if(!wing&&pl.x>3.45){
+          const k=Object.keys(wingDefs).find(k=>residence().wings?.[k]&&Math.abs(pl.z-HZ-doorZ(k))<1.24);
+          if(k){A={l:'Entrar · '+wingDefs[k].name,f:()=>changeRoom(k)};B=visit?null:{l:'Decorar',f:decorar};return}
         }
         if (visit) {
           A = { l: 'Salir de visita', f: exitVisit };
@@ -22815,6 +22898,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       F = { st: 'fly', t: 0, o, x: s.x, z: s.z };
       tone(700, 0, 0.25, 0.05, 'sawtooth', 220);
     }
+    function legendCue(spot){
+      const ice=area==='hielo';
+      if(tut||!(ice?S.aug&&!S.album.reina:area==='lago'&&S.step>=4&&!S.album.abuelo))return '';
+      const name=ice?'Reina':'Abuelo';
+      if(activeRod()<2)return name+' · Equipa caña de montaña o superior';
+      if(!spot)return name+' · Apunta hacia el agua';
+      const {x,z}=spot,zone=zones(x,z).includes(ice?'barco':'hondo');
+      const distance=ice?Math.hypot(x-SHIP.x,z-SHIP.z):Math.max(0,-height(x,z));
+      const where=distance.toFixed(1).replace('.',',')+(ice?' m al barco':' m de profundidad');
+      return name+' · '+where+' · '+(!zone?(ice?'Acércate al barco':'Busca aguas hondas del lago'):!phase().includes('noche')?'Vuelve de noche':'Lance válido, ¡suerte!');
+    }
     function land() {
       splash(F.x, F.z, 7, 0.7);
       plop(0.3);
@@ -22823,6 +22917,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (b) S.sel = b;
       F.bait = b;
       F.fish = pick(F.x, F.z, b);
+      const cue=legendCue(F);
+      if(cue)toast(cue+(b?'':' · Sin carnada'),2.4);
       F.st = 'wait';
       F.t =
         (2.4 + Math.random() * 4.5) /
@@ -23868,6 +23964,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* ───────── HUD ───────── */
     let hudT = 0;
     function hud(dt) {
+      $('roomDoors').hidden=area!=='casa'||!$('roomDoors').childElementCount||mode!=='play'||panelOn||busy;
       $('bWheel').hidden=!free()||!!(panelOn||drill||fer.g||fer.ride||pir.du);
       if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
       const r = F && F.st === 'reel',
@@ -23876,7 +23973,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       $('meter').hidden = !r;
       $('power').hidden = !c;
       $('bang').hidden = !bi;
-      if (c) $('power').firstElementChild.style.width = F.p * 100 + '%';
+      if (c) {
+        $('power').firstElementChild.style.width = F.p * 100 + '%';
+        const hint=$('castHint'),cue=legendCue(castSpot(F.p));
+        if(hint.textContent!==cue)hint.textContent=cue;
+      }
       if (r) {
         $('mPin').style.left = clamp(F.ten, 0.01, 0.99) * 100 + '%';
         $('mProg').style.width = clamp(1 - (F.D - 1.6) / (F.D0 - 1.6)) * 100 + '%';
@@ -23993,6 +24094,67 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       return `<svg viewBox="0 0 104 86" aria-hidden="true"><ellipse cx="52" cy="75" rx="48" ry="6" fill="#114747" opacity=".15"/><path d="M14 34 52 10 90 34V74H14Z" fill="${wall}"/><path d="M8 37 52 8 96 37" fill="none" stroke="${roof}" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>${detail[k]}</svg>`;
     };
+    const gridKey=(x,z)=>Math.round(x/1.2)+11+23*(Math.round(z/1.2)+11);
+    const packYard=cells=>Array.from(cells,([n,t])=>n.toString(36).padStart(2,'0')+t).join('');
+    const surf={h:'Cerca horizontal',v:'Cerca vertical',p:'Losas',b:'Ladrillos'};
+    let movingPlant=null;
+    function yard(){
+      view='yard';movingPlant=null;
+      open(hd2('Diseñar jardín')+'<div id="yard"><label>Herramienta <select id="yardTool"></select></label><p id="yardInfo" role="status"></p><div id="yardPan"><div id="yardGrid"></div></div><small>Arrastra el plano para recorrerlo. La entrada mira hacia abajo. El gris indica terreno no disponible. Las cercas son decorativas.</small><button data-life="returnGarden">Volver al jardín</button></div>');
+      const tool=$('yardTool');
+      for(const [k,label] of Object.entries({...surf,move:'Trasplantar',remove:'Quitar y recuperar semilla'}))tool.add(new Option(label,k));
+      for(const k of owned())tool.add(new Option('Sembrar '+SEM[k].n,k));
+      tool.onchange=()=>{movingPlant=null;paintGrid()};
+      paintGrid();
+      const pan=$('yardPan');
+      pan.scrollLeft=(pan.scrollWidth-pan.clientWidth)/2;
+      pan.scrollTop=(pan.scrollHeight-pan.clientHeight)/2;
+    }
+    function paintGrid(note=''){
+      const cells=unpackYard(S.yard),tool=$('yardTool').value,plants=new Map(S.gar.map(o=>[gridKey(o.x,o.z),o]));
+      const labels={p:'▦',b:'▤',h:'═',v:'║'};
+      let html='';
+      for(let key=0;key<529;key++){
+        const [x,z]=gridPoint(key),plant=plants.get(key),tile=cells.get(key),house=Math.abs(x)<3&&Math.abs(z)<3;
+        const reason=house?'Casa':garBad(x,z,'pb'.includes(tool),true);
+        const title=plant?SEM[plant.k].n:surf[tile]||reason||'Libre';
+        html+='<button data-cell="'+key+'" class="'+(plant?'sprout':tile|| (house?'house':reason?'rock':'grass'))+'" aria-label="'+title+' '+(key%23+1)+', '+(1+Math.floor(key/23))+'" '+(reason&&!plant&&!tile?'disabled':'')+'>'+(plant?'<img alt="" src="'+semIco(plant.k)+'">':labels[tile]||(key===264?'⌂':key===310?'↓':''))+'</button>';
+      }
+      $('yardGrid').innerHTML=html;
+      $('yardInfo').textContent=(note|| (tool==='move'?'Elige la planta y después el destino.':'Toca una casilla para aplicar.'))+' · '+cells.size+'/64 adornos'+(SEM[tool]?' · '+(S.seed[tool]||0)+' semillas':'');
+    }
+    function editCell(key){
+      if(view!=='yard'||!S.home||!S.lot||!Number.isInteger(key)||key<0||key>=529)return;
+      const cells=unpackYard(S.yard),tool=$('yardTool').value,[x,z]=gridPoint(key);
+      const plant=S.gar.find(o=>gridKey(o.x,o.z)===key||Math.hypot(x-o.x,z-o.z)<.7);
+      const hint=t=>$('yardInfo').textContent=t;
+      if(tool==='remove'){
+        if(plant){
+          S.gar.splice(S.gar.indexOf(plant),1);
+          S.seed[plant.k]=(S.seed[plant.k]||0)+1;
+          if(![...$('yardTool').options].some(o=>o.value===plant.k))$('yardTool').add(new Option('Sembrar '+SEM[plant.k].n,plant.k));
+        }else if(!cells.delete(key))return hint('No hay nada que quitar.');
+      }else{
+        if(tool==='move'&&plant){movingPlant=plant;return hint(SEM[plant.k].n+' · Toca una casilla libre para trasplantar.')}
+        if(plant)return hint('Trasplanta primero la planta.');
+        const bad=garBad(x,z,'pb'.includes(tool),true);
+        if(bad)return hint(bad);
+        if(surf[tool]){
+          if(cells.size>=64&&!cells.has(key))return hint('Retira un adorno antes de colocar otro.');
+          cells.set(key,tool);
+        }else if(cells.has(key))return hint('Quita la decoración primero.');
+        else if(tool==='move'){
+          if(!S.gar.includes(movingPlant))return hint('Elige una planta primero.');
+          Object.assign(movingPlant,{x,z});movingPlant=null;
+        }else if(SEM[tool]){
+          if(!S.seed[tool]||S.gar.length>=GMAX)return hint('Revisa las semillas y el límite de 36 plantas.');
+          S.seed[tool]--;S.gar.push({k:tool,x,z,g:0,w:S.irrigation?60:0});
+        }else return;
+      }
+      const next=packYard(cells);
+      if(next!==(S.yard||'')){S.yard=next;showCasa()}else garShow();
+      save();paintGrid('Guardado');
+    }
     function life(tab='rooms',message=''){
       view='life';
       const rooms=residence(),read=!!visit;
@@ -24015,6 +24177,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }else if(tab==='garden'){
         const growing=S.gar.filter(o=>o.g<1);
         html=`<h3>Jardín · ${S.gar.length}/${GMAX}</h3><p>${S.gar.length-growing.length} listas para recoger · ${growing.filter(o=>!o.w).length} necesitan agua</p>`;
+        if(S.home)html+=btn('yard','Diseñar jardín');
         html+=btn('seeds','Semillas de Jacinta');
         if(!S.home)html+='<p>Construye tu casa para sembrar a su alrededor.</p>';
         else{
@@ -24041,7 +24204,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     $('bLife').onclick=()=>{if(free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du)life()};
     function lifeAction(key){
+      if(view==='yard'&&key==='returnGarden')return life('garden');
       if(view!=='life')return;
+      if(key==='yard'&&S.home&&S.lot)return yard();
       if(['rooms','garden','pets'].includes(key))return life(key);
       const [op,k]=key.split('-');
       if(op==='map'){close();return mapa()}
@@ -24071,7 +24236,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const w=wingDefs[k];if(S.coins<w.cost)return;
         S.coins-=w.cost;
         (S.wings??={})[k]={floor:w.floor,wall:w.wall,mu:w.items.map(([k,x,z])=>({k,x,z,r:0}))};
-        save();return life('rooms',w.name+' disponible · '+S.coins+' monedas');
+        showCasa();if(area==='casa')buildHome();save();return life('rooms',w.name+' disponible · '+S.coins+' monedas');
       }
       if(op==='go'&&!communal()&&(S.home||visit)&&(k==='main'||residence().wings?.[k])){
         if(boatOn||nad.on||sailing||viaje||passage)return life('rooms','Vuelve a tierra para entrar');
@@ -24491,6 +24656,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if('cell' in d)return editCell(+d.cell);
       if(d.life)return lifeAction(d.life);
       if ('duoCam' in d) {
         S.duoCam = !S.duoCam;

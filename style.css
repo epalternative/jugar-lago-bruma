@@ -1248,6 +1248,7 @@ body:has(#panel:not([hidden])) #saveWarning { visibility:hidden; }
   background: #0d3b46e0;
   padding: 4px;
 }
+#castHint:not(:empty){position:absolute;bottom:24px;left:50%;transform:translateX(-50%);width:min(315px,88vw);padding:7px 10px;border-radius:14px;background:#093b46;color:#fff5ce;font-size:15px;text-align:center}
 #power i {
   display: block;
   height: 100%;
@@ -2459,3 +2460,25 @@ body:has(#bondStop:not([hidden])) #lightAction{display:none}
 #living [role=status]{font-weight:bold;margin:10px 0}
 #refugeAccess p{margin:6px 0;font-size:14px}
 @media(max-width:520px){#edCoins{font-size:12px;max-width:32vw}}
+#hud:has(#roomDoors:not([hidden])) #goal,#hud:has(#menu.open) #roomDoors{display:none}
+#roomDoors{position:absolute;top:calc(86px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;pointer-events:auto;gap:5px;max-width:96vw}
+#roomDoors button,#offlineHome button,#yard>button,#yardTool{border:0;border-radius:14px;padding:10px 12px;background:#15525c;color:#fff8df;font-size:15px;font-weight:700;min-height:42px}
+#roomDoors button{white-space:nowrap;box-shadow:var(--trim);border-bottom:4px solid #ffd166}
+#roomDoors [data-door=dormitorio]{background:#994850}
+#roomDoors [data-door=invernadero]{background:#316441}
+#offlineHome{padding:12px;margin:8px 0;background:#fff2ce;border-radius:17px;color:#153d42}
+#offlineHome p,#yardInfo{font-size:14px;margin:6px 0}
+#yardTool{max-width:100%}
+#yardPan{overflow:auto;height:min(48dvh,445px);border-radius:14px;overscroll-behavior:contain;touch-action:pan-x pan-y}
+#yardGrid{display:grid;width:max-content;grid-template-columns:repeat(23,34px);gap:1px;background:#edf4da;touch-action:pan-x pan-y}
+#sheet #yardGrid button{padding:0;margin:0;min-width:0;width:34px;min-height:34px;height:34px;border:none;border-radius:4px;box-shadow:none;font-size:22px;color:#153d42;touch-action:pan-x pan-y;opacity:1}
+#yardGrid .grass{background:#b8da91}
+#yardGrid .rock{background:#b6c5bd}
+#yardGrid .house{background:#edc477}
+#yardGrid .sprout{background:#f5ddae}
+#yardGrid img{width:30px;height:30px}
+#yardGrid .p{background:#ebe5d6}
+#yardGrid .b{background:#dd9273}
+#yardGrid :is(.v,.h){background:#fffbdd}
+#yard small{display:block;margin:10px 0}
+@media(max-width:540px){#roomDoors button{font-size:13px;padding:7px}}
