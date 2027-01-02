@@ -96,6 +96,10 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   document.body.append(dialog);
   $('identify').after($('joinRoom'));
   $('roomNav').onclick=e=>{
+    if(e.target.dataset.section==='shareRoom'){
+      $('shareRoom').open=true;
+      invites.focus();return;
+    }
     const section=$(e.target.dataset.section);
     if(!section)return;
     if(section.tagName==='DETAILS')section.open=true;
@@ -596,10 +600,11 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     crew.update();
     $('roomsTitle').textContent=ready?'Mi sala':remembered?'Volver con amigos':'Jugar con amigos';
     $('roomNav').hidden=$('roomHelp').hidden=!ready;
-    $('roomHelp').textContent=!peers.size?'Ya estás dentro. Toca Invitar y comparte tu código.':
+    $('roomHelp').textContent=!peers.size?'Toca Invitar y elige a alguien en línea.':
       !playing()?'Empieza a jugar para reunirte con tus amigos.':'Ir te guía hasta tu amigo. Avisar le envía tu ubicación.';
     if(ready && $('roomAccess').parentNode!==$('shareRoom'))$('shareRoom').querySelector('summary').after($('roomAccess'));
     if(!ready && $('roomAccess').parentNode!==dialog)$('roomForm').before($('roomAccess'));
+    invites.update();
     $('roomList').replaceChildren();
     for (const [id,p] of peers) {
       const item = document.createElement('li');
@@ -646,6 +651,8 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     $('roomCode').value=code?roomCodes.format(code):'';
     $('leaveRoom').textContent = socket || retry ? 'Salir de la sala' : remembered ? 'Olvidar sala y elegir otra' : 'Cancelar invitación';
     $('shareRoom').hidden = !ready;
+    if(ready)$('roomList').after($('onlinePeople'));
+    else field.after($('onlinePeople'));
     $('joinRoom').disabled = !ready && !!socket;
     $('joinByLink').hidden=!!code || !!socket;
     $('joinRoom').textContent = ready ? ($('title').hidden ? 'Volver al juego' : 'Empezar a jugar') :
@@ -664,7 +671,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     pause(true);
     $('menu').classList.remove('open');
     $('bMenu').setAttribute('aria-expanded','false');
-    field.value = nick || characters[snapshot()[7]]?.n || 'Nico';
+    field.value = nick || field.value || characters[snapshot()[7]]?.n || 'Nico';
     field.setCustomValidity('');
     refresh();
     dialog.showModal();
@@ -756,7 +763,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const old=socket;
     socket=null;
     old?.close();
-    ready=false;
+    ready=false;proof='';
     danceOffer=null;
     world.endDance();
     world.stopNet();
@@ -802,10 +809,40 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     history.replaceState(null,'',url);
     refresh();
   };
-  function connect() {
-    disconnect();
+  const roomURL=key=>'wss://lago-bruma-salas.epenalba0.workers.dev/sala/'+key+'?v=2';
+  let proof='',entering=false;
+  const available=()=>!entering && (!socket||ready) && (!playing()||dialog.open||canOpen());
+  function enterInvitation(key,name,feedback){
+    if(!available())return feedback('Termina la actividad y pide otra invitación.');
+    entering=true;
+    const candidate=new WebSocket(roomURL(key));
+    const timeout=setTimeout(()=>candidate.close(),12000);
+    candidate.onclose=e=>{
+      clearTimeout(timeout);entering=false;
+      feedback(e.code===4003?'La sala está llena.':'No se pudo entrar. Vuelve a intentarlo.');
+    };
+    candidate.onmessage=event=>{
+      if(JSON.parse(event.data).type!=='ready')return;
+      clearTimeout(timeout);entering=false;
+      if(!available())return candidate.close();
+      disconnect();
+      code=key;nick=name;mic=false;tries=0;
+      $('autoVoice').checked=false;voice.choose(false);
+      url.searchParams.delete('sala');
+      history.replaceState(null,'',url);
+      connect(candidate,event);
+      if(dialog.open)dialog.close();
+      if(!playing())$('go').click();
+      toast('Ya estás en la sala · Micrófono apagado',4);
+    };
+  }
+  const invites=roomInvites({dialog,field,beep:radioBeep,toast,join:enterInvitation,available,
+    profile:()=>({name:ready?nick:field.value||nick||saved?.nick||'',saved:lagoRoom.last()?.code,
+      room:ready?code:'',proof,full:count()>=3})});
+  function connect(candidate,first) {
+    if(!candidate)disconnect();
     if (!code) code=roomCodes.create();
-    const ws = socket = new WebSocket('wss://lago-bruma-salas.epenalba0.workers.dev/sala/'+code+'?v=2');
+    const ws = socket = candidate || new WebSocket(roomURL(code));
     status='Conectando…';
     refresh();
     const timeout=setTimeout(()=>{if(ws===socket && !ready) ws.close()},12000);
@@ -814,6 +851,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       const msg=JSON.parse(e.data), {type,id,data,left}=msg;
       if(type==='ready'){
         clearTimeout(timeout);
+        proof=msg.proof||'';
         me=id;voice.connect(me);
         offset=msg.now-performance.now();
         setClock(now);
@@ -826,6 +864,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
           history.replaceState(history.state,'',url);
         }
         title.textContent='Mi sala';
+        invites.joined();
         refresh();
         send(performance.now());
         post({type:'sync'});
@@ -848,6 +887,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       refresh();
       if(!dialog.open) toast(status);
     };
+    if(first)ws.onmessage(first);
   }
   $('invitation').oninput=()=>{
     $('invitation').setCustomValidity('');

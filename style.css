@@ -2310,3 +2310,18 @@ body:has(#islandPair[open]) :is(#hud,#walkie,#roomScore,.friendLabel,#voiceLive)
 #echoHUD #exitEcho { float:right; margin:0 0 2px 6px; background:#dbedd0; }
 body:has(#echoHUD:not([hidden])) :is(#goal,#bWheel,#friendGuide,#bMap) { display:none; }
 @media (max-height:500px) { #echoHUD { top:calc(env(safe-area-inset-top) + 78px); font-size:13px; padding:6px 9px; } }
+/* Invitaciones sin salir de la partida */
+#onlinePeople { margin:12px 0; padding:12px; background:#e2efdd; border-radius:16px; scroll-margin-top:12px; }
+#onlinePeople h3 { font-size:18px; margin:0; }
+#rooms #onlinePeople p,#onlinePeople small { display:block; margin:4px 0; font-size:14px; line-height:1.35; }
+#rooms #onlinePeople label { display:flex; gap:8px; align-items:center; font-size:14px; min-height:40px; }
+#rooms #onlinePeople input { width:20px; height:20px; padding:0; margin:0; accent-color:#15525c; }
+#rooms #onlinePeople ul { list-style:none; padding:0; margin:8px 0; }
+#onlinePeople li { display:flex; gap:6px; align-items:center; justify-content:space-between; margin:4px 0; background:#fff6dc; padding:6px 8px; border-radius:12px; font-weight:bold; overflow-wrap:anywhere; }
+#rooms #onlinePeople li button { width:auto; background:#ffd166; color:#153d42; min-height:42px; }
+#onlineStatus { color:#126253; font-weight:bold; }
+#roomOffer:not([hidden]) { display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; position:fixed; z-index:9999; top:max(12px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); width:min(350px,92vw); padding:14px; color:#fff6dc; background:#123f48; border:2px solid #f3cc74; border-radius:20px; box-shadow:0 6px 24px #07354355; font:16px/1.3 system-ui,sans-serif; pointer-events:auto; }
+#roomOffer b,#roomOffer span { grid-column:1/-1; overflow-wrap:anywhere; }
+#roomOffer span { font-size:14px; }
+body #roomOffer button { font-size:15px; color:#153d42; background:#ffd166; padding:10px 6px; min-height:44px; width:100%; margin:0; }
+body #roomOffer button:last-child { background:#e2efdd; }
