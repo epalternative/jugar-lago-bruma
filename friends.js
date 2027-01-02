@@ -85,7 +85,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       <div class="roomBar"><input form="sendChat" id="chatText" aria-label="Mensaje" placeholder="Escribe un mensaje…" maxlength="180" autocomplete="off">
       <button id="sayRoom" form="sendChat">Enviar</button></div>
       <div id="voiceRoom"></div><div id="crewRoom"></div><details id="challenges"><summary>Retos entre amigos</summary>
-      <p id="challengeHint"></p><div class="roomBar"><button type="button" id="pescaRoom">Pesca</button><button type="button" id="regataRoom">Regata</button><button type="button" id="dueloRoom">Duelo</button><button type="button" id="choquesRoom">Chocones</button><button type="button" id="rutaRoom"></button><button type="button" id="bestiaRoom"></button><button type="button" id="feriaRoom"></button><button type="button" id="quitRoomGame">Retirarme</button></div></details>
+      <p id="challengeHint"></p><div class="roomBar"><button type="button" id="pescaRoom">Pesca</button><button type="button" id="tallasRoom">Gigantes</button><button type="button" id="variedadRoom">Variedad</button><button type="button" id="regataRoom">Regata</button><button type="button" id="dueloRoom">Duelo</button><button type="button" id="choquesRoom">Chocones</button><button type="button" id="rutaRoom"></button><button type="button" id="bestiaRoom"></button><button type="button" id="feriaRoom"></button><button type="button" id="quitRoomGame">Retirarme</button></div></details>
       <p id="result" role="status"></p>
     </section>
     <details id="shareRoom" hidden open><summary>Invitar a la sala</summary><label for="roomLink">Enlace de invitación</label>
@@ -152,7 +152,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   echoButton.type='button';
   echoButton.id='ecosRoom';
   $('rutaRoom').before(echoButton);
-  const names={ecos:'Ecos del Lago',ruta:'Tres gemas',bestia:'Guardián del Puerto',feria:'Copa de la Feria',regata:'Regata',pesca:'Torneo de pesca',duelo:'Duelo pirata',choques:'Carros chocones'};
+  const names={ecos:'Ecos del Lago',ruta:'Tres gemas',bestia:'Guardián del Puerto',feria:'Copa de la Feria',regata:'Regata',pesca:'Torneo de pesca',tallas:'Copa Gigantes',variedad:'Copa Variedad',duelo:'Duelo pirata',choques:'Carros chocones'};
   const arenas=k=>k==='duelo'||k==='choques';
   let active='',nextVoice=0;
   function quitArena(){
@@ -235,10 +235,12 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   const playing=()=>$('title').hidden;
   const kind=m=>names[m.kind];
   function scores(m) {
-    return m.players.map(p=>p.name+' '+(p.out?'retirado':['ruta','bestia','feria'].includes(m.kind)||arenas(m.kind)?p.score+' pts':m.kind==='pesca'?
+    return m.players.map(p=>p.name+' '+(p.out?'retirado':m.kind==='tallas'?p.cm+' cm':m.kind==='variedad'?p.score+' esp. · '+p.cm+' cm':['ruta','bestia','feria'].includes(m.kind)||arenas(m.kind)?p.score+' pts':m.kind==='pesca'?
       p.score+(p.cm?' ('+p.cm+' cm)':''):p.score?(p.score/1000).toFixed(2)+' s':'…')).join(' · ');
   }
   const tips={
+    tallas:'Gigantes · 2 min. Gana el pez más largo. Puedes pescar en cualquier zona.',
+    variedad:'Variedad · 3 min. Cada especie cuenta una vez. Desempata el pez más largo.',
     ecos:'Dos personas al final del muelle del Lago. Envía la pista con F y activa tu símbolo con E. Las dos runas deben brillar a la vez durante cinco rondas.',
     ruta:'Buscad las tres gemas en Lago, Nevada y Puerto. Al menos dos jugadores deben recoger una. Tenéis ocho minutos.',
     bestia:'Id al bote del Puerto. Turnaos para tirar de la red en la ola. Doce tirones en 150 s.',
@@ -419,7 +421,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
     $('quitRoomGame').hidden=!joined;
     $('challengeHint').textContent=!playing()?'Empieza a jugar para competir.':
-      tips[match?.kind] || 'Tres gemas · expedición en equipo. Guardián · cooperativo en Puerto. Copa · nueve puestos en Feria. Pesca durante 2 min en cualquier isla. Gana quien pesque más y desempata el pez mayor. Para la regata, reuníos en tierra en el Lago. Para el duelo de dos, id a Pirata. Para los chocones, a la Feria. Ambos duran 45 s.';
+      tips[match?.kind] || 'Gigantes · mayor talla en 2 min. Variedad · más especies en 3 min, desempata la talla. Tres gemas · expedición en equipo. Guardián · cooperativo en Puerto. Copa · nueve puestos en Feria. Pesca durante 2 min en cualquier isla. Gana quien pesque más y desempata el pez mayor. Para la regata, reuníos en tierra en el Lago. Para el duelo de dos, id a Pirata. Para los chocones, a la Feria. Ambos duran 45 s.';
   }
   function contest(m){
     const old=match;
@@ -427,7 +429,11 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     match=m?.winners ? null : m;
     if(m?.winners){
       lastResult=(m.winners.length>1?'Empate · '+m.winners.join(', '):m.winners.length?'Ganó '+m.winners[0]:'Sin ganador')+' · '+scores(m);
-      if(['ruta','bestia','ecos'].includes(m.kind)){
+      if(m.winnerIds&&m.players.some(p=>p.id===me&&!p.out)){
+        const prize=world.cupResult(m,me);
+        lastResult=kind(m)+' · '+lastResult+(prize?' · +'+prize+' monedas':'');
+        toast(lastResult,7);
+      }else if(['ruta','bestia','ecos'].includes(m.kind)){
         lastResult=m.success?'¡Victoria en equipo!':'Fin de la expedición';
         if(m.success&&m.players.some(p=>p.id===me&&!p.out))world.prize(m.kind);
         else toast(lastResult,6);
@@ -1067,9 +1073,9 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         post({type:quit?'quit':'finish',key});
       }
     },
-    catchFish(cm){
-      if(match?.kind==='pesca' && participant() && match.start && now()>=match.start && now()<match.end)
-        post({type:'catch',key:match.key,cm});
+    catchFish(cm,species){
+      if(['pesca','tallas','variedad'].includes(match?.kind) && participant() && match.start && now()>=match.start && now()<match.end)
+        post({type:'catch',key:match.key,cm,species});
     },
     updateRoom:()=>entering||boarding||participant()||retry||socket&&!ready?null:ready?code:'',
     rejoin(key){

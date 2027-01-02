@@ -13,6 +13,9 @@
 
   /* ───────── Datos del juego ───────── */
   const BAITS = {
+    polen: {n:'Masa de polen',m:'masa de polen',cost:9,boost:1.25,speed:1.16},
+    kril: {n:'Kril rojo',m:'kril rojo',cost:18,boost:1.35,speed:1.24},
+    prisma: {n:'Señuelo prisma',m:'señuelo prisma',cost:42,boost:1.58,speed:1.26},
     lombriz: { n: 'Lombriz', m: 'lombriz', cost: 4, boost: 1, speed: 1 },
     camaron: { n: 'Camarón', m: 'camarón', cost: 12, boost: 1.2, speed: 1.2 },
     senuelo: { n: 'Señuelo brillante', m: 'señuelo brillante', cost: 35, boost: 1.5, speed: 1.35 },
@@ -53,6 +56,8 @@
       sl: 1.5,
       d: 'Pican menos veces, pero más grandes.',
     },
+    fino:{n:'Anzuelo de competición',m:'anzuelo de competición',cost:340,v:1.45,big:0,hk:1.04,sl:1.35,d:'Picadas rápidas de cualquier talla. Vigila la tensión.'},
+    titan:{n:'Anzuelo de titanio',m:'anzuelo de titanio',cost:480,v:.85,big:1,hk:.88,sl:1.8,d:'Atrae peces grandes y reduce un 12 % el aumento de tensión.'},
     triple: {
       n: 'Anzuelo triple',
       m: 'anzuelo triple',
@@ -165,6 +170,9 @@
         negro: { n: 'Negro noche', c: '#2b3140', c2: '#ff6a4d', $: 140 },
         dorado: { n: 'Escamas del Abuelo', c: '#f7c948', c2: '#1f5a4e', g: '#2f8f6f', $: 250, need: 'abuelo' },
         aurora: { n: 'Aurora de la Reina', c: '#57f0b4', c2: '#eafaff', g: '#8a5cf0', $: 400, need: 'reina' },
+        solsticio:{n:'Manto del alba',c:'#284781',c2:'#ffdc93',g:'#ec954a',$:180,need:'velaria'},
+        fosa:{n:'Abrigo abisal',c:'#181938',c2:'#75fee4',g:'#86499a',$:180,need:'abismo'},
+        desfile:{n:'Capa de feria',c:'#942663',c2:'#fff09d',g:'#ee8152',$:180,need:'carrusel'},
         arrecife: { n: 'Chaqueta arrecife', c:'#f16c63', c2:'#ffe391', g:'#9e3f65', $:110 },
         bosque: { n:'Poncho de niebla', c:'#164856', c2:'#ffc968', g:'#69ceaa', $:125 },
         eclipse: { n:'Abrigo eclipse', c:'#352963', c2:'#a8edee', g:'#8562d0', $:140 },
@@ -480,691 +488,8 @@
   const FIT0 = () => Object.fromEntries(Object.entries(ROPA).map(([k, v]) => [k, v.base]));
   const RAR = ['', 'Común', 'Poco común', 'Raro', 'Muy raro', 'Legendario'];
   // zona: any | orilla | hondo | isla | cascada · hora: any | dia | noche | ocaso
-  const FISH = [
-    {
-      id: 'mojarra',
-      n: 'Mojarra',
-      r: 1,
-      cm: [10, 24],
-      p: 6,
-      z: 'orilla',
-      t: 'any',
-      f: 0.15,
-      d: 'Curiosa y tragona. Vive pegada a la orilla.',
-      l: [0.62, '#e8a13c', '#ffe3a1', '#b5651d', 'raya'],
-    },
-    {
-      id: 'perca',
-      n: 'Perca',
-      r: 1,
-      cm: [15, 38],
-      p: 9,
-      z: 'any',
-      t: 'dia',
-      f: 0.25,
-      d: 'Anda en grupo cuando hay sol.',
-      l: [0.46, '#6f9a3d', '#f3e9a6', '#2f5130', 'raya'],
-    },
-    {
-      id: 'carpa',
-      n: 'Carpa',
-      r: 1,
-      cm: [25, 70],
-      p: 12,
-      z: 'any',
-      t: 'any',
-      f: 0.35,
-      d: 'Lenta, pesada y paciente.',
-      l: [0.52, '#a87838', '#f1d59a', '#6e4a1e', 'escama'],
-    },
-    {
-      id: 'sardina',
-      n: 'Sardina de lago',
-      r: 1,
-      cm: [7, 15],
-      p: 4,
-      z: 'any',
-      t: 'ocaso',
-      f: 0.08,
-      d: 'Salta al amanecer y al atardecer.',
-      l: [0.3, '#5f8fb8', '#f2f7fa', '#335a80', 'liso'],
-    },
-    {
-      id: 'bagre',
-      n: 'Bagre',
-      r: 2,
-      cm: [30, 95],
-      p: 22,
-      z: 'any',
-      t: 'noche',
-      f: 0.5,
-      d: 'Busca comida en el fondo cuando oscurece.',
-      l: [0.4, '#5b5a63', '#cfc7bd', '#34333b', 'bigote'],
-    },
-    {
-      id: 'trucha',
-      n: 'Trucha arcoíris',
-      r: 2,
-      cm: [22, 60],
-      p: 26,
-      z: 'cascada',
-      t: 'any',
-      f: 0.5,
-      d: 'Prefiere el agua fría bajo la cascada.',
-      l: [0.38, '#6d9b86', '#fbeee2', '#e86a78', 'banda'],
-    },
-    {
-      id: 'sargento',
-      n: 'Sargento',
-      r: 2,
-      cm: [28, 68],
-      p: 30,
-      z: 'isla',
-      t: 'dia',
-      f: 0.54,
-      d: 'Peleador de tres galones. Ronda las islas.',
-      l: [0.48, '#d9b32c', '#fff0b0', '#2d3b24', 'galon'],
-    },
-    {
-      id: 'lucio',
-      n: 'Lucio',
-      r: 3,
-      cm: [50, 120],
-      p: 55,
-      z: 'hondo',
-      t: 'dia',
-      f: 0.7,
-      d: 'Un cazador largo que arranca sin avisar.',
-      l: [0.26, '#557a43', '#e5e6b4', '#d8dd8a', 'mota'],
-    },
-    {
-      id: 'anguila',
-      n: 'Anguila de lluvia',
-      r: 3,
-      cm: [40, 110],
-      p: 60,
-      z: 'any',
-      t: 'any',
-      rain: 1,
-      f: 0.62,
-      d: 'Solo sube cuando llueve.',
-      l: [0.17, '#2f5d6b', '#a9dbe0', '#1c3d49', 'liso'],
-    },
-    {
-      id: 'koi',
-      n: 'Koi de la isla',
-      r: 3,
-      cm: [30, 75],
-      p: 70,
-      z: 'isla',
-      t: 'ocaso',
-      f: 0.45,
-      d: 'Aparece bajo el árbol rosado con luz dorada.',
-      l: [0.46, '#fff4ea', '#ffffff', '#f0562f', 'mancha'],
-    },
-    {
-      id: 'farol',
-      n: 'Pez farol',
-      r: 3,
-      cm: [12, 30],
-      p: 75,
-      z: 'hondo',
-      t: 'noche',
-      f: 0.4,
-      d: 'Su luz se ve desde el muelle.',
-      l: [0.56, '#243a7a', '#6fe3ff', '#8ff5ff', 'farol'],
-    },
-    {
-      id: 'sabalo',
-      n: 'Sábalo pipón',
-      r: 2,
-      cm: [25, 60],
-      p: 34,
-      z: 'rio',
-      t: 'any',
-      f: 0.48,
-      d: 'Nada contra la corriente y come frutas que caen al río.',
-      l: [0.42, '#8fa9a0', '#f4f7e8', '#d9603a', 'liso'],
-    },
-    {
-      id: 'guapote',
-      n: 'Guapote',
-      r: 3,
-      cm: [25, 58],
-      p: 74,
-      z: 'rio',
-      t: 'dia',
-      f: 0.6,
-      d: 'Dueño de la laguna. Se enoja si te acercas a su piedra.',
-      l: [0.5, '#4f8f86', '#e9f3c9', '#f0884a', 'mota'],
-    },
-    {
-      id: 'ciego',
-      n: 'Pez ciego',
-      r: 3,
-      cm: [8, 18],
-      p: 82,
-      z: 'cueva',
-      t: 'any',
-      f: 0.35,
-      d: 'No tiene ojos: te oye llegar.',
-      l: [0.4, '#f3d9d6', '#fff4f2', '#e3a9ae', 'liso'],
-    },
-    {
-      id: 'cuarzo',
-      n: 'Carpa de cuarzo',
-      r: 4,
-      cm: [40, 85],
-      p: 210,
-      z: 'cueva',
-      t: 'any',
-      f: 0.74,
-      d: 'Brilla como la cueva donde nació.',
-      l: [0.52, '#8a6ad8', '#e9dcff', '#6fe3ff', 'escama'],
-    },
-    {
-      id: 'esturion',
-      n: 'Esturión',
-      r: 4,
-      cm: [90, 210],
-      p: 140,
-      z: 'hondo',
-      t: 'any',
-      f: 0.85,
-      d: 'Más viejo que el faro.',
-      l: [0.27, '#5c6673', '#dfe3e2', '#39424e', 'placa'],
-    },
-    {
-      id: 'luna',
-      n: 'Pez luna de plata',
-      r: 4,
-      cm: [35, 80],
-      p: 180,
-      z: 'cascada',
-      t: 'noche',
-      f: 0.72,
-      d: 'Brilla donde la luna toca la cascada.',
-      l: [0.72, '#c5d3ee', '#ffffff', '#8399cf', 'escama'],
-    },
-    {
-      id: 'abuelo',
-      n: 'Abuelo del lago',
-      r: 5,
-      cm: [180, 290],
-      p: 600,
-      z: 'hondo',
-      t: 'noche',
-      f: 1,
-      boss: 0.94,
-      rod: 2,
-      d: 'Todos en el puerto dicen haberlo visto.',
-      l: [0.5, '#1f5a4e', '#ffe08a', '#f2b632', 'escama'],
-    },
-    {
-      id: 'eperlano',
-      w: 1,
-      n: 'Eperlano',
-      r: 1,
-      cm: [8, 20],
-      p: 14,
-      z: 'orilla',
-      t: 'any',
-      f: 0.2,
-      d: 'Plateado y nervioso. Huele a pepino recién cortado.',
-      l: [0.3, '#9fc4dc', '#f7fcff', '#5f8fb0', 'banda'],
-    },
-    {
-      id: 'artica',
-      w: 1,
-      n: 'Trucha ártica',
-      r: 1,
-      cm: [25, 65],
-      p: 22,
-      z: 'any',
-      t: 'any',
-      f: 0.42,
-      d: 'Vientre encendido bajo un mundo blanco.',
-      l: [0.42, '#4f7f94', '#ff8a5f', '#ffe9d6', 'mota'],
-    },
-    {
-      id: 'lota',
-      w: 1,
-      n: 'Lota',
-      r: 2,
-      cm: [35, 100],
-      p: 46,
-      z: 'any',
-      t: 'noche',
-      f: 0.55,
-      d: 'Sube a comer cuando el frío más aprieta.',
-      l: [0.27, '#7a6a4a', '#e8dcb4', '#463a26', 'bigote'],
-    },
-    {
-      id: 'cristal',
-      w: 1,
-      n: 'Pez cristal',
-      r: 3,
-      cm: [15, 45],
-      p: 120,
-      z: 'hondo',
-      t: 'any',
-      rain: 1,
-      f: 0.5,
-      d: 'Casi invisible. Solo aparece cuando nieva fuerte.',
-      l: [0.6, '#bfeaf7', '#ffffff', '#6fd0ee', 'raya'],
-    },
-    {
-      id: 'aurora',
-      w: 1,
-      n: 'Pez aurora',
-      r: 4,
-      cm: [40, 95],
-      p: 270,
-      z: 'hondo',
-      t: 'noche',
-      f: 0.72,
-      d: 'Lleva en el lomo las luces del cielo.',
-      l: [0.48, '#1c3f6e', '#7dffc9', '#b48cff', 'mancha'],
-    },
-    {
-      id: 'reina',
-      w: 1,
-      n: 'Reina del hielo',
-      r: 5,
-      cm: [200, 330],
-      p: 950,
-      z: 'barco',
-      t: 'noche',
-      f: 1,
-      boss: 0.84,
-      rod: 2,
-      d: 'El barco quedó atrapado persiguiéndola.',
-      l: [0.52, '#dff3ff', '#ffffff', '#5aa9e6', 'escama'],
-    },
-    {
-      id: 'jurel',
-      w: 2,
-      n: 'Jurel',
-      r: 1,
-      cm: [25, 70],
-      p: 18,
-      z: 'any',
-      t: 'any',
-      f: 0.4,
-      d: 'Nunca viene solo. Pelea más de lo que pesa.',
-      l: [0.46, '#5f94a8', '#f4f8ee', '#f2cf4a', 'banda'],
-    },
-    {
-      id: 'sierra',
-      w: 2,
-      n: 'Sierra',
-      r: 1,
-      cm: [35, 90],
-      p: 24,
-      z: 'any',
-      t: 'dia',
-      f: 0.5,
-      d: 'Rápida y de dientes finos. La reina del ceviche.',
-      l: [0.27, '#3f7fa6', '#f3f8fb', '#f0c23a', 'mota'],
-    },
-    {
-      id: 'corvina',
-      w: 2,
-      n: 'Corvina',
-      r: 2,
-      cm: [35, 100],
-      p: 50,
-      z: 'muelle',
-      t: 'any',
-      td: 'alta',
-      f: 0.55,
-      d: 'Entra al muelle cuando sube la marea.',
-      l: [0.4, '#9aa7ad', '#fbf6ea', '#e2b566', 'liso'],
-    },
-    {
-      id: 'robalo',
-      w: 2,
-      n: 'Róbalo',
-      r: 2,
-      cm: [40, 110],
-      p: 58,
-      z: 'playa',
-      t: 'ocaso',
-      f: 0.6,
-      d: 'Caza en la rompiente con la última luz.',
-      l: [0.36, '#8a9a58', '#fbf4d4', '#33402c', 'banda'],
-    },
-    {
-      id: 'pargo',
-      w: 2,
-      n: 'Pargo rojo',
-      r: 3,
-      cm: [40, 95],
-      p: 135,
-      z: 'muelle',
-      t: 'noche',
-      f: 0.62,
-      d: 'De noche ronda los pilotes del muelle.',
-      l: [0.52, '#e0513f', '#ffd3c0', '#a82c2c', 'escama'],
-    },
-    {
-      id: 'gallo',
-      w: 2,
-      n: 'Pez gallo',
-      r: 3,
-      cm: [60, 150],
-      p: 160,
-      z: 'playa',
-      t: 'dia',
-      td: 'alta',
-      f: 0.72,
-      d: 'Levanta la cresta antes de atacar.',
-      l: [0.45, '#7f97a8', '#f7fbff', '#263a4c', 'gallo'],
-    },
-    {
-      id: 'mero',
-      w: 2,
-      n: 'Mero gigante',
-      r: 4,
-      cm: [90, 220],
-      p: 300,
-      z: 'mar',
-      t: 'any',
-      f: 0.85,
-      d: 'Una roca con hambre.',
-      l: [0.55, '#7a5f43', '#d9c096', '#4a3524', 'mancha'],
-    },
-    {
-      id: 'bonito',
-      w: 3,
-      n: 'Bonito',
-      r: 1,
-      cm: [40, 75],
-      p: 42,
-      z: 'any',
-      t: 'any',
-      f: 0.42,
-      d: 'Rápido y en grupo. El desayuno de la tripulación.',
-      l: [0.4, '#3f6f9c', '#eef4f7', '#22405f', 'raya'],
-    },
-    {
-      id: 'dorado',
-      w: 3,
-      n: 'Dorado de altura',
-      r: 2,
-      cm: [70, 140],
-      p: 95,
-      z: 'calma',
-      t: 'dia',
-      f: 0.58,
-      d: 'Cambia de color cuando sale del agua.',
-      l: [0.36, '#3fae72', '#ffe066', '#2f7fd0', 'mota'],
-    },
-    {
-      id: 'atun',
-      w: 3,
-      n: 'Atún gigante',
-      r: 3,
-      cm: [130, 270],
-      p: 240,
-      z: 'any',
-      t: 'any',
-      rod: 1,
-      f: 0.7,
-      d: 'Media tonelada de músculo.',
-      l: [0.46, '#27466e', '#dfe8ee', '#ffd166', 'liso'],
-    },
-    {
-      id: 'vela',
-      w: 3,
-      n: 'Pez vela',
-      r: 3,
-      cm: [170, 310],
-      p: 290,
-      z: 'calma',
-      t: 'dia',
-      rod: 1,
-      f: 0.78,
-      d: 'El más veloz del mar.',
-      l: [0.3, '#2b4f9e', '#e6eefc', '#6a4fd0', 'vela'],
-    },
-    {
-      id: 'pulpo',
-      w: 3,
-      n: 'Pulpo gigante',
-      r: 3,
-      cm: [120, 320],
-      p: 340,
-      z: 'any',
-      t: 'noche',
-      rod: 1,
-      f: 0.68,
-      d: 'Se pega a todo. Hasta a tu bota.',
-      l: [0.5, '#b8483f', '#f2a08a', '#7d2a3a', 'pulpo'],
-    },
-    {
-      id: 'martillo',
-      w: 3,
-      n: 'Tiburón martillo',
-      r: 4,
-      cm: [220, 420],
-      p: 520,
-      z: 'any',
-      t: 'any',
-      rod: 2,
-      f: 0.86,
-      d: 'Te mira con un ojo por cada lado.',
-      l: [0.3, '#74848f', '#eef2f3', '#54636e', 'martillo'],
-    },
-    {
-      id: 'tigre',
-      w: 3,
-      n: 'Tiburón tigre',
-      r: 4,
-      cm: [260, 480],
-      p: 600,
-      z: 'tormenta',
-      t: 'any',
-      rod: 2,
-      f: 0.89,
-      d: 'Sube cuando el mar se pone feo.',
-      l: [0.34, '#5f7276', '#f0f2ec', '#36464b', 'tiburon'],
-    },
-    {
-      id: 'calamar',
-      w: 3,
-      n: 'Calamar colosal',
-      r: 5,
-      cm: [600, 1300],
-      p: 4200,
-      z: 'tormenta',
-      t: 'any',
-      f: 0.93,
-      boss: 0.9,
-      rod: 2,
-      d: 'Los marineros juran que era una isla.',
-      l: [0.42, '#a83a52', '#f4b3b0', '#5c1f3c', 'calamar'],
-    },
-    {
-      id: 'loro',
-      w: 4,
-      n: 'Pez loro',
-      r: 1,
-      cm: [22, 48],
-      p: 38,
-      z: 'any',
-      t: 'dia',
-      f: 0.36,
-      d: 'Repite todo lo que oye, pero en burbujas.',
-      l: [0.46, '#2fb8a6', '#ffd35c', '#ff6f91', 'mota'],
-    },
-    {
-      id: 'globo',
-      w: 4,
-      n: 'Pez globo',
-      r: 2,
-      cm: [18, 40],
-      p: 70,
-      z: 'any',
-      t: 'any',
-      f: 0.42,
-      d: 'Se infla cuando lo regañan.',
-      l: [0.72, '#e8b04a', '#fff6dc', '#8a5a2f', 'mancha'],
-    },
-    {
-      id: 'barracuda',
-      w: 4,
-      n: 'Barracuda',
-      r: 2,
-      cm: [60, 130],
-      p: 105,
-      z: 'bahia',
-      t: 'any',
-      f: 0.62,
-      d: 'Pura mandíbula y mal genio.',
-      l: [0.2, '#7f97a6', '#f1f6f7', '#3a4c58', 'raya'],
-    },
-    {
-      id: 'cofre',
-      w: 4,
-      n: 'Pez cofre',
-      r: 3,
-      cm: [20, 45],
-      p: 210,
-      z: 'laguna',
-      t: 'any',
-      f: 0.55,
-      d: 'Cuadrado, dorado y sin llave.',
-      l: [0.62, '#ffc93c', '#fff1b8', '#2f7fd0', 'mota'],
-    },
-    {
-      id: 'morena',
-      w: 4,
-      n: 'Morena de la laguna',
-      r: 3,
-      cm: [80, 170],
-      p: 230,
-      z: 'laguna',
-      t: 'noche',
-      rod: 1,
-      f: 0.7,
-      d: 'Vive en un cañón hundido. Paga renta.',
-      l: [0.18, '#4f7a3a', '#d9e08a', '#2a3f22', 'sierpe'],
-    },
-    {
-      id: 'manta',
-      w: 4,
-      n: 'Manta raya',
-      r: 4,
-      cm: [150, 320],
-      p: 420,
-      z: 'bahia',
-      t: 'any',
-      rod: 1,
-      f: 0.8,
-      d: 'Vuela bajo el agua.',
-      l: [0.3, '#33415c', '#eef3f8', '#5b7399', 'manta'],
-    },
-    {
-      id: 'sierpe',
-      w: 4,
-      n: 'La Vieja Sierpe',
-      r: 5,
-      cm: [700, 1500],
-      p: 4600,
-      z: 'bahia',
-      t: 'noche',
-      f: 0.94,
-      boss: 0.91,
-      rod: 2,
-      d: 'Tres barcos la vieron. Un barco volvió.',
-      l: [0.18, '#1f8f7a', '#f4e38a', '#e2473a', 'sierpe'],
-    },
-    {
-      id: 'payaso',
-      w: 5,
-      n: 'Pez payaso',
-      r: 1,
-      cm: [8, 18],
-      p: 34,
-      z: 'any',
-      t: 'any',
-      f: 0.33,
-      d: 'Hace chistes malos. Los otros peces se van.',
-      l: [0.48, '#ff8a2b', '#fff6ee', '#2b2433', 'raya'],
-    },
-    {
-      id: 'angelf',
-      w: 5,
-      n: 'Pez ángel',
-      r: 2,
-      cm: [20, 45],
-      p: 82,
-      z: 'any',
-      t: 'dia',
-      f: 0.45,
-      d: 'Se porta bien solo cuando lo miran.',
-      l: [0.78, '#ffd84d', '#fff6dc', '#3f7fd0', 'gallo'],
-    },
-    {
-      id: 'algodon',
-      w: 5,
-      n: 'Pez algodón',
-      r: 3,
-      cm: [25, 55],
-      p: 215,
-      z: 'any',
-      t: 'any',
-      rod: 1,
-      f: 0.58,
-      d: 'Rosado, esponjoso y dulce. No lo lamas.',
-      l: [0.7, '#ff9ecb', '#fff0f7', '#9fd9ff', 'mota'],
-    },
-    {
-      id: 'linterna',
-      w: 5,
-      n: 'Pez linterna',
-      r: 3,
-      cm: [30, 70],
-      p: 250,
-      z: 'any',
-      t: 'noche',
-      rod: 1,
-      f: 0.66,
-      d: 'Trae su propia luz para la feria.',
-      l: [0.6, '#3a3350', '#8a7ab0', '#ffe066', 'mancha'],
-    },
-    {
-      id: 'neon',
-      w: 5,
-      n: 'El Gran Neón',
-      r: 5,
-      cm: [260, 620],
-      p: 4400,
-      z: 'any',
-      t: 'noche',
-      f: 0.93,
-      boss: 0.9,
-      rod: 2,
-      d: 'Se tragó un letrero luminoso y le quedó bien.',
-      l: [0.5, '#57f0e0', '#ff6fd8', '#8a5cf0', 'gallo'],
-    },
-    {
-      id: 'marlin',
-      w: 2,
-      n: 'Marlín azul',
-      r: 5,
-      cm: [250, 420],
-      p: 1500,
-      z: 'mar',
-      t: 'dia',
-      f: 1,
-      boss: 0.93,
-      rod: 2,
-      d: 'Salta más alto que el mástil de los barcos.',
-      l: [0.34, '#1f4f9c', '#e9f4ff', '#4fb6ea', 'marlin'],
-    },
-  ];
+  const FISH = globalThis.lagoSpecies;
+  for(const f of FISH)if(f.bait)FAV[f.id]=f.bait;
   const TD = { alta: 'con marea alta', baja: 'con marea baja' },
     WN = ['Lago Bruma', 'Lago helado', 'Puerto', 'Mar Abierto', 'Isla Pirata', 'Isla Feria'],
     WE = [
@@ -1187,6 +512,7 @@
             : ZN[f.z];
   const when = (f) => (f.rain ? (f.w ? 'con nevada' : 'con lluvia') : TN[f.t]) + (f.td ? ' y ' + TD[f.td] : '');
   const LEY = {
+    velaria:'a Velaria del alba',abismo:'al Rey del abismo',carrusel:'a la Emperatriz del carrusel',
     neon: 'al Gran Neón',
     sierpe: 'a la Vieja Sierpe',
     calamar: 'al Calamar colosal',
@@ -1237,6 +563,9 @@
   MOV.linterna = { b: [0.8, 1.3], g: [1.5, 2.4], h: 1.05, p: 0.6, sw: 1.3, say: '¡Parpadea! Suelta' };
   MOV.algodon = { b: [0.5, 0.9], g: [1.5, 2.4], h: 0.95, p: 0.5, say: '¡Rebota! Suelta' };
   const PHASES = {
+    velaria:['koi','lucio','luna'],
+    abismo:['farol','esturion','anguila'],
+    carrusel:['gallo','anguila','koi'],
     neon: ['linterna', 'algodon', 'linterna'],
     sierpe: ['morena', 'manta', 'barracuda'],
     calamar: ['pulpo', 'martillo', 'tigre'],
@@ -1247,6 +576,10 @@
   MOV.gallo = { b: [0.4, 0.7], g: [1.1, 1.9], h: 1.05, p: 1, sw: 1.8, say: '¡Levanta la cresta! Suelta' };
   MOV.pargo = { b: [0.9, 1.4], g: [1.6, 2.6], h: 0.95, p: 0.7, say: 'Busca los pilotes: suelta' };
   MOV.mero = { b: [1.4, 2.2], g: [1.8, 2.7], h: 1.35, p: 0.4, say: 'Se clava al fondo: suelta' };
+  MOV.boreal=MOV.lucio;
+  MOV.nacar=MOV.koi;
+  MOV.bandido=MOV.mero;
+  MOV.cometa=MOV.gallo;
   MOV.guapote = MOV.lucio || CALM;
   MOV.cuarzo = MOV.luna || CALM;
   MOV.sabalo = MOV.trucha || CALM;
@@ -1358,7 +691,7 @@
     v: 1,
     coins: 0,
     rod: 0,
-    bait: { lombriz: 12, camaron: 0, senuelo: 0, almeja: 0, maiz: 0 },
+    bait: { lombriz: 12, polen:0, kril:0, prisma:0, camaron: 0, senuelo: 0, almeja: 0, maiz: 0 },
     sel: 'lombriz',
     bag: [],
     album: {},
@@ -4960,6 +4293,18 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           P(cyl(0.008, 0.012, 0.22, 5), c1, 0.36, h * 0.5 + 0.03, 0, 0, 0, -0.6),
           P(ball(0.05, 8), c3, 0.43, h * 0.5 + 0.13, 0),
         );
+      if(f.id==='velaria')for(let i=0;i<6;i++){
+        const a=.35+i*.05;
+        parts.push(P(ball(.023,8),c2,.16-i*.045-Math.sin(a)*(.15-i*.015),h*.5+.12-.012*i+Math.cos(a)*(.15-i*.015),0));
+      }
+      if(f.id==='abismo')for(const side of [-1,1])for(let i=0;i<9;i++){
+        const x=(i-4)*.081;
+        parts.push(P(ball(.018,7),c3,x,.035*Math.cos(i*.9),side*.129*Math.sqrt(1-4*x*x)));
+      }
+      if(f.id==='carrusel')for(const side of [-1,1]){
+        fin([[-.12,.06],[-.47,.31],[-.32,.14],[-.48,.08],[-.17,-.08]],c2,side*.105);
+        for(let i=0;i<4;i++)parts.push(P(ball(.037,8),c3,.19-i*.12,.055*Math.sin(i*2),side*.12));
+      }
       const m = merge(parts),
         p = m.attributes.position,
         c = m.attributes.color,
@@ -4990,14 +4335,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       o.add(new T.Mesh(m, outMat(0.012)));
       return o;
     }
-    function fishSVG(f, known) {
+    function fishSVG(f, known, prefix="k") {
       const [h, c1, c2, c3, pat] = f.l,
         H = h * 78,
         D = known ? 0 : 1,
         a = D ? '#a9b7ae' : c1,
         b = D ? '#a9b7ae' : c2,
         c = D ? '#a9b7ae' : c3,
-        id = 'k' + f.id;
+        id = prefix + f.id;
       let x = '';
       if (!D) {
         if (pat === 'raya')
@@ -5017,6 +4362,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           for (let i = 0; i < 24; i++)
             x += `<path d="M${46 + (i % 8) * 8} ${32 + ((i / 8) | 0) * 9}q4 5 0 9" stroke="${c}" stroke-width="1.6" fill="none"/>`;
       }
+      if(known&&f.id==='abismo')x+='<path d="M46 42q18-10 33 0t30 0" stroke="#6dfce2" fill="none" stroke-width="5" stroke-dasharray="3 4"/>';
+      if(known&&f.id==='carrusel')x+='<path d="M40 32l42 18-8-9 26 4-52-17" fill="#ffeb9a"/>';
+      if(known&&f.id==='velaria')x+='<path d="M46 48q20-18 55-5" stroke="#ffb743" stroke-width="6" stroke-dasharray="4 4" fill="none"/>';
       if (pat === 'sierpe')
         return `<svg viewBox="0 0 150 88" aria-hidden="true"><path d="M10 60Q26 20 46 48T84 50 118 34" stroke="${a}" stroke-width="15" fill="none" stroke-linecap="round"/><path d="M22 34l6-13 7 12ZM56 50l8-12 6 15ZM92 40l8-13 7 11Z" fill="${c}"/><ellipse cx="123" cy="33" rx="17" ry="11" fill="${a}"/>${D ? '' : '<circle cx="127" cy="29" r="4" fill="#fff6dc"/><circle cx="128" cy="29" r="2.200" fill="#17262c"/>'}</svg>`;
       if (pat === 'manta')
@@ -8862,19 +8210,30 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let visit = null, pendingVisit = null;
     const visiting = () => (pendingVisit || visit)?.id || '';
     const furnishing = () => visit?.house || S;
-    const muHas = (k) => (furnishing().mu || []).find((o) => o.k === k),
-      aqCap = () => (muHas('grande') ? 14 : 6);
-    function aquariumList(cap) {
-      return (S.aq.length ? S.aq : Object.keys(S.album))
-        .filter((id) => S.album[id] && FISH.some((f) => f.id === id)).slice(0, cap);
+    const muHas = (k) => (furnishing().mu || []).find((o) => o.k === k);
+    const tanks=['acuario','grande'];
+    const habitats=[
+      ['Laguna','#1f7f9c','#4fc4e0','#7fc65a','#e9cf9a','#ff8f6b'],
+      ['Arrecife','#16435c','#38e5cc','#ff745e','#f9daaf','#f696ba'],
+      ['Glaciar','#335181','#a3dffe','#b6f5ff','#deedff','#699ee5'],
+      ['Abismo','#191537','#8272d2','#a882ec','#514879','#56fadb']
+    ];
+    const capacity=k=>k==='grande'?14:6;
+    const habitat=v=>Number.isInteger(v)&&habitats[v]?v:0;
+    let activeTank='acuario';
+    function exhibit(k,s=furnishing()){
+      const entry=s.tanks?.[k];
+      const list=Array.isArray(entry?.ids)?entry.ids:(s!==S||s.aq.length?s.aq:Object.keys(s.album));
+      const ids=[...new Set(list)].filter(id=>(s!==S||s.album[id])&&FISH.some(f=>f.id===id)).slice(0,capacity(k));
+      return {theme:habitat(entry?.theme),ids};
     }
     function myHome() {
       if (!S.home || !S.lot || !S.mu) return null;
       const round = (n) => Math.round(n * 1000) / 1000;
       const mu = S.mu.filter((o) => o.k !== 'recuerdo' && Object.hasOwn(DECO, o.k)).slice(0, 96)
         .map((o) => [o.k, round(o.x), round(o.z), round(adiff(o.r, 0)), round(o.y || 0)]);
-      const cap = mu.some(([k]) => k === 'grande') ? 14 : mu.some(([k]) => k === 'acuario') ? 6 : 0;
-      return { a: S.lot.a, wall: S.wall, floor: S.floor, mu, aq: cap ? aquariumList(cap) : [] };
+      const displays=Object.fromEntries(tanks.filter(k=>mu.some(([key])=>key===k)).map(k=>[k,exhibit(k,S)]));
+      return { a: S.lot.a, wall: S.wall, floor: S.floor, mu, aq: displays.grande?.ids||displays.acuario?.ids||[],tanks:displays };
     }
     function readVisit(data) {
       if (!data || !canBuild(data.a) || typeof data.wall !== 'string' || typeof data.floor !== 'string' ||
@@ -8891,7 +8250,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if (DECO[k].uno) unique.add(k);
         mu.push({ k, x, z, r, y });
       }
-      return { a: data.a, wall: data.wall, floor: data.floor, mu, aq: data.aq.slice() };
+      return { a: data.a, wall: data.wall, floor: data.floor, mu, aq: data.aq.slice(), tanks:data.tanks };
     }
     function visitHome(id, snapshot) {
       if (typeof id !== 'string' || !id || id.length > 64 || visiting() || !free() ||
@@ -19592,6 +18951,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return g;
     }
     function tank(g, big, live) {
+      const {theme,ids}=exhibit(big?'grande':'acuario');
+      const [,backdrop,water,plant,sand,gem]=habitats[theme];
+      g.name='tank-'+theme+'-'+ids.length;
       const W = [],
         w2 = '#7a4a2e',
         wd = '#a8754a',
@@ -19601,7 +18963,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       W.push(
         P(box(aw + 0.1, 0.85, 1.15), w2, 0, 0.42, 0),
         P(box(aw + 0.2, 0.1, 1.25), wd, 0, 0.86, 0),
-        P(box(aw, 0.12, 1), '#e9cf9a', 0, ay + 0.1, 0),
+        P(box(aw, 0.12, 1), sand, 0, ay + 0.1, 0),
         P(box(aw + 0.1, 0.1, 1.12), '#22505c', 0, ay + ah + 0.08, 0),
       );
       for (const a of [-1, 1])
@@ -19611,12 +18973,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         W.push(
           P(
             cone(0.05, 0.45 + 0.3 * (i % 3), 5),
-            i % 2 ? '#4fa65a' : '#7fc65a',
+            i % 2 ? plant : gem,
             x,
             ay + 0.36 + 0.15 * (i % 3),
             -0.2 + 0.1 * (i % 2),
           ),
-          P(ball(0.09, 8), ['#ff8f6b', '#a7a4b8', '#8a5cf0'][i % 3], x + 0.18, ay + 0.18, 0.15, 0, 0, 0, 1.3, 0.7, 1),
+          P(theme===2?new T.OctahedronGeometry(.14):ball(0.09, 8), [gem,sand,plant][i%3], x + 0.18, ay + 0.18, 0.15, 0, 0, 0, 1.3, 0.7, 1),
         );
       }
       W.push(
@@ -19627,23 +18989,29 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           -0.05,
         ),
       );
+      if(theme)for(const side of [-1,1])for(let i=0;i<4;i++){
+        const x=side*(aw*.39-i*.105),h=.33+.24*Math.sin(i*1.73+.2);
+        if(theme===1)W.push(P(cyl(.044,.058,h,7),plant,x,ay+.14+h*.48,.18,0,0,side*.22),
+          P(ball(.072,7),gem,x-side*.1*h,ay+.14+h,.18));
+        if(theme===2)W.push(P(cone(.12,h+.28,5),plant,x,ay+.24+h*.48,-.24,0,0,side*.18));
+        if(theme===3)W.push(P(ball(.029,7),gem,x,ay+.32+h*1.3,-.42),P(ball(.018,6),sand,x*.65,ay+.48+h,-.41));
+      }
       g.add(mk(W, 0));
       const tk = new T.Mesh(
         box(aw, ah, 1.02),
-        new T.MeshBasicMaterial({ color: 0x4fc4e0, transparent: true, opacity: 0.24, depthWrite: false }),
+        new T.MeshBasicMaterial({ color: water, transparent: true, opacity: 0.24, depthWrite: false }),
       );
       tk.position.set(0, ay + ah / 2 + 0.06, 0);
       tk.renderOrder = 5;
       g.add(tk);
       const back = new T.Mesh(
         new T.PlaneGeometry(aw, ah),
-        new T.MeshBasicMaterial({ color: 0x1f7f9c, side: T.DoubleSide }),
+        new T.MeshBasicMaterial({ color: backdrop, side: T.DoubleSide }),
       );
       back.position.set(0, ay + ah / 2 + 0.06, -0.51);
       g.add(back);
       if (!live) return;
-      const L = visit ? visit.house.aq.slice(0, big ? 14 : 6) : aquariumList(big ? 14 : 6);
-      L.forEach((id, i) => {
+      ids.forEach((id, i) => {
         const f = byId(id),
           m = fishMesh(f),
           k = clamp(0.2 + f.cm[1] / 520, 0.22, 0.62) * (big ? 1 : 0.85);
@@ -20355,19 +19723,22 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       tone(560, 0, 0.05, 0.05, 'triangle');
     });
-    function acuario() {
-      if (visiting()) return;
-      view = 'aq';
-      const L = FISH.filter((f) => S.album[f.id]),
-        on = (S.aq.length ? S.aq : L.map((f) => f.id).slice(0, aqCap())).filter((id) => S.album[id]),
-        y = $('sheet').scrollTop;
+    function acuario(key=activeTank) {
+      if(visiting()||!tanks.includes(key)||!muHas(key))return;
+      const y=view==='aq'&&key===activeTank?$('sheet').scrollTop:0;
+      activeTank=key;
+      view='aq';
+      const L=FISH.filter(f=>S.album[f.id]),{theme,ids:on}=exhibit(key);
       open(
-        hd2('Tu acuario') +
+        hd2('Tus acuarios') +
+          '<div class="waterStyles">'+tanks.filter(muHas).map(k=>`<button data-tank="${k}" aria-pressed="${k===key}">${DECO[k].n} · ${capacity(k)}</button>`).join('')+'</div>'+
+          '<h3>Ambiente</h3><div class="waterStyles">'+habitats.map(([name,b,w,leaf,sand],i)=>
+            `<button data-biome="${i}" aria-pressed="${theme===i}"><svg viewBox="0 0 100 42" aria-hidden="true"><rect width="100" height="42" rx="8" fill="${b}"/><path d="M0 32Q30 39 56 33T100 30V42H0" fill="${sand}"/><path stroke="${leaf}" stroke-width="5" fill="none" d="M15 36Q6 23 15 17M20 36Q29 25 26 10M85 32L78 20"/><path fill="${w}" d="M61 18Q48 6 36 18Q47 29 61 18L71 26V10Z"/><circle cx="42" cy="17" r="1.6" fill="${b}"/></svg>${name}</button>`).join('')+'</div>'+
           (L.length
-            ? `<p>${on.length} de ${aqCap()} peces. Toca uno para meterlo o sacarlo.</p><div class="fish">` +
+            ? `<p>${on.length} de ${capacity(key)} especies. Elige peces del álbum sin gastar capturas. Cuando se llene, retira uno para cambiarlo.</p><button data-best-tank>Mostrar mis peces más raros</button><div class="fish">` +
               L.map(
                 (f) =>
-                  `<button class="aq ${on.includes(f.id) ? 'on' : ''}" data-aq="${f.id}">${fishSVG(f, 1)}<b>${f.n}</b>${on.includes(f.id) ? 'En el acuario' : 'Guardado'}</button>`,
+                  `<button class="aq ${on.includes(f.id) ? 'on' : ''}" data-aq="${f.id}" aria-pressed="${on.includes(f.id)}" ${!on.includes(f.id)&&on.length>=capacity(key)?'disabled':''}>${fishSVG(f, 1)}<b>${f.n}</b><small>${S.album[f.id].max} cm · ${RAR[f.r]}</small><br>${on.includes(f.id) ? 'En el acuario' : 'Guardado'}</button>`,
               ).join('') +
               '</div>'
             : '<p>Todavía está vacío. Cada especie que pesques puede vivir aquí.</p>'),
@@ -22168,7 +21539,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         f,
         [0, 60, 30, 13, 5, 2][f.r] *
           Math.pow(b, f.r - 1) *
-          (bait ? (favB(f.id, bait) ? [0, 2.6, 2.6, 2.2, 1.1, 1.2][f.r] : 0.7) : 0.8) *
+          (bait ? (favB(f.id,bait) ? (f.bait ? (f.boss?3.4:2.85) : [0,2.6,2.6,2.2,1.1,1.2][f.r]) : .7) : .8) *
           bigK(f) *
           (f.z === 'any' ? 1 : f.z === 'rio' || f.z === 'cueva' ? 3.4 : 1.5) *
           (f.rain ? 2.4 : 1) *
@@ -22177,7 +21548,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       ]);
       let s = L.reduce((a, q) => a + q[1], 0) * Math.random();
       for (const q of L) if ((s -= q[1]) <= 0) return q[0];
-      return FISH[x > 1500 ? 15 : x < -1500 ? 20 : 2];
+      return byId(z < -12000?'payaso':z < -7000?'loro':z < -1500?'bonito':x>1500?'eperlano':x < -1500?'jurel':'carpa');
     }
 
     /* Acciones según el contexto */
@@ -22313,9 +21684,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
         if (pl.z > HZ + 3.1) A = { l: 'Salir', f: () => travel(5) };
         else {
-          const q = muHas('grande') || muHas('acuario');
-          if (q && Math.hypot(pl.x - q.x - Math.sin(q.r) * 1.2, pl.z - HZ - q.z - Math.cos(q.r) * 1.2) < 1.9)
-            A = { l: 'Ver acuario', f: acuario };
+          const q=tanks.map(muHas).find(v=>v&&Math.hypot(pl.x-v.x-Math.sin(v.r)*1.2,pl.z-HZ-v.z-Math.cos(v.r)*1.2)<1.9);
+          if(q)A={l:'Ver acuario',f:()=>acuario(q.k)};
           else if (S.mu.some((o) => {
             if (o.k !== 'cama') return false;
             const dx = pl.x - o.x, dz = pl.z - HZ - o.z;
@@ -23390,7 +22760,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       failT = '';
       S.bag.push({ id: f.id, cm });
-      friends.catchFish(cm);
+      friends.catchFish(cm,f.id);
+      const discovery=neu&&f.bait&&f.boss;
+      if(discovery)S.coins+=750;
       splash(F.x, F.z, 16, 1.3);
       plop(0.5);
       stopFish();
@@ -23434,7 +22806,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       hero.add(caught);
       caught.position.set(0, 2.05 + s * f.l[0] * 0.5, 0.12);
       $('card').innerHTML =
-        `<h2>${f.n}</h2><p>${cm} cm, ${RAR[f.r].toLowerCase()}. ${f.d}</p>${neu ? '<p class="new">Nueva especie en tu álbum</p>' : rec ? '<p class="new">Récord personal</p>' : ''}${dc}${neu ? `<p>Su carnada favorita: ${BAITS[FAV[f.id]].m}</p>` : ''}${S.ords.some((o) => o.id === f.id && cm >= o.min) ? '<p>Sirve para un encargo de Berta</p>' : ''}`;
+        `<h2>${f.n}</h2><p>${cm} cm, ${RAR[f.r].toLowerCase()}. ${f.d}</p>${neu ? '<p class="new">Nueva especie en tu álbum</p>' : rec ? '<p class="new">Récord personal</p>' : ''}${dc}${discovery?'<p class="new">+750 monedas · Nuevo abrigo disponible en Personaje</p>':''}${neu ? `<p>Su carnada favorita: ${BAITS[FAV[f.id]].m}</p>` : ''}${S.ords.some((o) => o.id === f.id && cm >= o.min) ? '<p>Sirve para un encargo de Berta</p>' : ''}`;
       $('card').hidden = false;
     }
     function endShow() {
@@ -24424,10 +23796,28 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     const hd2 = (t, icon = 'book') =>
       `<header><svg aria-hidden="true"><use href="#i-${icon}"/></svg><h2 id="sheet-title">${t}</h2><button data-x>Cerrar</button></header>`;
+    function cupShelf(){
+      const cups=[['pesca','Torneo de pesca','capturas'],['tallas','Copa Gigantes','cm'],['variedad','Copa Variedad','especies']];
+      return '<details id="cupShelf"><summary>Mis torneos de pesca</summary><p>En Amigos → Retos, invita a una o dos personas. Pesca en cualquier zona. Solo cuentan las capturas con caña durante la competición.</p>'+
+        cups.map(([k,title,unit])=>{
+          const r=S.cups?.[k];
+          return `<article><div><b>${title}</b><small>${k==='variedad'?'3 min · 150':'2 min · 100'} monedas por victoria</small>
+            <small>Mejor marca · ${Number(r?.best)||0} ${unit}</small></div><strong>${Number(r?.wins)||0} 🏆</strong></article>`;
+        }).join('')+'</details>';
+    }
+    function fishingGuide(){
+      const added=FISH.filter(f=>f.bait),caught=added.filter(f=>S.album[f.id]).length;
+      return `<details id="fishGuide"><summary>Guía de las mareas · ${caught}/12</summary>
+        <p>Busca las especies nuevas con su cebo favorito. Las tres leyendas requieren la caña de montaña o una superior. La primera captura de cada leyenda nueva da 750 monedas y desbloquea un abrigo para comprar.</p>`+
+        WN.map((zone,w)=>'<h3>'+zone+'</h3>'+added.filter(f=>f.w===w).map(f=>
+          `<article>${fishSVG(f,true,"guide")}<div><b>${f.n}</b><small>${RAR[f.r]} · ${f.cm.join('–')} cm</small><small>${zn2(f)}, ${when(f)} · ${BAITS[f.bait].n}</small>${S.album[f.id]?'<strong>Récord · '+S.album[f.id].max+' cm</strong>':''}</div></article>`
+        ).join('')).join('')+'</details>';
+    }
     function album() {
       const n = Object.keys(S.album).length;
       open(
-        hd2('Álbum de peces') +
+        hd2('Álbum de peces') + fishingGuide() + cupShelf() +
+          (!visiting()&&S.home&&tanks.some(muHas)?'<button class="big" data-tank="'+tanks.find(muHas)+'">Mis acuarios</button>':'') +
           `<div class="collection"><span>${n} de ${FISH.length} especies</span><progress aria-label="Peces descubiertos" value="${n}" max="${FISH.length}"></progress></div>
           <button class="big" data-fot="">Mis fotos (${FOTOS.length})</button><p>Cada silueta te indica dónde y cuándo pescar. Pregunta en las tiendas por la carnada favorita de cada especie.</p>${dbox()}<details class="tes"><summary>Historias: ${Object.keys(QUEST).filter((k) => S.hist[k] === 2).length} de 6</summary>${Object.entries(
             QUEST,
@@ -24501,6 +23891,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     };
     const hk = (x, k, w) =>
       `<path d="M${x} ${9}v${17 * k}q0 ${9 * k} ${-7 * k} ${8 * k}t${-6 * k} ${-9 * k}l${4 * k} ${3 * k}" fill="none" stroke="#5d6d76" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${x}" cy="7" r="2.600" fill="none" stroke="#5d6d76" stroke-width="2"/>`;
+    ICO.polen='<g fill="#f4bd44" stroke="#a15b29" stroke-width="2"><circle cx="14" cy="28" r="10"/><circle cx="31" cy="26" r="10"/><circle cx="21" cy="14" r="10"/></g><path d="M15 13l4-5m9 16 4-4M9 27l3-4" stroke="#fff2b5" stroke-width="3"/>';
+    ICO.kril='<path fill="#db5441" d="M3 21Q20-3 36 13Q45 28 21 33L12 41l-2-12Q39 26 29 17Q24 13 3 21"/><path stroke="#ffd48b" stroke-width="3" fill="none" d="M29 10l-4 7m13 0-7 3m4 8-6-4"/><circle cx="15" cy="14" r="2" fill="#282039"/>';
+    ICO.prisma='<path d="M23 3 37 19 23 37 9 19Z" fill="#169d99"/><path d="M23 3v34L9 19Z" fill="#904ab0"/><path d="M23 3 30 19H16Z" fill="#bffbf6"/><path stroke="#5a4454" stroke-width="3" fill="none" d="M23 35q0 12-9 4"/>';
+    ICO.fino=hk(29,.95,2);
+    ICO.titan=hk(32,1.17,5)+'<path d="M32 12v13" stroke="#66dcca" stroke-width="2"/>';
     ICO.almeja =
       '<path d="M23 9C9 12 6 26 12 34q11 6 22 0C40 26 37 12 23 9Z" fill="#f0c9a4"/><path d="M23 11v23M17 13l-4 20M29 13l4 20" stroke="#b9805a" stroke-width="2"/><path d="M12 34q11 6 22 0l-3 4H15Z" fill="#b9805a"/>';
     ICO.maiz =
@@ -24529,6 +23924,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     // lista los peces ya descubiertos que prefieren esta carnada
     const favTxt = (k) => {
       if (k === 'maiz') return 'A la mojarra, la carpa, el bagre y el koi les encanta. Lo cosechas en tu jardín.';
+      if(['polen','kril','prisma'].includes(k))return 'Atrae especialmente a '+FISH.filter(f=>f.bait===k).map(f=>f.n).join(', ')+'.';
       const l = FISH.filter((f) => FAV[f.id] === k && open2(f)),
         y = l.filter((f) => S.album[f.id] || S.tips[f.id]),
         m = l.length - y.length;
@@ -24932,6 +24328,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if (d.b && d.b[1] === '-') {
         const k = d.b.slice(2);
+        if(!Object.hasOwn(BAITS,k)||!BAITS[k].cost||S.coins<BAITS[k].cost*5)return;
         S.coins -= BAITS[k].cost * 5;
         S.bait[k] += 5;
         S.sel = k;
@@ -25036,20 +24433,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         startObra();
         return;
       }
-      if (d.aq) {
-        const L = (S.aq.length ? S.aq : Object.keys(S.album).slice(0, aqCap())).slice(),
-          i = L.indexOf(d.aq);
-        if (i >= 0) {
-          if (L.length > 1) L.splice(i, 1);
-        } else {
-          if (L.length >= aqCap()) L.shift();
-          L.push(d.aq);
+      if(d.tank)return acuario(d.tank);
+      if(d.aq||'biome' in d||'bestTank' in d){
+        if(view!=='aq'||visiting()||!muHas(activeTank))return;
+        const row=exhibit(activeTank);
+        if('biome' in d)row.theme=habitat(Number(d.biome));
+        if('bestTank' in d)row.ids=FISH.filter(f=>S.album[f.id]).sort((a,b)=>b.r-a.r||S.album[b.id].max-S.album[a.id].max)
+          .slice(0,capacity(activeTank)).map(f=>f.id);
+        if(d.aq&&S.album[d.aq]){
+          const i=row.ids.indexOf(d.aq);
+          if(i>=0)row.ids.splice(i,1);
+          else if(row.ids.length<capacity(activeTank))row.ids.push(d.aq);
         }
-        S.aq = L;
-        buildHome();
-        save();
-        acuario();
-        return;
+        S.tanks={...S.tanks,[activeTank]:row};
+        if(area==='casa')buildHome();
+        save();acuario();return;
       }
       if (d.trim && ward) {
         const [key, v] = d.trim.split(':');
@@ -25944,6 +25342,18 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         goal();save();return true;
       },
       agenda,boothNames,stand:standSnapshot,observe:observeStands,
+      cupResult(m,me){
+        const p=m.players.find(row=>row.id===me);
+        if(!p||!p.score||S.lastCup===m.key)return 0;
+        S.lastCup=m.key;
+        const cups=S.cups??={},row=cups[m.kind]??={best:0,wins:0,played:0};
+        row.played++;
+        row.best=Math.max(row.best,p.score);
+        const won=m.winnerIds.includes(me);
+        if(won)row.wins++;
+        const prize=won?(m.kind==='variedad'?150:100):0;
+        S.coins+=prize;goal();save();return prize;
+      },
       adventure,prize(k){
         const n=k==='ruta'?180:120;
         S.coins+=n;goal();save();

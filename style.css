@@ -2424,3 +2424,23 @@ body :is(button,input,summary):focus-visible { outline:3px solid #087d90; outlin
 #rooms #bondBook button{background:#efe3c5;color:#66342e}
 #bondStop{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:#123e46;color:#fff6dc;border:2px solid #ffdc85;padding:10px 16px;min-height:44px;z-index:14;max-width:54vw}
 body:has(#bondStop:not([hidden])) #lightAction{display:none}
+
+/* Guía de pesca, palmarés y ambientes para cada acuario. */
+#fishGuide,#cupShelf { border:1px solid #bd9b64; border-radius:15px; padding:0 12px; background:#fffae9; margin:12px 0; text-align:left }
+#fishGuide summary,#cupShelf summary { cursor:pointer; font-weight:900; padding:13px 0; color:#15525c }
+#fishGuide article,#cupShelf article { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid #dfd1ad }
+#fishGuide article>svg { flex:none; width:clamp(64px,22vw,115px); height:72px; background:#d9eddf; border-radius:12px }
+#fishGuide h3 { margin:12px 0 4px; color:#15525c }
+#fishGuide small,#cupShelf small { display:block; margin-top:3px; font-size:15px }
+#fishGuide strong { color:#12635e; display:block; margin-top:4px }
+#cupShelf article { justify-content:space-between }
+#cupShelf strong { white-space:nowrap; background:#ffe49b; padding:7px 10px; border-radius:20px }
+#sheet .waterStyles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:9px;margin:10px 0}
+#sheet .waterStyles button {padding:7px;min-height:44px;background:#fffbeb;color:#17494b;border:2px solid #c4b58b;font-size:16px}
+#sheet .waterStyles svg {width:100%;max-height:62px;display:block;margin-bottom:4px}
+#sheet .waterStyles [aria-pressed=true] {border-color:#15525c;box-shadow:inset 0 0 0 1px #15525c;background:#ffdf88}
+#sheet [data-best-tank] {margin-bottom:12px}
+#sheet [data-aq]:disabled {opacity:.62}
+#rooms #challenges .roomBar {flex-wrap:wrap}
+#rooms #challenges :is(#tallasRoom,#variedadRoom) {background:#f8d47e;color:#143c42}
+#rooms #challenges :is(#tallasRoom,#variedadRoom):disabled {opacity:.6}
