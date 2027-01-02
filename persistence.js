@@ -25,10 +25,15 @@ function openLagoStore(key, valid, notify) {
     return false;
   }
 
+  let backupNeeded=!!value&&!value.worlds37;
   function write(data) {
     if (!current()) return false;
     try {
       const next = JSON.stringify(data);
+      if(backupNeeded&&data.worlds37&&previous){
+        localStorage.setItem(key+'-rescate-'+Date.now()+'-mundos37',previous);
+        backupNeeded=false;
+      }
       if (next !== previous) localStorage.setItem(key, next);
       previous = next;
       notify('');

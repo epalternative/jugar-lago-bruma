@@ -166,7 +166,7 @@ function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,myG
   };
   function draw(){
     offline.hidden=!book||!playing()||!myLot();
-    offline.querySelector('b').textContent=mine()?'Tu casa sigue visible cuando sales':'Tu casa desaparece al salir de esta sala';
+    offline.querySelector('b').textContent=mine()?'Tu casa sigue visible cuando sales':'Tu casa se guarda · Visitas solo cuando juegas';
     offline.querySelector('button').textContent=mine()?'Retirar mi casa de la sala':'Mantener visible mi casa';
     page.replaceChildren();
     if(!book){badge.textContent='';return}
@@ -221,8 +221,8 @@ function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,myG
     if(!old||JSON.stringify(old.houses)!==JSON.stringify(m.houses))lots();
     draw();return true;
   }
-  function tick(){
-    if(!book||!playing()||performance.now()<next)return;
+  function tick(force=false){
+    if(!book||!playing()||(!force&&performance.now()<next))return;
     next=performance.now()+3500;
     const own=mine();
     if(!own)return;

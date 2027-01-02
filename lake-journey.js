@@ -135,7 +135,8 @@ function makeLakeJourney({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked
     return {l:n===3?'Cruzar el puente':'Montar tramo · '+n+'/3',f:()=>{
       if(n===3){goal='';return toast('El puente está abierto. Puedes cruzar a pie.')}
       if(!f.kit.axe)return toast('Prepara el pico reforzado en La carta del farero');
-      f.bridge=bridge.count=n+1;save();share(n+1);tone(380+n*140,0,.25,.12,'triangle');
+      bridge.count=n+1;
+      if(shared()==null){f.bridge=n+1;save()}else share(n+1);tone(380+n*140,0,.25,.12,'triangle');
       if(n===2)goal='';
       toast(n===2?'¡Puente terminado! Ambas orillas están conectadas.':'Tramo instalado · '+(n+1)+' de 3');
     }};
@@ -238,7 +239,7 @@ function makeLakeJourney({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked
     glow.visible=!!(s?.kit.lamp&&on&&(state().hour<6||state().hour>18||distance(byId.gate)<24));
     if(glow.visible)glow.position.set(pl.x,pl.y+2.25,pl.z);
     if(!on){stop();return}
-    bridge.count=Math.max(s?.bridge||0,shared()||0);
+    bridge.count=shared()??(s?.bridge||0);
     deck.visible=distance(bridge)<82;
     if(deck.visible){
       sections.forEach((m,i)=>m.visible=i<bridge.count);

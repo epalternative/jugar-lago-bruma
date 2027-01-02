@@ -60,7 +60,15 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   dialog.id = 'rooms';
   dialog.setAttribute('aria-labelledby', 'roomsTitle');
   dialog.innerHTML = `<header><h2 id="roomsTitle">Jugar con amigos</h2><button id="roomClose">Cerrar</button></header>
-    <p id="roomText">Hasta 3 personas. Comparte el código solo con gente de confianza. Cada quien conserva su partida y sus fotos.</p>
+    <p id="roomText">Hasta 3 personas. Tu equipo, muebles y monedas viajan contigo. Cada mundo conserva su casa y su jardín.</p>
+    <details id="myWorlds"><summary>Mis mundos</summary>
+      <p>Solo tú ves esta lista. Comparte el código únicamente con gente de confianza.</p>
+      <div id="worldList"></div>
+      <button type="button" id="anotherWorld">Crear o unirme a otra sala</button>
+      <button type="button" id="soloWorld">Volver a mi mundo individual</button>
+    </details>
+    <div id="nameWorld" hidden><label for="villageName">Nombre compartido del mundo</label>
+      <div><input id="villageName" maxlength="28" placeholder="Valle de los Pinos"><button type="button" id="nameVillage">Nombrar</button></div></div>
     <div id="roomAccess" hidden><label for="roomCode">Código de sala</label>
       <input id="roomCode" readonly><button type="button" id="copyCode">Copiar código</button>
       <p>Usa este código para volver a la misma sala. Con Google también se sincroniza tu partida.</p>
@@ -631,6 +639,45 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   const field = $('roomName');
   const count = () => peers.size + 1;
+  const worldLabel=row=>row?.name||'Lago · '+roomCodes.format(row.code).slice(-4);
+  function drawWorlds(){
+    const list=$('worldList'),worlds=world.worlds().filter(r=>lagoWorlds.valid(r.code));
+    $('myWorlds').hidden=!worlds.length&&!code;
+    $('anotherWorld').hidden=!code;
+    $('soloWorld').hidden=!ready;
+    list.replaceChildren();
+    for(const row of worlds){
+      const here=ready&&row.code===code;
+      const item=document.createElement('button');
+      item.type='button';item.disabled=here||!!(socket&&!ready)||!!retry;
+      item.textContent=worldLabel(row)+(here?' · Estás aquí':' · Entrar');
+      item.onclick=()=>{
+        $('roomStatus').textContent='Abriendo mundo…';
+        enterInvitation(row.code,row.nick,text=>{$('roomStatus').textContent=text});
+      };
+      list.append(item);
+    }
+    const current=worlds.find(r=>r.code===code);
+    if(ready&&current)$('roomsTitle').textContent=worldLabel(current);
+    $('nameWorld').hidden=!ready||!!current?.name;
+  }
+  $('nameVillage').onclick=()=>{
+    const name=$('villageName').value.normalize('NFC').trim().replace(/\s+/g,' ');
+    if(!/^[\p{L}\p{N} ._-]{2,28}$/u.test(name)){
+      $('roomStatus').textContent='Elige entre 2 y 28 letras, números o espacios.';return;
+    }
+    if(ready&&confirm('¿Dejar «'+name+'» como nombre permanente para todos en esta sala?'))post({type:'journal',op:'name',name});
+  };
+  $('soloWorld').onclick=()=>{$('leaveRoom').click();dialog.close()};
+  $('anotherWorld').onclick=()=>{
+    if(entering)return;
+    if(socket||retry)$('leaveRoom').click();
+    else world.switchWorld('solo');
+    code='';remembered=false;status='';title.textContent='Jugar con amigos';
+    delete title.dataset.invite;
+    url.searchParams.delete('sala');history.replaceState(null,'',url);
+    $('invitation').value='';$('myWorlds').open=false;refresh();field.focus();
+  };
   function refresh() {
     $('events').hidden=!ready;
     $('roomStatus').textContent = status || (ready ? 'En la sala · '+count()+' de 3' : '');
@@ -641,6 +688,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     refreshContest();
     crew.update();
     $('roomsTitle').textContent=ready?'Mi sala':remembered?'Volver con amigos':'Jugar con amigos';
+    drawWorlds();
     $('roomNav').hidden=$('roomHelp').hidden=!ready;
     $('roomHelp').textContent=!peers.size?'Toca Invitar y elige a alguien en línea.':
       !playing()?'Empieza a jugar para reunirte con tus amigos.':'Ir te guía hasta tu amigo. Avisar le envía tu ubicación.';
@@ -808,6 +856,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   function disconnect() {
     clearTimeout(retry);
     retry=null;
+    if(ready&&socket?.readyState===1)journal.tick(true);
     const old=socket;
     socket=null;
     old?.close();
@@ -839,6 +888,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   $('leaveRoom').onclick = () => {
     const leaving=socket || retry;
     disconnect();
+    world.switchWorld('solo');
     if(leaving && remembered){
       status='Saliste. Puedes volver con el mismo código.';
       title.textContent='Volver a mi sala';
@@ -846,6 +896,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       return;
     }
     if (remembered) {
+      world.forgetWorld(code);
       lagoRoom.forget(code);
       remembered = false;
     }
@@ -902,11 +953,14 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     status='Conectando…';
     refresh();
     const timeout=setTimeout(()=>{if(ws===socket && !ready) ws.close()},12000);
-    ws.onmessage = e => {
+    const identity=lagoWorlds.key(code);
+    const handle = (e,worldId) => {
       if (ws!==socket) return;
       const msg=JSON.parse(e.data), {type,id,data,left}=msg;
       if(type==='ready'){
         clearTimeout(timeout);
+        world.switchWorld(worldId,{code,nick});
+        $('myWorlds').open=false;$('villageName').value='';
         proof=msg.proof||'';
         me=id;voice.connect(me);
         offset=msg.now-performance.now();
@@ -928,12 +982,23 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         world.roomIdentity('contacts/v1').then(contact=>{
           if(ws===socket&&ready)post({type:'contact',contact});
         }).catch(()=>toast('No se pudo abrir la lista de amistades'));
+      } else if(type==='journal'){
+        if(msg.name){world.worldName(msg.name);drawWorlds()}
+        socialEvent(msg);
       } else if(left) {
         if(visiting()===id&&!journal.keepVisit(id)){exitVisit(); toast('El anfitrión salió de la sala');}
         bonds.gone(id);world.endDance(id);world.stopNet(id);remove(id); crew.gone(id);lots(); refresh();
       } else if(data) receive(id,data,msg.inside,msg.house,msg);
       else socialEvent(msg);
     };
+    // El saludo inicial y los movimientos deben procesarse en orden.
+    const queue=[];
+    ws.onmessage=e=>queue.push(e);
+    identity.then(worldId=>{
+      if(socket!==ws)return;
+      ws.onmessage=e=>handle(e,worldId);
+      for(const event of queue)handle(event,worldId);
+    }).catch(()=>{if(socket===ws){ws.close();toast('No se pudo abrir el mundo.')}});
     ws.onclose = e => {
       clearTimeout(timeout);
       if(socket!==ws) return;
@@ -943,7 +1008,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       else if(tries<3) {
         status='Reconectando…';
         retry=setTimeout(connect,1500*2**tries++);
-      } else status='Sin conexión. Puedes seguir jugando en solitario.';
+      } else status='Sin conexión. Tu casa se conserva en este mundo hasta que salgas.';
       refresh();
       if(!dialog.open) toast(status);
     };
@@ -1072,7 +1137,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
-  return {step,bridge:journal.bridge,
+  return {step,bridge:()=>ready?journal.bridge():null,
     rodHelp(x,z){
       if(!ready||participant())return null;
       for(const [id,p] of peers)if(p.cast?.[0]==='reel'&&p.data[0]==='lago'&&Math.hypot(x-p.data[1],z-p.data[3])<8)

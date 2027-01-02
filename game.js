@@ -727,8 +727,10 @@
     el.hidden = !warnings.size;
     el.textContent = reason === 'conflict' ? '⚠ Revisar guardado' : '⚠ Sin guardar · Revisar';
   }
-  const gameStore = openLagoStore(KEY, (o) => o?.v === 1, (reason) => warnSave('Partida', reason));
+  const gameStore = openLagoStore(KEY, (o) => o?.v === 1 && lagoWorlds.compatible(o), (reason) => warnSave('Partida', reason));
   load(gameStore.value);
+  const paidFurniture=k=>Object.hasOwn(DECO,k)&&DECO[k].$>0;
+  lagoWorlds.boot(S,lagoRoom.last(),paidFurniture);
   still=still||S.prefs?.calm===true;
   let started = false;
   // La hora de una sala nunca debe sustituir al reloj personal en el guardado.
@@ -25150,6 +25152,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         // Mantener el personaje, las preferencias y las recompensas diarias.
         S = {
           ...newGame(),
+          worlds37:{active:S.worlds37?.active||'solo',rooms:S.worlds37?.rooms||[],plots:{}},
           pack: S.pack,
           mood: S.mood,
           hair: S.hair,
@@ -25971,7 +25974,41 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const campaign=makeEchoIsland({T,scene,pl,still,snap,toast,now:()=>friends.now(),
       post:m=>friends.pairSend(m),PZ,IX,PX,FZ,PTZ,MZ,
       award:()=>{S.coins+=200;goal();save()}});
+    function saveWorld(){
+      if(started)return save();
+      if(!gameStore.write(snapshotSave()))return false;
+      app.changed();return true;
+    }
+    function switchWorld(id,info){
+      if((S.worlds37?.active||'solo')===id&&id==='solo')return;
+      const changed=lagoWorlds.switchTo(S,id,paidFurniture,info);
+      if(changed){
+        previousTiles=null;movingPlant=null;
+        if(area==='casa'&&!visiting()&&!busy){
+          leaveArea();area='lago';Object.assign(pl,{x:0,z:PZ+7,yaw:Math.PI});cy=0;cp=.2;snap();
+        }
+        migrateHome();showCasa();garShow();
+        if(area!=='casa'&&S.lot?.a===area&&blocked(pl.x,pl.z)){
+          const door=lotDoor();
+          if(Math.hypot(pl.x-S.lot.x,pl.z-S.lot.z)<9&&canStand(door.x,door.z)&&!blocked(door.x,door.z)){
+            Object.assign(pl,door);snap();
+          }
+        }
+        goal();
+      }
+      saveWorld();
+    }
     const crewWorld={
+      switchWorld,
+      worlds:()=>S.worlds37?.rooms||[],
+      worldName(name){
+        const w=S.worlds37,row=w?.rooms.find(r=>r.id===w.active);
+        if(row&&row.name!==name){row.name=name;saveWorld()}
+      },
+      forgetWorld(code){
+        const w=S.worlds37,row=w?.rooms.find(r=>r.code===code);
+        if(row){delete row.code;saveWorld()}
+      },
       ground,calm:()=>still,alerts:()=>prefs.value("alerts"),caption:prefs.caption,
       campaign,
       spatial:()=>prefs.value('spatial'),hearing:prefs.speech,
@@ -26407,6 +26444,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     $('go').onclick = () => {
       started = true;
       gameStore.current();
+      if(S.worlds37)save();
       audio();
       if (ac && ac.state === 'suspended') ac.resume();
       $('title').hidden = true;

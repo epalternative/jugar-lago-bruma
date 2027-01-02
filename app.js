@@ -50,7 +50,7 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
   };
   const parse=raw=>{
     if(!raw)return null;
-    try{const v=JSON.parse(raw);return v?.v===1?v:null}catch{return null}
+    try{const v=JSON.parse(raw);return v?.v===1&&lagoWorlds.compatible(v)?v:null}catch{return null}
   };
   function recover(data){
     if(paused || !playing())return;
@@ -81,7 +81,7 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
     try{await prompt.prompt()}catch{status('Abre el menú del navegador para instalar.')}
   };
   function download(data,room){
-    const payload=JSON.stringify({game:'Lago Bruma',progress:data,room});
+    const payload=JSON.stringify({game:'Lago Bruma',progress:lagoWorlds.portable(data),room});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}));
     a.download='Lago-Bruma-'+new Date().toISOString().slice(0,10)+'.json';
@@ -184,7 +184,7 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
       });
       const data=backup.progress;
       if(ticket!==pending || playing() || !panel.open)return;
-      if(backup.game!=='Lago Bruma'||data?.v!==1||!Number.isFinite(data.coins)||
+      if(backup.game!=='Lago Bruma'||data?.v!==1||!lagoWorlds.compatible(data)||!Number.isFinite(data.coins)||
         !Array.isArray(data.bag)||!data.bag.every(q=>validFish(q.id)&&Number.isFinite(q.cm))||
         !data.bait||!data.album||!data.fit||!Array.isArray(data.ords)||
         ![0,1,2].includes(data.rod)||!['auto',0,1,2,3,undefined].includes(data.q))throw Error();

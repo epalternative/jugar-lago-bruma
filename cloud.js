@@ -96,7 +96,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
     });
   }
   function validate(data,images,room){
-    check(data?.v===1 && Number.isFinite(data.coins) && Array.isArray(data.bag) &&
+    check(data?.v===1 && lagoWorlds.compatible(data) && Number.isFinite(data.coins) && Array.isArray(data.bag) &&
       data.bag.every(f=>validFish(f.id)&&Number.isFinite(f.cm)) && data.bait && data.album &&
       data.fit && Array.isArray(data.ords) && [0,1,2].includes(data.rod) &&
       ['auto',0,1,2,3,undefined].includes(data.q) && Array.isArray(images) && images.length<=30 &&

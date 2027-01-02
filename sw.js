@@ -1,9 +1,9 @@
 // No almacenar enlaces privados de sala, datos de voz ni respuestas de otros sitios.
-const cacheName='lago-bruma-app-36';
+const cacheName='lago-bruma-app-37';
 const files=['./','./privacidad.html','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
-  './style.css?v=pesca36','./crest.svg','./vendor/three.min.js','./persistence.js?v=app9',
-  './cloud.js?v=diario22','./app.js?v=diario22','./scenery.js?v=mareas23','./voice.js?v=mareas23','./micro.js?v=app9','./crew.js?v=rueda17',
-  './islands.js?v=bruma34','./online.js?v=invitar20','./journal.js?v=bruma34','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=pesca36','./pack.js?v=mochila7','./wheel.js?v=pesca36','./echo.js?v=mareas23','./species.js?v=pesca26','./living.js?v=hogar27','./world.js?v=pesca36','./guide-cabin.js?v=pesca36','./lake-sites.js?v=pesca36','./lake-work.js?v=pesca36','./lake-journey.js?v=pesca36','./lake-mine.js?v=bruma34','./game.js?v=pesca36'];
+  './style.css?v=mundos37','./crest.svg','./vendor/three.min.js','./worlds.js?v=mundos37','./persistence.js?v=mundos37',
+  './cloud.js?v=mundos37','./app.js?v=mundos37','./scenery.js?v=mareas23','./voice.js?v=mareas23','./micro.js?v=app9','./crew.js?v=rueda17',
+  './islands.js?v=bruma34','./online.js?v=invitar20','./journal.js?v=mundos37','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=mundos37','./pack.js?v=mochila7','./wheel.js?v=pesca36','./echo.js?v=mareas23','./species.js?v=pesca26','./living.js?v=hogar27','./world.js?v=pesca36','./guide-cabin.js?v=pesca36','./lake-sites.js?v=pesca36','./lake-work.js?v=pesca36','./lake-journey.js?v=mundos37','./lake-mine.js?v=bruma34','./game.js?v=mundos37'];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 const build=cacheName.split('-').pop();
 self.addEventListener('install',event=>{
