@@ -2145,3 +2145,37 @@ body:has(#voiceRoom.speaking) #menu :is(#bFriends, #bMenu):not([aria-expanded="t
   .packGrid button { font-size:14px; }
   .packTools select { max-width:36%; }
 }
+
+/* Walkie-talkie y retos de la sala */
+body > #walkie {
+  position:fixed; z-index:11; top:calc(78px + env(safe-area-inset-top,0px));
+  right:160px; max-width:min(340px,46vw); max-height:56dvh; overflow:auto;
+  overscroll-behavior:contain; border-radius:16px;
+}
+body:has(#menu.open) > #walkie { display:none; }
+#walkie, #rooms #walkie { color:#fff6dc; font-size:15px; text-align:left; }
+#walkie button, #rooms #walkie button {
+  width:auto; min-height:40px; padding:6px 12px; color:#103739;
+  background:#ffd166; border-radius:14px; font-size:14px; white-space:normal;
+}
+#walkie #walkieToggle, #rooms #walkie #walkieToggle {
+  background:#103f47f5; color:#fff6dc; border:2px solid #ffe1a1;
+  max-width:100%; overflow-wrap:anywhere;
+}
+#walkie > div > div {
+  display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:10px;
+  background:#103f47fa; border-radius:15px; border:1px solid #f8dfa4; margin-top:4px;
+}
+#walkie strong { flex:1 0 76%; min-width:0; overflow-wrap:anywhere; }
+#walkie time { font-weight:bold; color:#ffd166; }
+#walkie div button:last-child, #rooms #walkie div button:last-child { background:#deefd9; }
+#walkie button:disabled { opacity:.7; }
+@media(max-width:1199px), (pointer:coarse) {
+  body > #walkie { right:64px; top:calc(72px + env(safe-area-inset-top,0px)); }
+}
+@media(max-width:700px) {
+  body > #walkie { right:60px; max-width:calc(53vw - 60px); }
+  body > #walkie:has(#radioAlerts > div, #radioRoster > div) { max-width:min(320px,calc(100vw - 74px)); }
+  body:has(> #walkie:not([hidden]) :is(#radioAlerts,#radioRoster) > div) #goal { display:none; }
+  #walkie #walkieToggle { font-size:13px; padding:5px 8px; }
+}

@@ -34,7 +34,7 @@ const roomCodes = (() => {
 })();
 
 // Una sala es opcional. No se envían partidas al servidor.
-function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
+function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
   const $ = id => document.getElementById(id);
   const areas = {lago:'Lago', hielo:'Nevada', puerto:'Puerto', feria:'Feria', pirata:'Pirata', mar:'Mar', casa:'En casa'};
   const url = new URL(location.href);
@@ -220,6 +220,100 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     const label=title+(wait?' en ':' · ')+s+' s · '+(task||scores(match));
     if(board.textContent!==label) board.textContent=label;
   }
+  const radio=document.createElement('aside'), signals=new Map();
+  radio.id='walkie';
+  radio.hidden=true;
+  radio.setAttribute('aria-label','Walkie-talkie de la sala');
+  radio.innerHTML='<button id="walkieToggle" type="button"></button><div id="radioRoster"></div><div id="radioAlerts" aria-live="polite"></div>';
+  document.body.append(radio);
+  const toggle=$('walkieToggle'), roster=$('radioRoster'), alerts=$('radioAlerts');
+  let expanded=false, dismissed='', nextRadio=0, radioKey='';
+  const destinations={duelo:'pirata',choques:'feria',feria:'feria',bestia:'puerto',ecos:'lago',regata:'lago'};
+  toggle.onclick=()=>{expanded=!expanded;updateRadio()};
+  function radioRow(parent,label){
+    const row=document.createElement('div'), text=document.createElement('strong');
+    text.textContent=label;
+    row.append(text);
+    parent.append(row);
+    return row;
+  }
+  function action(row,label,fn){
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=label;
+    button.onclick=fn;
+    row.append(button);
+    return button;
+  }
+  function goTo(id,dest){
+    expanded=false;
+    if(id)signals.delete(id);
+    const travel=()=>{if(canOpen() && (!id || peers.has(id)))rendezvous(id,dest)};
+    if(!dialog.open)return travel();
+    dialog.addEventListener('close',travel,{once:true});
+    dialog.close();
+  }
+  function signal(to,reply=false){
+    post({type:'walkie',to,reply});
+    expanded=false;
+    signals.delete(to);
+    updateRadio();
+  }
+  function updateRadio(){
+    const t=now(), inRoom=dialog.open;
+    for(const [id,msg] of signals)if(msg.until<=t || !peers.has(id) || $('silentRoom').checked)signals.delete(id);
+    const deadline=match?.start||match?.end;
+    const invite=match && deadline>t && !participant() && dismissed!==match.key &&
+      match.players.length<(['duelo','ecos'].includes(match.kind)?2:3) ? match : null;
+    const busy=!inRoom && !canOpen();
+    if(!ready || !playing() || (!peers.size && !invite) || (busy && !invite && !signals.size)){
+      radio.hidden=true;
+      if(!peers.size)expanded=false;
+      return;
+    }
+    if(inRoom && radio.parentNode!==dialog)$('roomStatus').before(radio);
+    if(!inRoom && radio.parentNode!==document.body)document.body.append(radio);
+    radio.hidden=false;
+    const area=snapshot()[0], dest=destinations[invite?.kind];
+    const people=[...peers].map(([id,p])=>[id,p.data[6],p.data[5]===5?'Llegando…':areas[p.data[0]]]);
+    const blocked=invite && ((arenas(invite.kind)&&!canArena(invite.kind)) || (invite.kind==='regata'&&!canRace()));
+    const key=JSON.stringify([people,expanded,area,invite?.key,blocked,busy,...signals.values()]);
+    if(key!==radioKey){
+      radioKey=key;
+      toggle.hidden=busy || !people.length;
+      toggle.textContent=expanded?'📻 Cerrar walkie-talkie':'📻 '+people.map(([,name,place])=>name+' · '+place).join(' / ');
+      toggle.setAttribute('aria-expanded',String(expanded));
+      roster.replaceChildren();
+      alerts.replaceChildren();
+      if(expanded && !busy)for(const [id,name,place] of people){
+        const row=radioRow(roster,name+' · '+place);
+        action(row,'Avisar · '+areas[area],()=>signal(id));
+        action(row,'Ir',()=>goTo(id)).disabled=place==='Llegando…';
+      }
+      if(invite){
+        const row=radioRow(alerts,invite.players[0].name+' propone '+kind(invite));
+        row.id='challengeAlert';
+        row.append(document.createElement('time'));
+        if(busy)row.append('Termina tu actividad para unirte.');
+        else if(dest && area!==dest)action(row,'Ir a '+areas[dest],()=>goTo(null,dest));
+        else action(row,blocked?'Vuelve a tierra':'Unirme',()=>{
+          if(match?.key===invite.key && now()<(match.start||match.end))post({type:'join',kind:invite.kind,key:invite.key});
+        }).disabled=!!blocked;
+        action(row,'Ahora no',()=>{dismissed=invite.key;updateRadio()});
+      }
+      for(const [id,msg] of signals){
+        const row=radioRow(alerts,msg.name+(msg.reply?' responde':' te llama')+' · '+areas[msg.area]);
+        row.className='radioCall';
+        if(!msg.reply)action(row,'Responder · '+areas[area],()=>signal(id,true));
+        if(!busy)action(row,'Ir',()=>goTo(id));
+        action(row,'×',()=>{signals.delete(id);updateRadio()}).setAttribute('aria-label','Cerrar aviso de '+msg.name);
+      }
+    }
+    if(invite){
+      const clock=alerts.querySelector('time'), label=Math.ceil((deadline-t)/1000)+' s';
+      if(clock.textContent!==label)clock.textContent=label;
+    }
+  }
   function refreshContest(){
     const joined=participant(), waiting=match && !match.start;
     $('result').textContent=match ? kind(match)+' · '+(waiting?'Esperando rival… ':now()<match.start?'Preparados · ':'En curso · ')+scores(match) : lastResult;
@@ -251,7 +345,11 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     } else if(!m && old) {
       lastResult='Reto cancelado';
       toast(lastResult);
-    } else if(m && !old && !participant()) toast(m.players[0].name+' propone '+kind(m)+'. Abre Amigos para unirte.',6);
+    } else if(match && old?.key!==match.key && !participant() && !match.start){
+      if(!$('silentRoom').checked)radioBeep();
+      if(dialog.open)dialog.scrollTop=0;
+    }
+    updateRadio();
     if(active && (!participant() || active!==match.key)){
       active='';
       leaveArena();
@@ -324,6 +422,22 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='radioStatus'){
+      const label=m.status==='sent'?'Aviso enviado a '+(peers.get(m.to)?.data[6]||'tu compañero'):
+        m.status==='slow'?'Espera tres segundos entre avisos.':'Espera a que ambos lleguen a la isla.';
+      if(dialog.open)$('roomStatus').textContent=label;
+      else toast(label);
+      return;
+    }
+    if(m.type==='walkie'){
+      if($('silentRoom').checked || !peers.has(m.id))return;
+      signals.set(m.id,{...m,until:now()+30000});
+      expanded=false;
+      radioBeep();
+      if(dialog.open)dialog.scrollTop=0;
+      updateRadio();
+      return;
+    }
     if(m.type==='voice')return voice.signal(m.id,m.signal);
     crew.signal(m);
     if(m.type==='rider')rider(peers.get(m.id),m.ride);
@@ -517,6 +631,9 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
     socket=null;
     old?.close();
     ready=false;
+    signals.clear();
+    expanded=false;
+    radio.hidden=true;
     clearTimeout(seatTimer);boarding="";
     voice.disconnect();crew.clear();world.adventure(null,me,now());
     active="";leaveArena();
@@ -659,6 +776,10 @@ function makeFriends({ world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena
       if(match.start && now()>=match.start && dialog.open && (!$('pescaRoom').hidden || !$('regataRoom').hidden)) refreshContest();
     }
     send(performance.now());
+    if(performance.now()>=nextRadio){
+      nextRadio=performance.now()+200;
+      updateRadio();
+    }
     crew.tick(dt);
     if(performance.now()>=nextVoice){
       nextVoice=performance.now()+100;

@@ -25505,6 +25505,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
       trophy:id=>{const f=byId(id);return f?fishMesh(f):null},
       myHome,visitHome,visiting,exitVisit,hasHome:()=>!!S.home,
+      radioBeep:()=>tone(920,0,.14,.08,'sine',560),
+      rendezvous(id,destination){
+        if(sailing || !free() || panelOn)return;
+        $('menu').classList.remove('open');
+        $('bMenu').setAttribute('aria-expanded','false');
+        mapa();
+        if(id){
+          following='';
+          followFriend(id);
+        }else sail(ISLAS.find(i=>i.a===destination).k);
+      },
       setClock:clock=>{sharedNow=clock},
       canRace:()=>area==='lago' && !boatOn && !nad.on && !tut && free() && !drill && !sailing,
       race:info=>startG('regata',info),
@@ -25529,12 +25540,20 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Bucle */
     function size() {
       mirrorArea = '';
-      rend.setDrawingBufferSize(innerWidth,innerHeight,pixelRatio());
+      const ratio=pixelRatio();
+      if(canvas.width!==Math.floor(innerWidth*ratio) || canvas.height!==Math.floor(innerHeight*ratio) ||
+        rend.getPixelRatio()!==ratio)rend.setDrawingBufferSize(innerWidth,innerHeight,ratio);
       cam.aspect = innerWidth / innerHeight;
       cam.fov = innerWidth < innerHeight ? 64 : 52;
       cam.updateProjectionMatrix();
     }
     addEventListener('resize', size);
+    // Cambiar de monitor puede variar la densidad sin cambiar el tamaño de la ventana.
+    function watchDensity(){
+      const density=matchMedia('(resolution: '+devicePixelRatio+'dppx)');
+      density.addEventListener('change',()=>{size();watchDensity()},{once:true});
+    }
+    watchDensity();
     size();
     function tick(dt) {
       friends.follow(dt);
