@@ -313,7 +313,7 @@ function makePueblo({T,lookout,kit,ground,pl,state,save,roster,self,online,send,
     for(let k=0;k<3;k++)w.add(drum,['#bbeadd','#69c7be','#38aaba'][k],0,k*.029,0,0,0,0,7.15-k*.79,.12,5.32-k*.65);
     for(let k=0;k<6;k++){
       const a=k*PI/3;
-      chair(spa,3*cos(a),-.24,2.5*sin(a),-PI/2-a,'Entrar en las termas');
+      chair(spa,3*cos(a),.09,2.5*sin(a),-PI/2-a,'Entrar en las termas');
       w.add(new T.TorusGeometry(.86,.024,4,22),'#c1faf3',3*cos(a),.14,2.5*sin(a),PI/2,0,0,1,.7,1);
       if(k%2===0)steam(spa.x+4*cos(a),H+1,spa.z+3*sin(a),3.2);
     }

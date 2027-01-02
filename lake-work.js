@@ -318,5 +318,5 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   return {notes,step,render,action,actions,grow,mark:(title,pos)=>{marker={title,...pos};selected='plaza'},
     clearMark:()=>{if(selected==='plaza'){selected='';guide.hidden=true}},stop:()=>{near=selected='';guide.hidden=true},
     catalog:()=>Object.keys(goods).map(k=>['goods',k,1]),
-    inventory:()=>Object.keys(goods).filter(k=>amount(k)>0).map(k=>['goods',k,1]),change};
+    amount,inventory:()=>Object.keys(goods).filter(k=>amount(k)>0).map(k=>['goods',k,1]),change};
 }

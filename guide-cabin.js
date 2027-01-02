@@ -151,9 +151,9 @@ function makeGuideCabin({meters,toggleMeters,T,scene,hero,rod,walk,keys,stick,to
     if(b.hasAttribute('data-follow'))return choose();
     index=(index+(b.hasAttribute('data-next')?1:-1)+pages.length)%pages.length;show();
   };
-  function enter(snow=false){
-    ui.firstChild.firstChild.nodeValue=snow?'Casa guía · Nevada':'Cabaña guía';
-    const labels=snow?['Vecinos','De noche','Rutas','Cuaderno']:['Tablón','Calendario','Mapa','Recetario'];
+  function enter(snow=false,destination=''){
+    ui.firstChild.firstChild.nodeValue=snow?'Casa guía · Nevada':destination?'Casa guía · '+destination:'Cabaña guía';
+    const labels=snow?['Vecinos','Aventuras','Rutas','Cuaderno']:destination?['Encuentros','Aventuras','Rutas','Cuaderno']:['Tablón','Calendario','Mapa','Recetario'];
     stations.forEach((s,i)=>{s.title=s.b.textContent=labels[i]});
     if(!built)build();
     active=true;dest=null;back();size();x=0;z=2.44;yaw=Math.PI;room.add(hero);

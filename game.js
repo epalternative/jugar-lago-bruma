@@ -489,7 +489,8 @@
     FLOORS = { roble: '#c08a58', nogal: '#7d5236', claro: '#dcb98a', gris: '#a4a7ad' };
   const MEDAL = ['Sin medalla', 'Bronce', 'Plata', 'Oro'];
   /* MÚSICA PROPIA: pon aquí los nombres de los archivos MP3 de cada nivel. Con la lista vacía suena la melodía generada. */
-  const MUSICA = { lago: [], hielo: [], puerto: [] };
+
+  islandStyle.install(ROPA);
   const FIT0 = () => Object.fromEntries(Object.entries(ROPA).map(([k, v]) => [k, v.base]));
   const RAR = ['', 'Común', 'Poco común', 'Raro', 'Muy raro', 'Legendario'];
   // zona: any | orilla | hondo | isla | cascada · hora: any | dia | noche | ocaso
@@ -732,6 +733,7 @@
   }
   const gameStore = openLagoStore(KEY, (o) => o?.v === 1 && lagoWorlds.compatible(o), (reason) => warnSave('Partida', reason));
   load(gameStore.value);
+  islandStyle.wear(S,'lago');
   const paidFurniture=k=>Object.hasOwn(DECO,k)&&DECO[k].$>0;
   const routes=globalThis.lagoRoutes;
   routes.init(S,!!gameStore.value);
@@ -740,7 +742,10 @@
   let started = false;
   // La hora de una sala nunca debe sustituir al reloj personal en el guardado.
   let personalClock = null;
-  const snapshotSave = () => personalClock?.owner === S ? { ...S, hour: personalClock.hour } : S;
+  const snapshotSave = () => {
+    islandStyle.remember(S);
+    return personalClock?.owner === S ? { ...S, hour: personalClock.hour } : S
+  };
   const app = setupLagoApp({
     key:KEY, store:gameStore, warnings, snapshot:snapshotSave, playing:()=>started,
     freeze:()=>{started=false},
@@ -3807,6 +3812,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         a.needsUpdate=true;
       }
     }
+    let localColors;
     function dress(f = S.fit) {
       equipPack(torso, S.pack);
       const it = (k) => ROPA[k].o[f[k]] || ROPA[k].o[ROPA[k].base],
@@ -3814,6 +3820,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         ink = CHARS[w].ink && f.coat === 'crema',
         sc = it('scarf'),
         R = { coat: it('coat'), pant: it('pant'), scarf: sc.no ? { c: it('coat').c2 } : sc, skin: { c: CHARS[w].sk } };
+      localColors=R;
       dyes.forEach(({ m, g }, i) =>
         paint(
           m.geometry,
@@ -3872,7 +3879,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       g.add(to);
       const b = q.b || [1, 1, 1];
       g.scale.set(1.12 * b[0], 1.12 * b[1], 1.12 * b[2]);
-      g.userData = { a1, a2, l1, l2, to, hd, expression: hd.children[0].userData.expression };
+      g.userData = { a1, a2, l1, l2, to, hd, outfit:R2, expression: hd.children[0].userData.expression };
       return g;
     }
     // punta de la bufanda: tres tramos que ondean al correr
@@ -9173,6 +9180,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       mode = 'viaje';
       boatOn = false;
       area = 'lago';
+      islandStyle.wear(S,'lago');dress();
       pl.v = 0;
       $('hud').classList.add('cine');
       $('salta').hidden = false;
@@ -21249,7 +21257,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(!mounted && (act===6 || (act<=1 && !action && !skating && u.sit)))sitPose(u,act===6,dt);
       else u.sit=0;
       pueblo.sip(u,g.position,t,act===6&&area==='hielo'&&!mounted);
+      const thermal=area==='hielo'&&act===6&&Math.hypot(g.position.x-plaza43.spa.x,g.position.z-plaza43.spa.z)<4.4;
       polarGear(u.to,act===4&&polar50.below(g.position.x,g.position.z));
+      if(u.outfit)activityWear(u,outfitStyle(area,thermal,act===4),u.outfit);
       if(act===3&&area==='hielo'&&polar50.bench(g.position.x,g.position.z))polarSeat(u,g);
       p.action = action;
       if (!petId || !Object.hasOwn(PETS, petId)) return;
@@ -21692,46 +21702,70 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const ICS = [220, 246.9, 261.6, 329.6, 370, 440, 493.9, 523.3],
       SC = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3];
     let mi = 3;
-    let bgA = null,
-      bgK = '',
-      bgI = 0,
-      bgBad = 0; // reproduce los MP3 de MUSICA, uno tras otro
-    function bgm() {
-      const l = MUSICA[area] || [],
-        k = S.mus && !S.mute && l.length && !bgBad ? area : '';
-      if (k !== bgK) {
-        bgK = k;
-        bgI = 0;
-        if (bgA) bgA.pause();
-        if (k) bgPlay();
+    // Streaming a través del mismo canal que la música instrumental del juego.
+    const tracks=new Map();
+    let requested='',interlude=0;
+    function pauseTracks(){
+      for(const t of tracks.values()){
+        const {el,gain}=t;t.target=0;
+        el.pause();gain.gain.cancelScheduledValues(ac.currentTime);gain.gain.value=0
       }
-      return !!k;
+      requested=''
     }
-    function bgPlay() {
-      const l = MUSICA[bgK];
-      if (!bgA) {
-        bgA = new Audio();
-        bgA.volume = 0.38;
-        bgA.onended = () => {
-          bgI++;
-          bgPlay();
-        };
-        bgA.onerror = () => {
-          if (++bgBad > 3) return;
-          bgI++;
-          bgPlay();
-        };
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseTracks()});
+    addEventListener('pagehide',pauseTracks);
+    function playTrack(t){
+      t.blocked=false;
+      t.el.play()?.catch(e=>{
+        if(t.el.paused&&e.name!=='AbortError')t.blocked=true
+      })
+    }
+    function retrySong(){
+      const t=tracks.get(requested);
+      if(t?.blocked&&!S.mute&&S.mus)playTrack(t)
+    }
+    addEventListener('pointerdown',retrySong);addEventListener('keydown',retrySong);
+    function bgm(dt){
+      const enabled=S.mus&&!S.mute&&!document.hidden&&started;
+      const key=enabled?(area==='lago'?(S.hour>=6&&S.hour<18?'sunrise':'night'):area==='hielo'?'skating':''):'';
+      if(!enabled){if(requested||[...tracks.values()].some(t=>!t.el.paused))pauseTracks();return false}
+      const now=ac.currentTime;
+      interlude=Math.max(0,interlude-dt);
+      if(key!==requested){
+        interlude=0;requested=key;
+        if(key&&!tracks.has(key)){
+          const el=new Audio(),gain=ac.createGain();
+          el.preload='none';el.src='./'+key+'.mp3';gain.gain.value=0;
+          ac.createMediaElementSource(el).connect(gain).connect(buses.music);
+          const t={el,gain,target:0};
+          tracks.set(key,t);
+          el.onended=()=>{if(requested===key)interlude=36};
+          el.onerror=()=>{t.failed=true};
+        }
+        const t=tracks.get(key);
+        if(t&&!t.failed)playTrack(t)
       }
-      bgA.src = l[bgI % l.length];
-      const p = bgA.play();
-      if (p) p.catch(() => {});
+      let playing=false;
+      for(const [id,t] of tracks){
+        const el=t.el,current=id===key&&!t.failed;
+        if(current&&!interlude&&el.ended&&!t.blocked){el.currentTime=0;playTrack(t)}
+        const audible=current&&!el.paused&&el.readyState>=2;
+        const volume=audible?(nad.on||seat?.site===plaza43.spa ? .082 : .22):0;
+        if(volume!==t.target){
+          t.target=volume;
+          t.gain.gain.setTargetAtTime(volume,now,volume?1.12:.58)
+        }
+        if(!current&&!el.paused&&t.gain.gain.value<.002)el.pause();
+        if(audible||t.gain.gain.value>.015)playing=true
+      }
+      return playing
     }
     function music(dt) {
       if (!ac) return;
-      const own = bgm();
+      const own = bgm(dt);
       const [sx,sz]=soundSpots[area]||soundSpots.lago;
       const dx=sx-pl.x,dz=sz-pl.z,dist=Math.hypot(dx,dz);
-      prefs.tick(area,U.time.value,U.rain.value,(Math.cos(cy)*dx-Math.sin(cy)*dz)/Math.max(2,dist),dist,bgA);
+      prefs.tick(area,U.time.value,U.rain.value,(Math.cos(cy)*dx-Math.sin(cy)*dz)/Math.max(2,dist),dist,null);
       channel=buses.music;
       const ic = area === 'hielo';
       const pu = area === 'puerto';
@@ -21851,6 +21885,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if(island!==undefined&&!routes.owns(S,island)&&!routes.init(S).trial)
         $('goalHint').textContent='De visita · Tus capturas y premios se guardan.';
+      if(area==='ecos')$('goalHint').textContent='Reúnete con una amistad para explorar los cinco capítulos.';
+      if(area==='casa')$('goalHint').textContent='En casa · Decora o vuelve a salir por la puerta.';
       if(area==='hielo'&&polar.here())$('goalHint').textContent=S.lucero50?.clapper?'Vuelve al hielo y lleva el badajo a proa':'Gruta del Lucero · Cruza el arco hacia la luz dorada';
       if(area==='hielo'&&polar.aboard()){
         const q=polar.log();
@@ -21860,9 +21896,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       $('goalList').innerHTML =
         `<small>Álbum de peces · ${n} de ${FISH.length}</small>` +
         (ev && area === 'lago' && S.gift !== dstr() ? `<small>${EV[ev].n}: ${EV[ev].g}, en la plaza</small>` : '') +
-        (S.step > 1 ? `<small>${dline()}</small>` : '') +
+        (S.step > 1 && WA[byId(daily().id)?.w||0]===area ? `<small>${dline()}</small>` : '') +
         (S.step > 1
-          ? S.ords
+          ? S.ords.filter(o=>WA[byId(o.id)?.w||0]===area)
               .map(
                 (o) =>
                   `<small>Encargo: ${FISH.find((f) => f.id === o.id).n} de ${o.min} cm o más, ${Math.min(o.n, fits(o).length)} de ${o.n}</small>`,
@@ -22129,7 +22165,59 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         })
       }
     });
+    const campSpots=[-1.5,1.5].map(dx=>({camp:true,x:polar50.camp.x+dx,z:polar50.camp.z+2,y:.11,r:Math.PI}));
+    const campNear=()=>area==='hielo'&&Math.abs(pl.x-3014)<4.9&&Math.abs(pl.z+17)<3.6;
+    const campPeers=()=>friends.roster().filter(p=>p.area==='hielo'&&(p.act===3||p.act===6));
+    const occupies=(p,q)=>Math.abs(p.x-q.x)<.75&&Math.abs(p.z-q.z)<.75;
+    function campSit(q){
+      seat=seatAnchor=q;
+      if($('say').firstChild?.textContent==='¡Patines puestos!'){sayT=0;$('say').hidden=true}
+      Object.assign(pl,{x:q.x,z:q.z,v:0,yaw:Math.PI});
+      Object.assign(pat,{on:0,x:0,z:0,jy:0});
+      cy=0;cp=.17;dragT=2;
+      aurora.track(null)
+    }
+    function campStand(){
+      if(F)stopFish('');
+      seat=seatAnchor=null;pl.z+=.82;localRig.sit=0
+    }
+    function campSettle(){
+      if(!seat?.camp)return;
+      const peers=campPeers();
+      if(!peers.some(p=>occupies(p,seat)&&p.id<friends.self()))return;
+      const other=campSpots.find(q=>q!==seat&&!peers.some(p=>occupies(p,q)));
+      if(F)stopFish('');
+      if(other)campSit(other);else{campStand();toast('Los dos asientos están ocupados.')}
+    }
+    function campActions(){
+      if(seat?.camp){
+        if(F||mode==='show'){
+          context0();
+          if(F)B={l:'Levantarse',f:campStand};
+        }else{
+          A={l:'Pescar sentado',h:1,f:()=>{F={st:'charge',p:0,up:1}}};
+          B={l:'Levantarse',f:campStand}
+        }
+        return true
+      }
+      if(!campNear()||!free()||task||drill||pl.v>1.8||tut)return false;
+      const peers=campPeers(),spots=campSpots.filter(q=>!peers.some(p=>occupies(p,q)));
+      const q=spots.sort((a,b)=>Math.abs(a.x-pl.x)-Math.abs(b.x-pl.x))[0];
+      if(!q)return false;
+      A={l:'Sentarse',f:()=>campSit(q)};B=null;
+      return true
+    }
+    let lastCampHint='';
+    function campHint(){
+      if(seat?.site===plaza43.spa)return 'Termas · Al salir vuelves a ponerte tu ropa de nieve.';
+      if(!campNear())return '';
+      if(!seat?.camp)return 'Refugio · Pulsa «Sentarse» junto a un taburete.';
+      if(mode==='show')return 'Guarda el pez para seguir pescando.';
+      if(!F)return 'Mantén «Pescar sentado» y suelta para lanzar.';
+      return ({charge:'Suelta para lanzar al agujero.',wait:'Espera la picada. Puedes recoger la línea.',bite:'¡Picó! Pulsa Jala ahora.',reel:'Recoge y suelta si sube la tensión.'})[F.st]||'Refugio de pesca'
+    }
     function context() {
+      if(!panelOn&&!busy&&area==='hielo'&&campActions())return;
       if(winter.active){[A,B]=winter.actions();return}
       if(area==='hielo'&&free()&&!panelOn&&(!task||polar.here()||polar.aboard())&&!drill&&!sailing&&!tut){
         const shipActions=polar.actions();
@@ -22413,11 +22501,6 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             l: 'Mantén para lanzar',
             h: 1,
             f: () => {
-              if(polar50.bench(pl.x,pl.z)&&Math.abs(n.h.z-polar50.camp.z)<.1){
-                const taken=friends.roster().some(p=>p.area==='hielo'&&p.act===3&&Math.hypot(p.x-n.h.x,p.z-n.h.z-2)<.85);
-                if(taken)return toast('Ya están pescando aquí. Prueba el otro asiento.');
-                pl.x=n.h.x;pl.z=n.h.z+2;pat.x=pat.z=pl.v=0
-              }
               pl.yaw = Math.atan2(n.h.x - pl.x, n.h.z - pl.z);
               F = { st: 'charge', p: 0, up: 1 };
             },
@@ -22742,6 +22825,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         cp = 0.2;
         const at = (a, x, z, y, c = y + Math.PI) => {
           area = a;
+          islandStyle.wear(S,a==='casa'?(visit?.house.a||S.lot?.a||'lago'):a);
+          dress();
           pl.x = x;
           pl.z = z;
           pl.yaw = y;
@@ -23105,7 +23190,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       open(
         hd2('Mapa', 'map') +(area==='hielo'?aurora.panel():'')+voyageHeader()+
         (area==='lago'?'<button id="findCabin" data-lake="cabin"><b>Cabaña guía</b><small>Marcar el camino · Vecinos, fiestas y rutas</small></button><details id="lakeShortcuts"><summary>Consultar desde aquí</summary><div class="lakeDoors"><button id="lakeMap" data-lake="open">Oficios del Lago</button><button data-route="diary">La carta del farero</button></div>':'') +
-        '<button id="wildMap" data-wild="open">Mundo vivo · '+livingWorld.season()+' · Ver encargos y fiestas</button>' +(area==='lago'?'</details>':'') +
+        (area==='lago'?'<button id="wildMap" data-wild="open">Encargos y fiestas del Lago · '+livingWorld.season()+'</button></details>':
+          area==='hielo'||area==='casa'?'':'<button id="wildMap" data-lake="cabin">Casa guía · '+islandStyle.names[area]+'</button>') +
           '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
           `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Por 300 monedas puedes construir en Isla del Lago, Isla Nevada o Puerto Marea.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
           `<svg id="map" viewBox="0 0 900 710" role="group" aria-label="Mapa de las islas">
@@ -23357,6 +23443,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function legendCue(spot){
       const ice=area==='hielo';
+      if(seat?.camp)return 'Refugio · Un agujero para cada persona';
       if(ice&&spot&&S.lucero50?.kit&&!tut){
         const {x,z}=spot,zs=zones(x,z),time=phase();
         const match=FISH.find(f=>f.w===1&&f.id.endsWith('50')&&zs.includes(f.z)&&(f.t==='any'||time.includes(f.t))&&(f.rod||0)<=activeRod());
@@ -23380,7 +23467,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       F.bait = b;
       F.fish = pick(F.x, F.z, b);
       const cue=legendCue(F);
-      if(cue)toast(cue+(b?'':' · Sin carnada'),2.4);
+      if(cue&&!seat?.camp)toast(cue+(b?'':' · Sin carnada'),2.4);
       F.st = 'wait';
       F.t =
         (2.4 + Math.random() * 4.5) /
@@ -23485,6 +23572,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       failT = '';
       S.bag.push({ id: f.id, cm });
+      const fibre=islandStyle.collect(S,f);
       if(area==='lago'&&S.lake29)lakeWork.grow();
       friends.catchFish(cm,f.id);
       const discovery=neu&&f.bait&&f.boss;
@@ -23532,7 +23620,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       hero.add(caught);
       caught.position.set(0, 2.05 + s * f.l[0] * 0.5, 0.12);
       $('card').innerHTML =
-        `<h2>${f.n}</h2><p>${cm} cm, ${RAR[f.r].toLowerCase()}. ${f.d}</p>${neu ? '<p class="new">Nueva especie en tu álbum</p>' : rec ? '<p class="new">Récord personal</p>' : ''}${dc}${discovery?'<p class="new">+750 monedas · Nuevo abrigo disponible en Personaje</p>':''}${neu ? `<p>Su carnada favorita: ${BAITS[FAV[f.id]].m}</p>` : ''}${S.ords.some((o) => o.id === f.id && cm >= o.min) ? '<p>Sirve para un encargo de Berta</p>' : ''}`;
+        `<h2>${f.n}</h2><p>${cm} cm, ${RAR[f.r].toLowerCase()}. ${f.d}</p>${neu ? '<p class="new">Nueva especie en tu álbum</p>' : rec ? '<p class="new">Récord personal</p>' : ''}${dc}${fibre?`<p>${fibre} · Personaje</p>`:""}${discovery?'<p class="new">+750 monedas · Nuevo abrigo disponible en Personaje</p>':''}${neu ? `<p>Su carnada favorita: ${BAITS[FAV[f.id]].m}</p>` : ''}${S.ords.some((o) => o.id === f.id && cm >= o.min) ? '<p>Sirve para un encargo de Berta</p>' : ''}`;
       $('card').hidden = false;
     }
     function endShow() {
@@ -23684,6 +23772,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Movimiento */
     let runT = 0;
     function move(dt) {
+      if(seat?.camp)return;
       if(winter.active)return winter.step(dt);
       if(campaign.riding())return;
       if(passage)return;
@@ -23843,6 +23932,84 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if(to.userData.packMesh)to.userData.packMesh.visible=!under
       }
     }
+    // Las prendas de actividad usan las mismas articulaciones que el avatar.
+    // El equipo personal queda intacto y vuelve a verse al salir del agua.
+    const looksByRig=new WeakMap();
+    function activityWear(rig,style,colors,local=false){
+      const {to,hd,l1,l2,a1,a2}=rig;
+      let prev=looksByRig.get(to);
+      const water=style==='bath'||style==='dive',light=style==='beach';
+      if(local&&water){
+        for(const hat in hatM)hatM[hat].visible=false;
+        cola[0].visible=false;
+        for(const m of tinta)m.visible=false
+      }
+      if(!local&&hd.children[1])hd.children[1].visible=!water;
+      if(to.userData.packMesh)to.userData.packMesh.visible=!water;
+      if(prev?.style===style&&prev.colors===colors)return;
+      if(prev){
+        for(const [parent,m] of prev.meshes){
+          parent.remove(m);m.geometry.dispose();
+          if(parent!==to)parent.children[0].visible=true;
+        }
+        (local?body:to.children[0]).visible=true;
+        if(local&&prev.water&&!water)dress(ward?.fit||S.fit);
+        looksByRig.delete(to)
+      }
+      if(!style)return;
+      const meshes=[],skin=colors.skin.c,trim=colors.coat.c2,base=colors.coat.c;
+      function layer(parent,parts){
+        const m=mk(parts,OUT);m.name='ropa-'+style;
+        if(parent!==to){
+          const source=parent.children[0];source.visible=false;
+          m.material=source.material;m.children[0].material=source.children[0].material;
+        }
+        parent.add(m);meshes.push([parent,m])
+      }
+      if(style==='snow'){
+        const fur='#fff3da';
+        layer(to,[
+          P(new T.TorusGeometry(.24,.085,9,22),fur,0,.57,-.085,-1.25),
+          P(new T.TorusGeometry(.341,.026,8,22),fur,0,.063,0,Math.PI/2),
+          ...[.17,.33,.465].map((y,i)=>P(new T.TorusGeometry([.348,.307,.28][i],.012,6,22),trim,0,y,0,Math.PI/2))
+        ])
+      }else{
+        const dive=style==='dive',main=dive?'#193d57':light?base:'#168a94',edge=dive?'#ffb147':light?trim:'#f8d391';
+        const shorts=light?colors.pant.c:dive?main:'#104861';
+        (local?body:to.children[0]).visible=false;
+        layer(to,[
+          P(lathe([[0,.005],[.29,.005],[.305,.13],[.285,.32],[.26,.53],[.224,.61],[.13,.69],[0,.7]]),main),
+          P(cyl(.294,.306,.047,18),edge,0,.16,0),
+          P(cyl(.269,.276,.034,18),edge,0,.466,0),
+          P(new T.TorusGeometry(.154,.022,6,18),edge,0,.664,0,Math.PI/2),
+          P(ball(.047,8),edge,.12,.53,.227)
+        ]);
+        for(const k of [-1,1]){
+          layer(k===1?a1:a2,[
+            P(new T.CylinderGeometry(.079,.076,.39,12,7),dive?main:skin,0,-.2,0),
+            P(ball(.087,9),main,0,-.025,0),
+            P(cyl(.088,.096,.125),main,0,-.079,0),
+            P(cyl(.097,.097,.025),edge,0,-.14,0),
+            P(ball(.083,9),skin,0,-.42,0)
+          ]);
+          layer(k===1?l1:l2,[
+            P(new T.CylinderGeometry(.092,.079,.41,12,8),dive?main:skin,0,-.2,0),
+            P(cyl(.123,.116,.24,12),shorts,0,-.08,0),
+            P(cyl(.118,.117,.023),edge,0,-.19,0),
+            P(ball(.108,9),dive?shorts:skin,0,-.407,.048,0,0,0,.88,.59,1.31),
+            P(ball(.11,9),dive?edge:shorts,0,-.456,.055,0,0,0,.94,.18,dive?2.3:1.42)
+          ])
+        }
+      }
+      looksByRig.set(to,{style,colors,water,meshes})
+    }
+    function outfitStyle(dest,bath,dive){
+      if(bath)return 'bath';
+      if(dive)return 'dive';
+      if(dest==='puerto')return 'beach';
+      if(dest==='hielo')return 'snow';
+      return ''
+    }
     function polarSeat(rig,g){
       rig.l1.rotation.x=rig.l2.rotation.x=-1.42;
       rig.joints[0].value=rig.joints[1].value=1.43;
@@ -23859,7 +24026,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       poseFer();
       if (viaje) viajePose();
       if (mode === 'foto') photoPose();
-      if(F&&area==='hielo'&&polar50.bench(pl.x,pl.z))polarSeat(localRig,hero);
+      if(seat?.camp&&(F||mode==='show')){polarSeat(localRig,hero);return}
       picnic(aL,false);
       if(area==='hielo'&&mode==='play'&&(pueblo.indoors()||polar.aboard()))rod.visible=false;
       if (socialPose) {
@@ -24240,6 +24407,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(seat) {
         tx=seat.x; tz=seat.z; ty=seat.y+1.5;
         d=area==='casa'?5:5.8;
+        if(seat.camp&&mode==='play'){
+          tx=3014;ty=.99;tz=-18;d=cam.aspect<.8?8.9:6.45;
+          if(dragT<=0||Math.abs(y)<.1)p=.27
+        }
+        if(seat.site===plaza43.spa){
+          d=cam.aspect<.8?4.45:4.05;ty=seat.y+1.17;
+          p=Math.max(.29,p)
+        }
       } else if(!still && !ward && mode==='play' && !F && !tut && sayT>0 &&
         sayP && sayP.g.visible && $('say').firstChild?.textContent===sayP.n &&
         Math.hypot(sayP.x-pl.x,sayP.z-pl.z)<3.4 && pl.v<.25) {
@@ -24513,6 +24688,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* ───────── HUD ───────── */
     let hudT = 0;
     function hud(dt) {
+      const help=campHint();
+      if(help!==lastCampHint){lastCampHint=help;if(!help)goal()}
+      if(help&&$('goalHint').textContent!==help)$('goalHint').textContent=help;
       $('roomDoors').hidden=area!=='casa'||!$('roomDoors').childElementCount||mode!=='play'||panelOn||busy;
       $('bFishWheel').hidden=$('bWheel').hidden=!free()||!!(panelOn||drill||fer.g||fer.ride||pir.du);
       if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
@@ -25020,11 +25198,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let view = '';
     const packPanel = makePack({
       root: $('sheet'), state: () => S, byId, price, art: fishSVG, rarity: RAR, kept, save,
-      journeys: () => '<h3>Encargos de pesca</h3>' + S.ords.map(o =>
+      journeys: () => '<h3>Encargos locales</h3>' + S.ords.filter(o=>WA[byId(o.id)?.w||0]===area).map(o =>
         '<div class="row it">' + fishSVG({...byId(o.id),id:'job'+o.id},1) +
         '<div><b>' + byId(o.id).n + ' · ' + Math.min(o.n,fits(o).length) + '/' + o.n +
         '</b><small>Desde ' + o.min + ' cm · Entrega en tienda por ' + o.pay + ' monedas</small></div></div>'
-      ).join('') + '<h3>Tesoros del archipiélago</h3>' + WN.map((name,i) => {
+      ).join('') + '<h3>Tesoros locales</h3>' + WN.map((name,i) => {
+        if(WA[i]!==area)return '';
         const list = TES.filter(t=>t.w===i), found = list.filter(t=>S.tes[t.id]);
         if(!list.length) return '';
         return '<div class="row"><div><b>'+name+' · '+found.length+'/'+list.length+'</b><small>'+
@@ -25166,7 +25345,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       $('panel').classList.add('side');
       dragT = 0;
       open(
-        hd2(S.who ? 'Personaje' : 'Elige tu personaje', 'cap') +
+        hd2(S.who ? 'Personaje · '+islandStyle.names[S.wearing51] : 'Elige tu personaje', 'cap') +
+          '<p>El conjunto se guarda aquí. Tus prendas viajan contigo.</p>'+
+          islandStyle.recipe(S,S.wearing51,lakeWork.amount)+
           `<div class="slot" style="border:0;padding-top:0"><p><span><b>${CHARS[S.who || 'nico'].n}</b></span></p><div class="sw av">${Object.entries(
             CHARS,
           )
@@ -25191,7 +25372,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
                 lock = o.need && !tengo(o.need);
               return (
                 `<div class="slot"><p><span><b>${v.n}</b><br>${o.n}</span>${own ? '<span>Puesto</span>' : lock ? `<span>${o.need === 'copa' ? 'Cámbialo por boletos en la feria' : o.need === 'mapa' ? 'Desentierra el gran tesoro' : o.need === 'tes' ? 'Halla los 9 tesoros' : o.need === 'fondo' ? 'Halla los 6 objetos hundidos' : 'Atrapa ' + LEY[o.need]}</span>` : `<button data-c="${k}" ${S.coins < o.$ ? 'disabled' : ''}>Comprar: ${o.$}</button>`}</p><div class="sw">` +
-                Object.entries(v.o)
+                Object.entries(v.o).filter(([i,q])=>!q.pattern||S.own[k+i])
                   .map(
                     ([i, q]) =>
                       `<button data-w="${k}:${i}" aria-label="${v.n}: ${q.n}" title="${q.n}" class="${i === id ? 'on' : ''}${q.$ && !S.own[k + i] ? ' lk' : ''}" style="background:${q.g ? `linear-gradient(${q.c},${q.g})` : k === 'hat' ? `linear-gradient(${q.c} 62%,${q.c2} 62%)` : q.c}"></button>`,
@@ -25223,6 +25404,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               ' ',
             )}</div></div>${graphicsPanel()}<div class="row"><div><b>Tu progreso</b><small>El guardado es local y se sincroniza si vinculaste tu partida.</small></div><button data-r>Empezar de cero</button></div>`,
       );
+      const localHelp={'Encargos':'lago','Río y cueva':'lago','Jardín':'lago','Isla Nevada':'hielo','Puerto Marea':'puerto','Nadar y bucear':'puerto','Isla Feria':'feria','Isla Pirata':'pirata','Mar Abierto':'mar'};
+      for(const row of $('sheet').querySelectorAll('.row')){
+        const target=localHelp[row.querySelector('b')?.textContent];
+        if(target&&target!==area)row.remove()
+      }
     }
     $('sheet').addEventListener('keydown', (e) => {
       const b = e.target.closest('.isla');
@@ -25236,7 +25422,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!b || sailing) return;
       const d = b.dataset;
       if(d.snow!==undefined&&view==='winter'&&area==='hielo')return winter.choose(d.snow);
-      if(d.aurora!==undefined&&area==='hielo'){close();return aurora.select(d.aurora)}
+      if(d.aurora!==undefined&&area==='hielo'){close();return d.aurora==='home'?findCabin():aurora.select(d.aurora)}
       if(d.voyage==='toggle'){
         const r=routes.init(S);
         if(!r.trial&&!confirm('¿Abrir todas las islas para pruebas? Tus rutas y premios se conservarán.'))return;
@@ -25525,9 +25711,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         f && f.focus({ preventScroll: true });
         return;
       }
+      if(d.sew&&ward){
+        if(d.sew!==S.wearing51||!islandStyle.recipe(S,d.sew,lakeWork.amount,lakeWork.change))return;
+        ward.fit.coat=S.fit.coat;
+        dress(ward.fit);save();ropa();tone(660,0,.2,.07,'triangle');return
+      }
       if (d.w) {
         const [k, i] = d.w.split(':'),
           o = ROPA[k].o[i];
+        if(o.pattern&&!S.own[k+i])return;
         ward.hairUntil = ward.backUntil = 0;
         ward.fit[k] = i;
         if (!o.$ || S.own[k + i]) {
@@ -25626,6 +25818,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         };
         leaveArea();
         area = 'lago';
+        islandStyle.wear(S,'lago');
         G = null;
         $('game').hidden = true;
         $('menu').hidden = $('goal').hidden = false;
@@ -25967,9 +26160,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       journey.stop();
       lakeWork.stop();
       view='wild';
-      open(hd2('Mundo vivo')+livingWorld.panel());
+      open(hd2(islandStyle.names[area]||'Guía local')+livingWorld.panel());
     }
-    $('bWorld').onclick=()=>{if(free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du)openWorld()};
+    $('bWorld').onclick=()=>{
+      if(panelOn)return;
+      $('menu').classList.remove('open');$('bMenu').setAttribute('aria-expanded','false');
+      findCabin()
+    };
     $('wildGuide').onclick=()=>{if(free()&&!panelOn&&!livingWorld.quick())openWorld()};
     MT=1;
     const lakeSites=makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,pl,PZ,PRA,solids,pathD,path2D,
@@ -25998,9 +26195,20 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       journey.stop();lakeWork.stop();livingWorld.action('stop');following='';friendGuide.hidden=true;
     }
     function findCabin(){
-      if(area!=='lago'||tut||!free()||task||passage||drill||sailing)return toast('Termina la actividad para seguir el camino.');
+      if(tut||!free()||task||passage||drill||sailing||fer.g||fer.ride||pir.du||area==='casa')return toast('Termina la actividad para seguir el camino.');
       clearRoutes();
       if(boatOn){if(panelOn)close();return toast('Desembarca y busca la cabaña desde el mapa.')}
+      if(area!=='lago'){
+        if(panelOn)close();
+        if(nad.on||polar.aboard())return toast('Regresa a tierra o al hielo para consultar la guía.');
+        if(area==='hielo'){
+          if(aurora.inCave())return toast('Sal de la galería desde el mapa para seguir el camino.');
+          aurora.select('home');
+          if(!cabin.active)toast('Sigue la flecha hasta la casa guía de Nevada.');
+          return
+        }
+        return cabin.enter(false,islandStyle.names[area])
+      }
       const q=lakeSites.sites.cabin;
       if(Math.hypot(pl.x-q.x,pl.z-q.z)<3.25){if(panelOn)close();return cabin.enter()}
       lakeWork.action('track-cabin');toast('Sigue la flecha hasta la puerta con el símbolo de información.');
@@ -26008,10 +26216,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const cabin=makeGuideCabin({T,scene,hero,rod,keys,stick,tone,still:()=>still,
       meters:()=>!S.softGuide,toggleMeters:()=>{S.softGuide=!S.softGuide;save()},
       walk:(dt,speed)=>{pl.v=speed*3;pl.ph+=speed*dt*10;pose0(dt);pl.v=0},
-      notes:id=>area==='hielo'?aurora.ridge.notes(id):id==='routes'?journey.notes():id==='work'?lakeWork.notes():livingWorld.notes(id),
+      notes:id=>{
+        if(area==='lago')return id==='routes'?journey.notes():id==='work'?lakeWork.notes():livingWorld.notes(id);
+        const pages=area==='hielo'?aurora.ridge.notes(id):islandStyle.pages(area,id);
+        if(id==='neighbors'&&['hielo','puerto'].includes(area))pages.push(...livingWorld.notes(id));
+        if(area==='puerto'&&id==='routes')pages.push(...livingWorld.notes(id));
+        return pages
+      },
       follow:item=>{
         clearRoutes();
-        if(area==='hielo'&&item.track)return aurora.track(item.track);
+        if(area==='hielo'){aurora.track(null);if(item.track)return aurora.track(item.track)}
         if(item.wild!==undefined)livingWorld.action(item.wild);
         else if(item.route)journey.action(item.route);
         else lakeWork.action('track-'+item.place);
@@ -26442,7 +26656,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(changed){
         previousTiles=null;movingPlant=null;
         if(area==='casa'&&!visiting()&&!busy){
-          leaveArea();area='lago';Object.assign(pl,{x:0,z:PZ+7,yaw:Math.PI});cy=0;cp=.2;snap();
+          leaveArea();area='lago';islandStyle.wear(S,'lago');dress();Object.assign(pl,{x:0,z:PZ+7,yaw:Math.PI});cy=0;cp=.2;snap();
         }
         migrateHome();showCasa();garShow();
         if(area!=='casa'&&S.lot?.a===area&&blocked(pl.x,pl.z)){
@@ -26666,7 +26880,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
       snapshot() {
         const q = n => Math.round(n*100)/100;
-        const action = mode==='title' || viaje ? 5 : seat ? 6 : nad.on ? 4 : boatOn ? 2 : F ? 3 : pl.v>.25||socialPose?.stepping ? 1 : 0;
+        const action = mode==='title' || viaje ? 5 : seat?.camp&&F ? 3 : seat ? 6 : nad.on ? 4 : boatOn ? 2 : F ? 3 : pl.v>.25||socialPose?.stepping ? 1 : 0;
         const spot=action===6&&seat?.site?seat:null;
         const {x,y,z}=spot||hero.position;
         return [area,q(x),q(y),q(z),q(adiff(spot?spot.r:hero.rotation.y,0)),action,'',S.who||'nico',
@@ -26696,7 +26910,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       friends.follow(dt);
       U.time.value += dt;
       if(cabin.active){
-        if((area!=='lago'&&area!=='hielo')||mode!=='play'||panelOn||busy||passage||boatOn||viaje)cabin.exit();
+        if(area==='casa'||mode!=='play'||panelOn||busy||passage||boatOn||viaje)cabin.exit();
         else{cabin.step(dt);friends.step(dt,area,mode);hud(dt);music(dt);return}
       }
       if(mine.active){
@@ -26729,6 +26943,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       forest.step(area==='hielo'&&!aurora.inCave(),S.hour,U.time.value);
       pueblo.step(area==='hielo'&&!aurora.inCave(),U.time.value);
       if(seat?.site)pueblo.settle(seat);
+      activityWear(localRig,outfitStyle(S.wearing51,seat?.site===plaza43.spa,!!nad.on),localColors,true);
+      if(seat?.camp)campSettle();
       if(winter.active)winter.pose();
       ambient(dt);
       drawNet();
@@ -26743,7 +26959,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       friends.step(dt,area,mode);
       guideStep();
       livingWorld.step(area,mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!drill&&!fer.g&&!fer.ride&&!pir.du&&!dig&&!passage&&!boatOn&&!seat&&!sailing,U.time.value);
-      if($('bWorld').hidden!==(area==='lago'))$('bWorld').hidden=area==='lago';
+      const hideGuide=area==='lago'||area==='casa';
+      if($('bWorld').hidden!==hideGuide)$('bWorld').hidden=hideGuide;
       if($('bLake').hidden!==(area!=='lago'))$('bLake').hidden=area!=='lago';
       journey.step(area==='lago'&&mode==='play',!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!seat&&!sailing&&!drill&&!passage&&$('wildGuide').hidden&&friendGuide.hidden,boatOn,U.time.value);
       village.step(area==='lago'&&mode!=='title'&&!cabin.active&&!mine.active);

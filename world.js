@@ -220,12 +220,13 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
       (count===4?'<b>Fiesta completada</b>':button(4,(count?'Continuar':'Ir a la fiesta')+' · '+count+'/4'))+
       '<b>'+perks[season]+'</b><small>La estación cambia cada medianoche de Panamá. Mañana llega '+seasons[(season+1)%4][0].toLowerCase()+'.</small></section>';
     html+='<article><b>Estrella fugaz · 18:00 a 06:00</b><p>En la noche del juego cae una estrella cerca de la plaza del lago. Recógela una vez al día por 80 monedas.</p>'+(stageOf(6)?'<strong>Estrella recogida</strong>':button(6,night()?'Buscar estrella':'Marcar para esta noche'))+'</article>';
+    if(displayArea!=='lago')html='<section id="wildBook">';
     if(filter==='events')return html+'</section>';
     if(filter==='neighbors')html='<section id="wildBook">';
     if(tracking>=0)html+=button('stop','Ocultar guía de '+title(tracking));
     html+='<h3>Encargos de los vecinos</h3><p>Busca a cada vecino para empezar. Puedes volver en cualquier horario para cobrar el premio.</p>';
     jobs.forEach(([name,start,from,to,label,desc,prize],i)=>{
-      if(filter==='neighbors'&&island(i)!=='lago')return;
+      if(island(i)!==displayArea)return;
       const k=stageOf(i),near=ownersNear(i),progress=schedule(hour,start);
       const where=progress.walking?'en camino':progress.progress?to:from;
       html+='<article><small>'+names[island(i)]+' · '+name+' · '+where+'</small><b>'+label+'</b><p>'+desc+'</p><small>'+start+':00 sale de '+from+' · '+(start+2)+':00 llega a '+to+' · '+(start+9)+':00 regresa</small>';
@@ -233,7 +234,7 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
       else html+=button(i,k===0?(near?'Aceptar encargo':'Buscar a '+name):k===4?(near?'Cobrar '+prize+' monedas':'Volver con '+name):'Continuar · '+(k-1)+'/3');
       html+='</article>';
     });
-    if(filter==='neighbors')return html+'</section>';
+    if(filter==='neighbors'||displayArea!=='puerto')return html+'</section>';
     html+='<h3>Exploración submarina</h3><p>En Puerto Marea entra al agua desde el muelle. Mantén Bucear para bajar, suelta para subir. Sigue la flecha y ajusta tu profundidad. Puedes tomar aire entre aros.</p>';
     html+=stageOf(3)!==5?'<small>Entrega el encargo de Meche para abrir la Bóveda de ámbar.</small>':stageOf(5)===3?'<strong>Bóveda de ámbar explorada · 350 monedas</strong>':button(5,'Bóveda de ámbar · '+stageOf(5)+'/3');
     return html+'</section>';
@@ -241,7 +242,7 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
   function action(key){
     if(key==='stop'){tracking=-1;guide.hidden=true;return}
     const i=Number(key);
-    if(!Number.isInteger(i)||i<0||i>6||i===5&&stageOf(3)!==5)return;
+    if(island(i)!==displayArea||!Number.isInteger(i)||i<0||i>6||i===5&&stageOf(3)!==5)return;
     const b=book(),k=stageOf(i);
     if(i<4&&ownersNear(i)){
       if(k===4){
@@ -280,6 +281,7 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
   }
   function step(area,active,t){
     displayArea=area;
+    if(tracking>=0&&island(tracking)!==area)tracking=-1;
     if(lastState!==state()){lastState=state();tracking=-1}
     const d=seasonsDay(),s=index(d);
     if(lastSeason!==s){lastSeason=s;seasonArt(s)}
@@ -349,6 +351,10 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
   function notes(filter){
     const source=document.createElement('div');
     source.innerHTML=panel(filter);
+    if(displayArea==='puerto'&&filter==='routes'){
+      const b=source.querySelector('[data-wild="5"]');
+      return [{html:'<h3>Bóveda de ámbar</h3><p>'+(stageOf(3)!==5?'Entrega el encargo de Meche para abrir la bóveda.':stageOf(5)===3?'Bóveda explorada.':'Entra en el agua y sigue los aros. Sube para recuperar aire.')+'</p>',label:b?.textContent,wild:b?.dataset.wild}]
+    }
     return [...source.querySelectorAll('#wildBook > article,#wildBook > section')].map(node=>{
       const b=node.querySelector('button'),label=b?.textContent,wild=b?.dataset.wild;
       b?.remove();
