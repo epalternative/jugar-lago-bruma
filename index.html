@@ -9,7 +9,7 @@
     <link rel="manifest" href="./app.webmanifest" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <link rel="stylesheet" href="./style.css?v=nube12" />
+    <link rel="stylesheet" href="./style.css?v=acceso14" />
     <link
       href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Almendra:wght@700&display=swap"
       rel="stylesheet"
@@ -60,6 +60,7 @@
       <div>
         <button id="go" disabled>Preparando el lago…</button>
         <button id="titleFriends" disabled>Jugar con amigos</button>
+        <button id="titleGoogle" disabled aria-haspopup="dialog">Iniciar sesión con Google</button>
         <button id="appOpen">Instalar · Mis partidas</button>
         <div id="keys"><span><kbd>WASD</kbd> Caminar</span><span>Arrastra para mirar</span><span><kbd>E</kbd> Pescar</span></div>
       </div>
@@ -137,10 +138,11 @@
         <h3>Mi partida en la nube</h3>
         <p id="cloudStatus" role="status">Solo en este dispositivo</p>
         <p id="googleAccount" hidden></p>
-        <div id="googleLogin" hidden>
-          <p>Usa la misma cuenta en tus dispositivos. La primera vez, entra desde donde tengas más progreso. Google confirma tu identidad y el juego muestra tu correo.</p>
+        <div id="googleLogin">
           <div id="googleButton"></div>
           <p id="googleNotice" role="status"></p>
+          <button id="googleRetry" hidden>Reintentar inicio con Google</button>
+          <p>La primera vez, entra desde el dispositivo con más progreso. Luego usa la misma cuenta en los demás.</p>
         </div>
         <a href="./privacidad.html" target="_blank" rel="noopener noreferrer">Privacidad y datos de la partida</a>
         <div id="cloudStart">
@@ -190,8 +192,8 @@
     </dialog>
     <script src="./vendor/three.min.js"></script>
     <script src="./persistence.js?v=app9"></script>
-    <script src="./cloud.js?v=google13"></script>
-    <script src="./app.js?v=google13"></script>
+    <script src="./cloud.js?v=acceso14"></script>
+    <script src="./app.js?v=acceso14"></script>
     <script src="./scenery.js?v=equipo5"></script>
     <script src="./voice.js?v=app9"></script>
     <script src="./crew.js?v=equipo5"></script>

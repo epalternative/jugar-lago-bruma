@@ -18,7 +18,10 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
   function display(){
     $('cloudStart').hidden=!!user;
     $('cloudLinked').hidden=!user;
-    $('googleLogin').hidden=!clientId || !!user?.google || playing() || !!conflict;
+    $('titleGoogle').textContent=user?.google?'Mi cuenta de Google':'Iniciar sesión con Google';
+    $('googleLogin').hidden=!!user?.google;
+    $('googleButton').hidden=!!conflict;
+    if(conflict)$('googleNotice').textContent='Elige qué partida conservar antes de iniciar sesión con Google.';
     $('googleAccount').hidden=!user?.google;
     $('googleAccount').textContent=user?.google?'Vinculada con Google · '+user.google:'';
     $('cloudOff').textContent=user?.google?'Cerrar sesión en este dispositivo':'Desvincular este dispositivo';
@@ -159,7 +162,8 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
       if(next.base===base && album===next.album && local.raw){remember(next);return}
       if(linking){
         if((!googleAccount || local.raw || local.album!=='[]' || room) &&
-          !confirm('¿Vincular esta partida? '+describe(data)+'. Se usará también su álbum de fotos y su última sala.')) {
+          !confirm('¿Vincular esta partida? '+describe(data)+'. Se usará también su álbum de fotos y su última sala.'+
+            (playing()?' Se guardará una copia de tu partida actual y volverás a la portada.':''))) {
           status('Solo en este dispositivo');return;
         }
       }else if((dirty || (playing() && mode!=='resume')) && !(mode==='pull' && conflict?.version===remote.version)){
@@ -168,11 +172,12 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
         status('Hay dos versiones. Elige cuál conservar.',true);
         return;
       }
-      if(playing() && linking)throw Error('Vincula la partida desde la portada.');
+      if(playing() && linking && !googleAccount)throw Error('Vincula la partida desde la portada.');
       unchanged(local);
+      if(playing() && linking && !$('appPanel').open)return;
       const oldUser=user;
       try{
-        if(local.raw && (linking||dirty))localStorage.setItem(unique(),local.raw);
+        if(local.raw && (linking||dirty))localStorage.setItem(unique(),playing()?JSON.stringify(snapshot()):local.raw);
         if(local.album!==albumRaw && local.album!=='[]' && (linking||dirty))
           localStorage.setItem('lago-bruma-album-rescate-'+Date.now(),local.album);
         localStorage.setItem(photos,albumRaw);
@@ -204,7 +209,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
   }
   const googleURL=new URL('/google',endpoint).href;
   async function signIn({credential}){
-    if(busy||googleBusy||playing()||paused||conflict||!$('appPanel').open)return;
+    if(busy||googleBusy||paused||conflict||!$('appPanel').open)return;
     googleBusy=true;display();
     const notice=$('googleNotice');
     notice.textContent='Comprobando la cuenta…';
@@ -237,6 +242,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
       check(!user || user.secret===secret,'Esta cuenta ya tiene otra partida. Conserva la clave actual antes de desvincular este dispositivo.');
       const name=email||'Cuenta de Google';
       notice.textContent='';
+      if(playing())check(store.write(snapshot()),'No se pudo guardar la partida actual. Revisa el almacenamiento.');
       if(user){
         remember({...user,google:name});
         await sync();
@@ -255,29 +261,44 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
     $('googleButton').replaceChildren();
     id.renderButton($('googleButton'),{theme:'outline',size:'large',text:'signin_with',locale:'es'});
   }
+  function loadGoogle(){
+    if(window.google?.accounts?.id)return Promise.resolve();
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      const timeout=setTimeout(()=>{script.remove();reject()},12000);
+      script.src='https://accounts.google.com/gsi/client';
+      script.referrerPolicy='strict-origin';
+      script.onload=()=>{clearTimeout(timeout);resolve()};
+      script.onerror=()=>{clearTimeout(timeout);script.remove();reject()};
+      document.head.append(script);
+    });
+  }
   async function open(){
     display();
-    if(playing() || user?.google || loading || clientId || !window.isSecureContext)return;
+    if(user?.google || loading || conflict || clientId)return;
     loading=true;
+    const notice=$('googleNotice');
+    notice.textContent='Cargando inicio de sesión con Google…';
+    $('googleRetry').hidden=true;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
     try{
-      const res=await fetch(googleURL+'-config',{cache:'no-store',referrerPolicy:'no-referrer'});
+      if(!window.isSecureContext)throw Error();
+      const res=await fetch(googleURL+'-config',{cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
+      if(!res.ok)throw Error();
       const config=await res.json();
-      if(!/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(config.clientId))return;
+      if(!/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(config.clientId))throw Error();
+      await loadGoogle();
       clientId=config.clientId;
-      display();
-      if(!window.google?.accounts?.id)await new Promise((resolve,reject)=>{
-        const script=document.createElement('script');
-        script.src='https://accounts.google.com/gsi/client';
-        script.referrerPolicy='strict-origin';
-        script.onload=resolve;script.onerror=reject;document.head.append(script);
-      });
       renderGoogle();
+      notice.textContent='';
     }catch{
       clientId='';
-      $('googleLogin').hidden=false;
-      $('googleNotice').textContent='No se pudo cargar Google. Revisa tu conexión y abre Mis partidas de nuevo.';
-    }finally{loading=false}
+      notice.textContent='No se pudo cargar Google. Comprueba tu conexión o abre el juego en Safari o Chrome.';
+      $('googleRetry').hidden=false;
+    }finally{clearTimeout(timeout);loading=false;display()}
   }
+  $('googleRetry').onclick=open;
   $('cloudCreate').onclick=()=>{
     if(!store.write(snapshot()))return;
     sync('create',hex(crypto.getRandomValues(new Uint8Array(16))));

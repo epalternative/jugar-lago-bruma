@@ -151,6 +151,14 @@ h3 {
   text-align: center;
 }
 #appOpen { margin:10px auto 0; display:block; padding:6px 18px; background:#103d46e6; color:#ffe6a3; font-size:16px; }
+#titleGoogle { display:block; margin:12px auto 0; padding:8px 20px; border-radius:24px; background:white; color:#153d42; font-size:16px; box-shadow:0 3px 0 #113f499c; }
+#googleButton { min-height:40px; }
+#googleButton:empty,#googleNotice:empty { display:none; }
+#appPanel #googleNotice { font-weight:700; }
+@media(max-height:450px) and (min-width:540px) {
+  #title #titleGoogle,#title #appOpen { display:inline-block; margin:9px 3px 0; }
+  #title #keys { display:none; }
+}
 #hud:has(~ #saveWarning:not([hidden])) #goal { top:132px; }
 body:has(#panel:not([hidden])) #saveWarning { visibility:hidden; }
 #appPanel { width:min(460px,92vw); max-height:86dvh; padding:22px; border:3px solid #ba9157; background:var(--cream); color:var(--ink); border-radius:20px; overflow:auto; }

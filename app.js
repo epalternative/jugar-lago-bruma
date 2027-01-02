@@ -197,7 +197,7 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
         change(data,raw,false,room);
     }catch{status('No se pudo leer la copia. Elige un archivo JSON descargado desde Lago Bruma.')}
   };
-  $('appOpen').onclick=$('saveWarning').onclick=show;
+  $('titleGoogle').onclick=$('appOpen').onclick=$('saveWarning').onclick=show;
   installInfo();
   if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='127.0.0.1')){
     navigator.serviceWorker.register('./sw.js').catch(()=>{
@@ -205,5 +205,12 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
     });
   }
   const cloud=setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique,warnings});
+  $('titleGoogle').disabled=false;
+  const launch=new URL(location.href);
+  if(launch.searchParams.get('acceso')==='google'){
+    launch.searchParams.delete('acceso');
+    history.replaceState(history.state,'',launch);
+    setTimeout(show,0);
+  }
   return {show,recover,changed:cloud.changed};
 }
