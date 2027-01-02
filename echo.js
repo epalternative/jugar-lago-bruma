@@ -173,6 +173,7 @@ function makeEchoIsland({T,scene,pl,still,snap,toast,now,post,PZ,IX,PX,FZ,PTZ,MZ
   }
   function update(area,time,cy){
     for(const a in groups)groups[a].visible=a===area;
+    still=document.body.classList.contains('lago-calm');
     const t=still?0:time;
     if(area!=='ecos'){
       if(moving[area])for(const animate of moving[area])animate(t);

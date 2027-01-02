@@ -7,8 +7,8 @@
       t = clamp(t);
       return t * t * (3 - 2 * t);
     },
-    TAU = Math.PI * 2,
-    still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    TAU = Math.PI * 2;
+  let still = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const adiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
   /* ───────── Datos del juego ───────── */
@@ -134,9 +134,20 @@
       k: 0.7,
       reel: 3.9,
       range: 17,
-      d: 'Larga, oscura y con anillos dorados. La única que resiste a las leyendas.',
+      d: 'Larga, oscura y con anillos dorados. Resiste a las leyendas.',
     },
+    {n:'Caña Coral',cost:950,k:.66,reel:4.6,range:15,d:'Recogida rápida para distancias cortas.',colors:['#ef5341','#ffd88a','#842c45'],length:2.7},
+    {n:'Caña Aurora',cost:1250,k:.54,reel:3.6,range:18,d:'Amortigua los tirones más fuertes.',colors:['#0fb5ae','#affff1','#233576'],length:3.08},
+    {n:'Caña de los Ecos',cost:1550,k:.64,reel:4.2,range:23,d:'Gran alcance para los bancos lejanos.',colors:['#9152df','#ffda59','#352960'],length:3.32},
   ];
+  const tackle=[
+    ['Sedal trenzado',320,'Reduce un 10 % la subida de tensión.'],
+    ['Carrete de precisión',420,'Recoge un 12 % más rápido.'],
+    ['Corcho luminoso',210,'Una señal brillante y 0,45 s extra para responder.']
+  ];
+  const ownsRod=i=>Number.isInteger(i)&&i>=0&&i<RODS.length&&(i<=S.rod||i>=3&&S.specialRods?.[i]===true);
+  const activeRod=()=>ownsRod(S.pole)?S.pole:S.rod;
+  const upgraded=i=>S.tackle?.[i]===true;
   // c: color, c2: borde o base, need: pez que lo desbloquea
   const ROPA = {
     coat: {
@@ -1378,6 +1389,7 @@
   }
   const gameStore = openLagoStore(KEY, (o) => o?.v === 1, (reason) => warnSave('Partida', reason));
   load(gameStore.value);
+  still=still||S.prefs?.calm===true;
   let started = false;
   // La hora de una sala nunca debe sustituir al reloj personal en el guardado.
   let personalClock = null;
@@ -4270,6 +4282,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             P(ball(0.042, 8), '#6fe3ff', 0.23, 0.52, 0),
           ],
         },
+        ...RODS.slice(3).map(({length:L,colors:[c,r,h]},i)=>({
+          L,r0:.052,c:[c,h],ring:r,rw:1.72,
+          handle:[
+            P(cyl(.067,.075,.64,10),h,0,0,0),
+            ...[-.26,-.14,.14,.26].map(y=>P(cyl(.08,.08,.045,10),r,0,y,0)),
+            P(new T.OctahedronGeometry(.13),c,0,-.39,0),
+            P(cyl(.16,.16,.12,16),r,.13,.38,0,0,0,Math.PI/2),
+            P(cyl(.12,.12,.15,16),c,.13,.38,0,0,0,Math.PI/2),
+            P(cyl(.018,.018,.18,6),h,.22,.45,0),
+            P(ball(.055,8),r,.23,.54,0),
+            ...Array.from({length:i+1},(_,j)=>P(new T.OctahedronGeometry(.072),r,.07,.68+j*.13,0))
+          ]
+        })),
       ].map((o) => {
         const g = new T.Group(),
           N = 6,
@@ -4305,9 +4330,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         rod.add(g);
         return { g, seg, tip };
       });
-    rodM[0].tip.name='peerTip';
+    rodM.forEach(({g,tip,seg},i)=>{
+      g.name='rodModel'+i;tip.name='peerTip';
+      seg.forEach((node,j)=>node.name='flex'+j);
+    });
     let bend = 0;
-    const rodNow = () => rodM[S.rod] || rodM[0];
+    const rodNow = () => rodM[activeRod()] || rodM[0];
     rod.position.set(0, -0.42, 0.03);
     rod.rotation.x = 1.9;
     aR.add(rod);
@@ -5010,6 +5038,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       ],
       outMat(0.014),
     );
+    const beacon=new T.Mesh(new T.SphereGeometry(.084,10,8),new T.MeshBasicMaterial({color:0xbcff4a}));
+    beacon.name='bobLight';beacon.position.y=.37;bob.add(beacon);
     bob.visible = false;
     scene.add(bob);
     const lineG = new T.BufferGeometry();
@@ -10397,7 +10427,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       g.gain.setValueAtTime(0.0001, n);
       g.gain.linearRampToValueAtTime(v, n + 0.05);
       g.gain.exponentialRampToValueAtTime(0.0004, n + 0.26);
-      s.connect(f).connect(g).connect(master);
+      s.connect(f).connect(g).connect(buses.effects);
       s.start(n, Math.random());
       s.stop(n + 0.3);
     }
@@ -12744,7 +12774,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       g.gain.setValueAtTime(0.0001, n);
       g.gain.linearRampToValueAtTime(0.5, n + 0.08);
       g.gain.exponentialRampToValueAtTime(0.0005, n + 2.6);
-      s.connect(f).connect(g).connect(master);
+      s.connect(f).connect(g).connect(buses.effects);
       s.start(n);
       s.stop(n + 2.7);
     };
@@ -21607,7 +21637,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
 
     /* ───────── Sonido ───────── */
-    let ac, master, wind, rainS;
+    let ac, master, wind, rainS, buses,channel;
+    const soundSpots={lago:[0,PZ-5],hielo:[CABIN.x,CABIN.z],puerto:[PX,34],mar:[2,MZ+6],
+      pirata:[-5,PTZ+71],feria:[9,FZ+80],ecos:[1100,-28],casa:[-3,HZ]};
     function audio() {
       if (ac) return;
       try {
@@ -21625,6 +21657,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate),
         d = b.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      buses=prefs.setup(ac,master,b);
+      channel=buses.effects;
       const nz = (f, q, type, v) => {
         const s = ac.createBufferSource();
         s.buffer = b;
@@ -21635,7 +21669,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         l.Q.value = q;
         const g = ac.createGain();
         g.gain.value = v;
-        s.connect(l).connect(g).connect(master);
+        s.connect(l).connect(g).connect(buses.ambient);
         s.start();
         return g;
       };
@@ -21660,7 +21694,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       g.gain.setValueAtTime(0, n);
       g.gain.linearRampToValueAtTime(v, n + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0005, n + l);
-      o.connect(g).connect(master);
+      o.connect(g).connect(channel);
       o.start(n);
       o.stop(n + l + 0.05);
     }
@@ -21676,7 +21710,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       f.frequency.exponentialRampToValueAtTime(350, n + 0.3);
       g.gain.setValueAtTime(v, n);
       g.gain.exponentialRampToValueAtTime(0.001, n + 0.35);
-      s.connect(f).connect(g).connect(master);
+      s.connect(f).connect(g).connect(buses.effects);
       s.start(n, Math.random());
       s.stop(n + 0.4);
     }
@@ -21722,6 +21756,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function music(dt) {
       if (!ac) return;
       const own = bgm();
+      const [sx,sz]=soundSpots[area]||soundSpots.lago;
+      const dx=sx-pl.x,dz=sz-pl.z,dist=Math.hypot(dx,dz);
+      prefs.tick(area,U.time.value,U.rain.value,(Math.cos(cy)*dx-Math.sin(cy)*dz)/Math.max(2,dist),dist,bgA);
+      channel=buses.music;
       const ic = area === 'hielo';
       const pu = area === 'puerto';
       rainS.gain.value = ic ? 0.018 : 0.16 * U.rain.value;
@@ -21744,9 +21782,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         tone(f, 0, ic ? 2.8 : 1.7, ic ? 0.035 : 0.055, ic ? 'sine' : 'triangle');
         if (Math.random() < 0.35) tone(f / 2, 0, 2.6, 0.05);
       }
+      channel=buses.ambient;
       if (bt < 0) {
         bt = 2 + Math.random() * 6;
-        if (ic);
+        if (ic||['casa','mar','ecos'].includes(area));
         else if (pu && !isNight()) {
           for (let i = 0; i < 2 + Math.random() * 2; i++)
             tone(1500 + Math.random() * 200, i * 0.22, 0.17, 0.022, 'triangle', 900);
@@ -21755,6 +21794,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           for (let i = 0; i < 2 + Math.random() * 3; i++) tone(f, i * 0.12, 0.09, 0.022, 'sine', f * 1.25);
         } else if (isNight()) for (let i = 0; i < 4; i++) tone(4100, i * 0.07, 0.05, 0.01);
       }
+      channel=buses.effects;
     }
 
     /* ───────── Estado y control ───────── */
@@ -21781,7 +21821,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const toast = (t, s = 2.6) => {
       $('toast').textContent = t;
       $('toast').classList.add('on');
-      toastT = s;
+      toastT = S.prefs?.slow===true?s*1.8:s;
     };
     const GOALS = [
       'Ve al muelle del puerto',
@@ -21930,7 +21970,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return n && n.d < 4.6 && !drill ? { x: n.h.x, z: n.h.z, d: n.d } : null;
       }
       const o = boatOn ? bt0 : pl,
-        max = 4 + p * RODS[S.rod].range;
+        max = 4 + p * RODS[activeRod()].range;
       let best = null;
       for (let d = 2.6; d <= max; d += 0.4) {
         const x = o.x + Math.sin(pl.yaw) * d,
@@ -22003,7 +22043,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           : 1;
     };
     function pick(x, z, bait) {
-      if(sharedNow && area==='lago' && !tut && [1,4].includes(nextEvent(sharedNow())) && S.rod>=2 &&
+      if(sharedNow && area==='lago' && !tut && [1,4].includes(nextEvent(sharedNow())) && activeRod()>=2 &&
           Math.abs(x)<35 && Math.abs(z-PZ)<68 && Math.random()<.17)return byId('abuelo');
       const zs = zones(x, z),
         ph = phase(),
@@ -22015,7 +22055,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           (!f.td || (f.td === 'alta' ? tide > 0.15 : tide < -0.15)) &&
           (f.t === 'any' || ph.includes(f.t)) &&
           (!f.rain || U.rain.value > 0.4) &&
-          (f.rod || 0) <= S.rod,
+          (f.rod || 0) <= activeRod(),
       ).map((f) => [
         f,
         [0, 60, 30, 13, 5, 2][f.r] *
@@ -23345,7 +23385,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         s.userData.hv = d > 1.1 ? Math.max(1.2, d / Math.max(F.t, 0.5)) : 0.1;
         if (F.t <= 0) {
           F.st = 'bite';
-          F.t = tut ? 2.4 : 1.15;
+          prefs.caption('¡Picó! Pulsa el botón de acción o E',1500);
+          F.t = tut ? 2.4 : 1.15 + (upgraded(2)?.45:0);
           if (pet && barkT < 0) {
             barkT = 2;
             petVoice(2);
@@ -23363,13 +23404,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           stopFish('Se llevó la carnada');
         }
       } else if (F.st === 'reel') {
-        const R = RODS[S.rod],
+        const R = RODS[activeRod()],
           M = movOf(F);
         if (M !== F.M) {
           if (F.M) toast(({ reina: 'La Reina', marlin: 'El Marlín' }[F.fish.id] || 'El Abuelo') + ' cambia de táctica');
           F.M = M;
         }
-        if (reelPhys(F, hold, dt, R)) {
+        if (reelPhys(F, hold, dt, {k:R.k*(upgraded(0)?.9:1),reel:R.reel*(upgraded(1)?1.12:1)})) {
           splash(F.x, F.z, 9, 1);
           plop(0.25);
         }
@@ -23653,7 +23694,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       head.rotation.set(-v * 0.15, 0, 0);
       head.position.y = 0.95;
       rod.visible = mode !== 'show' && !ward;
-      rodM.forEach((m, i) => (m.g.visible = i === S.rod));
+      const selectedPole=activeRod();
+      rodM.forEach((m, i) => (m.g.visible = i === selectedPole));
+      beacon.visible=upgraded(2);
       rodChk -= dt;
       if (rodChk < 0) {
         rodChk = 0.2;
@@ -23696,7 +23739,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
                   : 0.1;
         bend += (q - bend) * (1 - Math.exp(-dt * 12));
         const R = rodNow(),
-          st = [1, 0.95, 0.8][S.rod] || 1;
+          st = [1, 0.95, 0.8,.85,1.08,.75][selectedPole] || 1;
         R.seg.forEach((g, i) => (g.rotation.x = (bend * st * (0.35 + i * 0.26)) / 6));
       }
       if (boatOn) {
@@ -24363,6 +24406,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           ['#d9b85f', '#8a6428', '#8a4f2c'],
           ['#b4602f', '#b9c6cd', '#e0b27c'],
           ['#1d2b36', '#ffd166', '#1f6f73'],
+          ...RODS.slice(3).map(r=>r.colors),
         ][i],
         q = [0, 1, 2, 3, 4]
           .map((j) => `<circle cx="${30 + j * 17}" cy="${31 - j * 5.3}" r="${2.6 - j * 0.3}" fill="${c[1]}"/>`)
@@ -24399,7 +24443,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       const ice = area === 'hielo',
         zn = ice ? 1 : area === 'puerto' ? 2 : area === 'mar' ? 3 : area === 'pirata' ? 4 : area === 'feria' ? 5 : 0,
-        L = FISH.filter((f) => (f.w || 0) === zn && !S.album[f.id] && (f.rod || 0) <= S.rod);
+        L = FISH.filter((f) => (f.w || 0) === zn && !S.album[f.id] && (f.rod || 0) <= activeRod());
       if (!L.length) {
         const g =
           zn === 2
@@ -24458,11 +24502,23 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           list.map(t=>S.tes[t.id]?'✓ '+t.n:t.c).join(' · ')+'</small></div></div>';
       }).join('')
     });
+    function rodRows(shopMode){
+      const purchase=(key,cost)=>`<button data-b="${key}" ${S.coins<cost?'disabled':''}>Comprar · ${cost}</button>`;
+      return RODS.map((r,i)=>{
+        const owned=ownsRod(i);
+        if(shopMode?i===0:!owned)return '';
+        const ready=i<3?S.rod===i-1:S.rod===2;
+        const control=owned?(activeRod()===i?'<strong>En uso</strong>':`<button data-pole="${i}">Equipar</button>`):
+          ready?purchase(i<3?'rod':'pole'+i,r.cost):'<small>Requiere '+(i===2?'fresno':'montaña')+'</small>';
+        return `<div class="row it rodRow">${rodIco(i)}<div><b>${r.n}</b><small>${r.d}</small><small>Alcance ${r.range+4} m · Recogida ${r.reel.toLocaleString('es')} m/s</small></div>${control}</div>`;
+      }).join('')+'<h3>Accesorios de pesca</h3>'+tackle.map(([name,cost,desc],i)=>
+        `<div class="row"><div><b>${name}</b><small>${desc}</small></div>${upgraded(i)?'<strong>Activo</strong>':shopMode?purchase('gear'+i,cost):'<small>En tienda</small>'}</div>`).join('');
+    }
     function equipo() {
       view = 'eq';
       open(
         hd2('Mi mochila', 'pack') + packPanel(
-          `<div class="row it">${rodIco(S.rod)}<div><b>${RODS[S.rod].n}</b><small>${RODS[S.rod].d}</small></div></div><h3>Carnada</h3>${baitRows(0)}<h3>Anzuelo</h3>${hookRows(0)}${Object.keys(S.hooks).length < 3 ? '<p>Los tenderos venden más anzuelos y carnada.</p>' : ''}`),
+          rodRows(false)+`<h3>Carnada</h3>${baitRows(0)}<h3>Anzuelo</h3>${hookRows(0)}${Object.keys(S.hooks).length < 3 ? '<p>Los tenderos venden más anzuelos y carnada.</p>' : ''}`),
       );
     }
     function talk() {
@@ -24514,12 +24570,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             ? `<h3>Buceo</h3><div class="row"><div><b>Tanque de buceo</b><small>Pasas de 32 a 75 segundos bajo el agua.</small></div>${S.tanq ? '<span>Lo tienes</span>' : btn('tanq', 220)}</div>`
             : '') +
           '<h3>Cañas y bote</h3>' +
-          RODS.slice(1)
-            .map(
-              (r, i) =>
-                `<div class="row it">${rodIco(i + 1)}<div><b>${r.n}</b><small>${r.d}</small></div>${S.rod > i ? '<span>La tienes</span>' : S.rod === i ? btn('rod', r.cost) : '<span>Primero la de fresno</span>'}</div>`,
-            )
-            .join('') +
+          rodRows(true) +
           `<div class="row"><div><b>Remos ligeros</b><small>El bote avanza un 55 % más rápido.</small></div>${S.oars ? '<span>Los tienes</span>' : btn('oars', 180)}</div>` +
           '<h3>Carnada</h3>' +
           baitRows(1) +
@@ -24734,8 +24785,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if (d.u) S.sel = d.u;
       if (d.b === 'rod') {
+        if(S.rod>=2||S.coins<RODS[S.rod+1].cost)return;
         S.coins -= RODS[S.rod + 1].cost;
-        S.rod++;
+        S.pole=++S.rod;
+      }
+      if(d.pole!==undefined&&ownsRod(+d.pole))S.pole=+d.pole;
+      if(/^pole[345]$/.test(d.b)){
+        const i=+d.b[4];
+        if(ownsRod(i)||S.rod!==2||S.coins<RODS[i].cost)return;
+        S.coins-=RODS[i].cost;S.pole=i;
+        S.specialRods={...S.specialRods,[i]:true};
+      }
+      if(/^gear[012]$/.test(d.b)){
+        const i=+d.b[4];
+        if(upgraded(i)||S.coins<tackle[i][1])return;
+        S.coins-=tackle[i][1];S.tackle={...S.tackle,[i]:true};
       }
       if (d.b === 'tanq') {
         if (S.tanq || S.coins < 220) return;
@@ -24950,6 +25014,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if ('mus' in d) {
         S.mus = !S.mus;
+        if(S.mus&&S.prefs?.music===0)S.prefs.music=80;
         save();
         const y = $('sheet').scrollTop;
         help();
@@ -24986,6 +25051,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           racha: S.racha,
           ult: S.ult,
           mute: S.mute,
+          prefs:S.prefs,
           q: S.q,
           duoCam: !!S.duoCam,
         };
@@ -25011,7 +25077,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       goal();
       save();
-      if (d.s || d.b || d.u || d.o || d.h) {
+      if (d.s || d.b || d.u || d.o || d.h || d.pole!==undefined) {
         const y = $('sheet').scrollTop;
         view === 'eq' ? equipo() : shop();
         $('sheet').scrollTop = y;
@@ -25067,6 +25133,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       save();
     };
     $('bEq').onclick = () => free() && !drill && !busy && equipo();
+    const prefs=makePreferences({
+      state:()=>S,save,available:()=>free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du,
+      changeMotion:on=>{still=on},
+      unlock:()=>{if(ac?.state==='suspended')ac.resume().catch(()=>{})},
+      pause(on){
+        panelOn=on;
+        for(const k in keys)keys[k]=0;
+        stick.x=stick.y=0;hold=false;
+      }
+    });
     const showWheel=makeActionWheel({
       available:()=>free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du,
       canPose:canGesture,
@@ -25612,7 +25688,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const slot=Math.floor(time/88000),n=nextEvent(time);
       if(eventSlot!==slot&&mode==='play'&&!tut){
         eventSlot=slot;
-        if([0,1,3,4].includes(n))toast(agenda(time).split(' · ')[0]+' · Mira la agenda en Amigos',4);
+        if(prefs.value('alerts')&&[0,1,3,4].includes(n))toast(agenda(time).split(' · ')[0]+' · Mira la agenda en Amigos',4);
       }
       const visible=area==='lago' && (n===1||n===4) && mode!=='title' && !tut;
       if(!visible){if(omen)omen.visible=false;return}
@@ -25645,7 +25721,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       post:m=>friends.pairSend(m),PZ,IX,PX,FZ,PTZ,MZ,
       award:()=>{S.coins+=200;goal();save()}});
     const crewWorld={
+      ground,calm:()=>still,alerts:()=>prefs.value("alerts"),caption:prefs.caption,
       campaign,
+      spatial:()=>prefs.value('spatial'),hearing:prefs.speech,
+      poleState:()=>[activeRod(),rod.visible?(rod.parent===aR?2:1):0,
+        Math.round(clamp(bend,-1,3)*20),upgraded(2)?1:0],
       tours,roomIdentity:app.roomIdentity,photos:()=>FOTOS,
       myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,stopNet,netUpdate,
       canGesture,
@@ -25748,17 +25828,23 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return [F.st,q(x),q(y),q(z),q(aR.rotation.x),'rod'];
       },
       toolsForPeer(){
-        const pole=rodM[0].g.clone(), tip=pole.getObjectByName('peerTip');
+        const pole=new T.Group();
+        pole.name='roomRod';
+        function model(i){
+          const source=rodM[i]||rodM[0],obj=source.g.clone();
+          obj.visible=true;pole.clear();pole.add(obj);pole.userData.model=i;
+          return {tip:obj.getObjectByName('peerTip'),seg:source.seg.map((_,j)=>obj.getObjectByName('flex'+j))};
+        }
         pole.position.set(0,-.42,.03);
         pole.rotation.x=1.05;
         const float=bob.clone(), string=line.clone();
         string.geometry=line.geometry.clone();
         string.name='roomLine';
-        return {pole,tip,float,string,sword:espE.clone()};
+        return {pole,model,float,light:float.getObjectByName('bobLight'),string,sword:espE.clone()};
       },
       trophy:id=>{const f=byId(id);return f?fishMesh(f):null},
       myHome,visitHome,visiting,exitVisit,hasHome:()=>!!S.home,
-      radioBeep:()=>tone(920,0,.14,.08,'sine',560),
+      radioBeep:()=>{tone(920,0,.14,.08,'sine',560);prefs.caption('Aviso de la sala')},
       rendezvous(id,destination){
         if(sailing || !free() || panelOn)return;
         $('menu').classList.remove('open');

@@ -31,12 +31,13 @@ function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,vis
   }
   const date=t=>new Date(t).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   function eventName(k){
+    if(k==='lanterns')return 'Festival de faroles';
     if(k==='net')return 'Pesca con red';
     if(k.startsWith('chapter-'))return chapters[Number(k.slice(8))-1];
     if(k.startsWith('pair-'))return islandGames[k.slice(5)]?.[0];
     return names[k]||'Reto';
   }
-  const points=k=>k==='net'?10:k.startsWith('chapter-')?30:k.startsWith('pair-')?20:15;
+  const points=k=>k==='lanterns'?25:k==='net'?10:k.startsWith('chapter-')?30:k.startsWith('pair-')?20:15;
   function stats(){
     const counts=Object.entries({...totals,...book.totals});
     const xp=counts.reduce((n,[k,v])=>n+points(k)*v,0);
@@ -48,11 +49,12 @@ function makeJournal({dialog,post,toast,identity,playing,photos,myHome,myLot,vis
     node(top,'b','Nivel '+level+' · '+xp+' puntos juntos');
     const bar=node(top,'progress');bar.max=100;bar.value=xp%100;bar.setAttribute('aria-label','Avance de nivel');
     node(top,'small',(100-xp%100)+' puntos para el nivel '+(level+1));
-    node(page,'p','Red +10 · Retos +15 · Pareja +20 · Capítulos +30');
+    node(page,'p','Red +10 · Retos +15 · Pareja +20 · Faroles +25 · Capítulos +30');
     const goals=[
       ['Tripulación',counts.reduce((n,[,v])=>n+v,0),5],
       ['Exploradores',counts.filter(([k])=>k.startsWith('pair-')).length,6],
       ['Guardianes de los Ecos',book.chapters,5],
+      ['Faroleros',book.totals.lanterns||0,3],
       ['Red de plata',book.totals.net||0,3]
     ];
     const grid=node(page,'div',null,'bookBadges');

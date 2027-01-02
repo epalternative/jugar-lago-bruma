@@ -178,6 +178,7 @@ function makeIslandGames({T,scene,spots,ground,still,now,post,award,pause,toast}
       zone=area;
       if(stalls[zone])stalls[zone].visible=true;
     }
+    still=document.body.classList.contains('lago-calm');
     if(stalls[area]&&!still)stalls[area].userData.badge.position.y=3.2+Math.sin(time*2)*.09;
   }
   const stage=new T.Scene(), lens=new T.OrthographicCamera(-7,7,5,-5,.1,100);

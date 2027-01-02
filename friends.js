@@ -142,7 +142,11 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     for(const p of peers.values())if(p.ride?.k==='montana' && p.ride.until>now())return p.ride.start;
     return 0;
   }
-  const voice=makeVoice({post,toast,auto:true});
+  const voice=makeVoice({post,toast,auto:true,spatial:world.spatial,
+    speech:ids=>{
+      for(const [id,p] of peers)p.label.classList.toggle('speakingNow',ids.includes(id));
+      world.hearing(ids.length>0);
+    }});
   const crew=makeCrew({world,peers,me:()=>me,post,now,toast,ready:()=>ready,dialog,playing:()=>playing(),refresh,canOpen});
   const echoButton=document.createElement('button');
   echoButton.type='button';
@@ -176,14 +180,27 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     p.fish=null;
   }
   function gear(p,id,dt){
-    const {pole,float,string,tip,sword}=p.tools, {g,cast}=p;
+    const {pole,float,string,light,sword}=p.tools, {g,cast}=p;
     const {a1,a2}=g.userData;
     if(cast)a2.rotation.z=0;
     sword.visible=!!remotePose(id,g);
     const st=cast?.[0];
-    pole.visible=!!st && st!=='show';
+    const [index,pose,flex,bright]=p.pole||[0,st?2:0,0,0];
+    if(pole.userData.model!==index)Object.assign(p.tools,p.tools.model(index));
+    const {tip,seg}=p.tools,hand=!!st||pose===2;
+    const parent=hand?a2:g.userData.to;
+    if(pole.parent!==parent)parent.add(pole);
+    pole.visible=!!(pose||st)&&!sword.visible&&st!=='show'&&!p.pass&&!p.ride;
+    if(hand){
+      pole.position.set(0,-.42,.03);pole.rotation.set(st?1.05:-.3,0,st?0:.5);
+    }else{
+      pole.position.set(.17,.06,-.5);pole.rotation.set(-.05,0,.4);
+    }
+    light.visible=!!bright;
+    const amount=flex/20*[1,.95,.8,.85,1.08,.75][index];
+    seg.forEach((q,i)=>q.rotation.x=amount*(.35+i*.26)/6);
     const was=float.visible;
-    float.visible=string.visible=pole.visible && st!=='charge';
+    float.visible=string.visible=!!st && pole.visible && st!=='charge';
     if(st!=='show')clearFish(p);
     if(!cast)return;
     if(st==='show'){
@@ -495,6 +512,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='lanterns')return lights.receive(m);
     if(journal.receive(m))return;
     if(m.type==='echoProgress')return world.campaign.checkpoint(m.chapter);
     if(m.type==='pairHint')return toast(m.text,4);
@@ -592,6 +610,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   const field = $('roomName');
   const count = () => peers.size + 1;
   function refresh() {
+    $('events').hidden=!ready;
     $('roomStatus').textContent = status || (ready ? 'En la sala · '+count()+' de 3' : '');
     $('bFriends').lastChild.textContent=ready?'Amigos ('+count()+'/3)':'Amigos';
     $('roomText').hidden=$('identify').hidden=ready;
@@ -708,7 +727,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const p = peers.get(id);
     if (!p) return;
     const {float,string,pole,sword}=p.tools;
-    p.g.userData.a2.remove(pole,sword);
+    pole.removeFromParent();p.g.userData.a2.remove(sword);
     scene.remove(float,string,p.g,p.boat);
     string.geometry.dispose();
     p.label.remove();
@@ -722,7 +741,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const c=clothes[k];
     return c.o[Object.hasOwn(c.o,v) ? v : c.base];
   };
-  function receive(id,data,inside,house,{lot,cast,social,ride,appearance,vessel,pass}) {
+  function receive(id,data,inside,house,{lot,cast,social,ride,appearance,vessel,pass,pole}) {
     let p=peers.get(id);
     const [a,x,y,z,r,,name,who,coat,pant,hat,scarf]=data;
     const look=data.slice(7).join('/');
@@ -754,7 +773,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
     p.inside=inside; p.house=house;
     if(!p.data)crew.dirty();
-    Object.assign(p,{id,data,lot,cast,social,appearance,vessel,pass});
+    Object.assign(p,{id,data,lot,cast,social,appearance,vessel,pass,pole});
     rider(p,ride);
     if(landChanged)lots();
     if(changed) refresh();
@@ -765,7 +784,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const old=socket;
     socket=null;
     old?.close();
-    ready=false;proof='';journal.clear();
+    ready=false;proof='';journal.clear();lights.reset();
     danceOffer=null;
     world.endDance();
     world.stopNet();
@@ -840,6 +859,10 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   const journal=makeJournal({dialog,post,toast,identity:world.roomIdentity,playing,photos:world.photos,myHome,myLot,
     visitHome,visiting,exitVisit,updateVisit:world.updateVisit,lots,names});
+  $('journal').after($('events'));
+  $('events').hidden=true;
+  const lights=makeLanterns({T,scene,ground:world.ground,areas,post,now,toast,play:playing,
+    travel:area=>goTo(null,area),calm:world.calm,alerts:world.alerts,caption:world.caption});
   const invites=roomInvites({dialog,field,beep:radioBeep,toast,join:enterInvitation,available,
     profile:()=>({name:ready?nick:field.value||nick||saved?.nick||'',saved:lagoRoom.last()?.code,
       room:ready?code:'',proof,full:count()>=3})});
@@ -936,7 +959,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       post({type:'clock'});
     }
     if(active && match.start<=now+offset)post({type:'input',key:active,...arenaInput()});
-    const text=JSON.stringify({type:'move',data,appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,house:hasHome()});
+    const text=JSON.stringify({type:'move',data,pole:world.poleState(),appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,house:hasHome()});
     if(text!==last || now-sent>20000) {
       socket.send(text);
       last=text; sent=now;
@@ -955,12 +978,17 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       nextRadio=performance.now()+200;
       updateRadio();
     }
+    lights.tick(area,loc(),canOpen()&&world.canGesture()&&!participant());
     crew.tick(dt);
     journal.tick();
     if(performance.now()>=nextVoice){
       nextVoice=performance.now()+100;
       voice.step([...peers].filter(([,p])=>p.social && p.g.visible && p.data[0]===area && (area!=='casa'||(visiting()||me)===(p.inside||p.id)))
-        .map(([id,p])=>({id,distance:loc().distanceTo(p.target)})));
+        .map(([id,p])=>{
+          const v=cam.matrixWorld.elements,here=loc(),distance=here.distanceTo(p.target);
+          const pan=Math.max(-.86,Math.min(.86,((p.target.x-here.x)*v[0]+(p.target.z-here.z)*v[2])/Math.max(2,distance)));
+          return {id,name:p.data[6],distance,pan};
+        }));
     }
     if (!peers.size) return;
     cam.updateMatrixWorld();

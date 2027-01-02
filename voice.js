@@ -1,5 +1,5 @@
 // Voz directa por defecto. La radio por sala requiere activación explícita.
-function makeVoice({ post, toast, auto=false }) {
+function makeVoice({ post, toast, auto=false, spatial=()=>true, speech=()=>{} }) {
   const root = document.getElementById('voiceRoom');
   const $ = id => root.querySelector('#' + id);
   const range = 28;
@@ -8,6 +8,9 @@ function makeVoice({ post, toast, auto=false }) {
     <p id="voiceInfo">Activa tu micrófono para hablar con quienes también activen la voz cerca de ti. El volumen baja con la distancia y la conexión se corta a 28 m o al cambiar de zona.</p>
     <p>Conexión directa entre jugadores. Pueden conocer tu dirección IP. Usa la voz solo con personas de confianza. Al ocultar la pestaña se apaga el micrófono.</p>
     <p id="voiceStatus" role="status"></p>
+    <label class="talkMode"><input id="holdTalk" type="checkbox"> Mantener para hablar</label>
+    <small>Con la voz activa, mantén el botón de micrófono en el juego o la tecla T. Al soltar, dejas de transmitir.</small>
+    <div id="voicePeers"></div>
     <div id="voiceLevels" hidden>
       <label>Tu micro <meter id="voiceIn" min="0" max="1" value="0"></meter></label>
       <label>Lo que recibes <meter id="voiceOut" min="0" max="1" value="0"></meter></label>
@@ -28,7 +31,60 @@ function makeVoice({ post, toast, auto=false }) {
   indicator.id='voiceLive';
   indicator.hidden=true;
   indicator.type='button';
-  indicator.onclick=()=>$('voiceMute').click();
+  const holdTalk=$('holdTalk'),levels=new Map();
+  let talking='',rowsKey='',positions=new Map();
+  try{holdTalk.checked=localStorage.getItem('lago-pulsar-voz')==='1'}catch{}
+  function transmit(source,on){
+    if(!stream||!holdTalk.checked)return;
+    if(on&&(talking||document.hidden)||!on&&source&&source!==talking)return;
+    talking=on?source:'';
+    stream.getAudioTracks().forEach(t=>t.enabled=on);
+    refresh();
+  }
+  holdTalk.onchange=()=>{
+    try{localStorage.setItem('lago-pulsar-voz',holdTalk.checked?'1':'0')}catch{}
+    talking='';silent=true;
+    stream?.getAudioTracks().forEach(t=>t.enabled=false);
+    lastUI='';refresh();
+  };
+  indicator.onclick=()=>{if(!holdTalk.checked)$('voiceMute').click()};
+  indicator.onpointerdown=e=>{
+    if(!holdTalk.checked||e.button!==0)return;
+    e.preventDefault();indicator.setPointerCapture(e.pointerId);
+    transmit('pointer'+e.pointerId,true);
+  };
+  indicator.onpointerup=indicator.onpointercancel=indicator.onlostpointercapture=e=>transmit('pointer'+e.pointerId,false);
+  addEventListener('keydown',e=>{
+    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.key.toLowerCase()!=='t'||document.querySelector('dialog[open]')||
+       e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    transmit('key',true);
+  });
+  addEventListener('keyup',e=>{if(e.key.toLowerCase()==='t')transmit('key',false)},true);
+  addEventListener('blur',()=>transmit('',false));
+  function mix(link){
+    if(context.createStereoPanner){
+      link.pan=context.createStereoPanner();
+      link.pan.connect(link.gain);
+    }
+    link.gain.connect(context.destination);
+  }
+  function peerControls(rows){
+    positions=new Map(rows.map(r=>[r.id,r]));
+    const key=JSON.stringify(rows.map(r=>[r.id,r.name]));
+    if(key===rowsKey)return;
+    rowsKey=key;
+    const box=$('voicePeers');box.replaceChildren();
+    for(const {id,name} of rows){
+      const label=document.createElement('label'),input=document.createElement('input');
+      input.type='range';input.min=0;input.max=100;input.step=5;input.value=100*(levels.get(id)??1);
+      const span=document.createElement('span');
+      input.oninput=()=>{
+        levels.set(id,Number(input.value)/100);
+        span.textContent=(name||'Compañero')+' · '+(input.value==='0'?'Silenciado':input.value+' %');
+      };
+      input.oninput();label.append(span,input);box.append(label);
+    }
+  }
   document.body.append(indicator);
   const Context = window.AudioContext || window.webkitAudioContext;
   const supported = !!(isSecureContext && navigator.mediaDevices?.getUserMedia &&
@@ -45,7 +101,7 @@ function makeVoice({ post, toast, auto=false }) {
   function forget(id){
     const r=receivers.get(id);
     if(!r)return;
-    r.gain.disconnect();
+    r.pan?.disconnect();r.gain.disconnect();
     receivers.delete(id);
   }
   function leaveRadio(){
@@ -64,10 +120,9 @@ function makeVoice({ post, toast, auto=false }) {
     let r=receivers.get(id);
     if(!r){
       const gain=context.createGain();
-      gain.connect(context.destination);
       r={id,gain,level:meter(gain),until:0,end:0};
       receivers.set(id,r);
-      volume(r);
+      mix(r);volume(r);
     }
     r.until=performance.now()+8000;
     if(data.kind!=='audio' || context.state!=='running' || r.end>context.currentTime+.45)return;
@@ -80,7 +135,7 @@ function makeVoice({ post, toast, auto=false }) {
     }
     const source=context.createBufferSource();
     source.buffer=buffer;
-    source.connect(r.gain);
+    source.connect(r.pan||r.gain);
     const at=r.end>context.currentTime?r.end:context.currentTime+.09;
     source.start(at);
     r.end=at+buffer.duration;
@@ -109,7 +164,8 @@ function makeVoice({ post, toast, auto=false }) {
     $('voiceState').textContent = state;
     indicator.hidden=!playing;
     indicator.classList.toggle('live',playing && active());
-    indicator.title=state+' · '+(active()?'Silenciar':'Reactivar');
+    indicator.title=holdTalk.checked?(active()?'Hablando · Suelta para silenciar':'Mantén para hablar · T'):state+' · '+(active()?'Silenciar':'Reactivar');
+    indicator.setAttribute('aria-pressed',String(active()));
     indicator.textContent=(radio?'Radio · ':'')+indicator.title;
     indicator.setAttribute('aria-label',indicator.title);
     root.classList.toggle('speaking', playing && active());
@@ -117,7 +173,7 @@ function makeVoice({ post, toast, auto=false }) {
     $('voiceStart').disabled = !supported || !me;
     $('voiceStop').hidden = !playing && !waiting;
     $('voiceStop').textContent = waiting ? 'Cancelar' : 'Apagar voz';
-    $('voiceMute').hidden = !playing;
+    $('voiceMute').hidden = !playing||holdTalk.checked;
     $('voiceMute').textContent = active() ? 'Silenciar mi micro' : 'Reactivar mi micro';
     $('voiceListen').hidden = !playing || context.state === 'running';
     $('voiceLevels').hidden = $('radioBox').hidden = !playing;
@@ -145,7 +201,7 @@ function makeVoice({ post, toast, auto=false }) {
     link.finishIce?.();
     link.pc.close();
     link.source?.disconnect();
-    link.gain.disconnect();
+    link.pan?.disconnect();link.gain.disconnect();
     if (link.audio) {
       link.audio.pause();
       link.audio.srcObject = null;
@@ -159,6 +215,8 @@ function makeVoice({ post, toast, auto=false }) {
     refresh();
   }
   function stop(message = '') {
+    talking='';speech([]);
+    $('voicePeers').replaceChildren();rowsKey='';
     leaveRadio();
     moduleLoaded=false;
     generation++;
@@ -199,7 +257,7 @@ function makeVoice({ post, toast, auto=false }) {
       stream = audio;
       const track = audio.getAudioTracks()[0];
       if (!track || track.readyState === 'ended') throw new Error('Sin micrófono');
-      track.enabled=!silent;
+      track.enabled=!silent&&!holdTalk.checked;
       localMeter=meter(context.createMediaStreamSource(audio));
       track.onended = () => {
         if (stream !== audio) return;
@@ -220,14 +278,14 @@ function makeVoice({ post, toast, auto=false }) {
   function volume(link) {
     const distance = near.get(link.id) ?? range;
     const level = Math.min(1, Math.max(0, (range - distance) / (range - 4)));
-    link.gain.gain.setTargetAtTime(level, context.currentTime, 0.06);
+    link.gain.gain.setTargetAtTime(level*(levels.get(link.id)??1),context.currentTime,.06);
+    link.pan?.pan.setTargetAtTime(spatial()?(positions.get(link.id)?.pan||0):0,context.currentTime,.09);
   }
   function open(id, token) {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] });
     const link = { id, pc, token, gain: context.createGain() };
     links.set(id, link);
-    volume(link);
-    link.gain.connect(context.destination);
+    mix(link);volume(link);
     link.timeout = setTimeout(() => failed(link), 18000);
     pc.onconnectionstatechange = () => {
       if (!live(link)) return;
@@ -251,7 +309,7 @@ function makeVoice({ post, toast, auto=false }) {
       audio.srcObject = incoming;
       audio.play().catch(() => {});
       link.source = context.createMediaStreamSource(incoming);
-      link.source.connect(link.gain);
+      link.source.connect(link.pan||link.gain);
       link.level=meter(link.gain);
       e.track.onended = () => failed(link);
     };
@@ -324,6 +382,7 @@ function makeVoice({ post, toast, auto=false }) {
   function step(rows) {
     if (!stream) return;
     const now = performance.now();
+    peerControls(rows);
     closest = rows.length ? Math.floor(Math.min(...rows.map(p=>p.distance))) : null;
     near = new Map(rows.filter(p => p.id !== me && p.distance >= 0 && p.distance < range).map(p => [p.id, p.distance]));
     for (const link of links.values()) {
@@ -347,12 +406,17 @@ function makeVoice({ post, toast, auto=false }) {
       invites.set(id, { token, at: now, created:token===invite?.token?invite.created:now });
       send(id, { type: 'hello', token });
     }
-    if(now>=nextMeter && root.querySelector('details').open && root.getClientRects().length){
+    if(now>=nextMeter){
       nextMeter=now+100;
       $('voiceIn').value=active()?localMeter():0;
       let level=0;
-      for(const link of links.values())if(link.level)level=Math.max(level,link.level());
-      for(const r of receivers.values())level=Math.max(level,r.level());
+      const speakers=[];
+      for(const link of [...links.values(),...receivers.values()]){
+        const incoming=link.level?.()||0;
+        level=Math.max(level,incoming);
+        if(incoming>.045)speakers.push(link.id);
+      }
+      speech(speakers);
       $('voiceOut').value=level;
     }
     refresh();
@@ -389,6 +453,7 @@ function makeVoice({ post, toast, auto=false }) {
   $('voiceStart').onclick = ()=>{wantsVoice=true;silent=false;start()};
   $('voiceMute').onclick = () => {
     if (!stream) return;
+    if(holdTalk.checked)return;
     const enabled = !active();
     silent=!enabled;
     stream.getAudioTracks().forEach(track => { track.enabled = enabled; });
@@ -428,7 +493,7 @@ function makeVoice({ post, toast, auto=false }) {
     step,
     disconnect() {
       me = null;
-      near.clear();
+      levels.clear();positions.clear();near.clear();
       stop();
     },
   };

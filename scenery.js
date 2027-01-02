@@ -276,6 +276,7 @@ function makeScenery({T, scene, P, mk, box, cyl, height, hash, PZ, IX, PX, PTZ, 
   let displayTime=0, wake=0, lastTime;
   function step({area,pl,time,dt,night,rain,quality,house,mode,hero,boat,swimming,rarity,tide,storm,sharedTime}) {
     const synced=Number.isFinite(sharedTime);
+    still=document.body.classList.contains('lago-calm');
     const t=still?0:synced?sharedTime:time;
     // El tiempo de la comida sigue transcurriendo incluso en otra isla o pestaña.
     const elapsed = synced && Number.isFinite(lastTime) ? Math.max(0,sharedTime-lastTime) : dt;

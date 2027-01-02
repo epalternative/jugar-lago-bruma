@@ -2363,3 +2363,47 @@ body:has(#hud:not([hidden])) #gameUpdate:not([hidden]) { bottom:auto; top:calc(8
 .bookPhoto { display:block; max-height:50dvh; width:100%; object-fit:contain; border-radius:10px; margin:12px 0; }
 #rooms #bookPage .publish { background:#ffce64; color:#143e42; }
 #rooms #bookPage .withdraw { color:#883823; background:#f6e2cd; margin-top:8px; }
+
+/* Ajustes, voz y agenda */
+#preferences {
+  width:min(94vw,460px); max-height:90dvh; overflow:auto; overscroll-behavior:contain;
+  padding:0 16px 16px; border:3px solid #b98c55; border-radius:22px;
+  background:#fff6dc; color:#153d42; text-align:left; box-shadow:0 10px 44px #082e3980;
+}
+#preferences::backdrop { background:#092e3d99 }
+#preferences header { display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; padding:10px 0; background:#fff6dc; z-index:1 }
+#preferences h2 { margin:0; font-size:23px }
+#preferences header button { background:#15525c; color:white; min-height:44px; padding:8px 18px }
+#preferences fieldset { min-width:0; margin:0; padding:6px 12px; border:1px solid #bb9a66; border-radius:16px; background:#fffbeb }
+#preferences legend { font-weight:900; padding:0 5px; color:#15525c }
+#preferences p { font-size:15px; line-height:1.4; margin:12px 4px 18px }
+#preferences label,#rooms .talkMode { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:45px; cursor:pointer; font-weight:700 }
+#preferences label + label { border-top:1px solid #eadfc3 }
+#preferences input,#rooms #voicePeers input,#rooms #holdTalk { accent-color:#12635e; padding:0; margin:0; min-width:0 }
+#preferences input[type=checkbox],#rooms #holdTalk { flex:none; width:24px; height:24px }
+#preferences label:has([type=range]) { display:grid; grid-template-columns:5em minmax(0,1fr) 3.4em }
+#preferences input[type=range],#rooms #voicePeers input { width:100%; height:36px }
+#preferences output { font-variant-numeric:tabular-nums; text-align:right }
+#preferences output:empty { display:none }
+#rooms .talkMode { justify-content:flex-start }
+#rooms #voicePeers label { display:block; margin:8px 0; overflow-wrap:anywhere }
+#voiceLive { touch-action:none; user-select:none; -webkit-touch-callout:none }
+.friendLabel.speakingNow { outline:3px solid #ffdf79 }
+.friendLabel.speakingNow::after { content:" · Hablando"; color:#ffdf79 }
+#rooms #events { margin:10px 0; padding:0 12px; background:#fffbed; border:1px solid #bb9a66; border-radius:14px }
+#events summary { cursor:pointer; padding:13px 0; font-weight:900 }
+#lightEvent { padding:12px; color:#fff6dc; background:#15525c; border-radius:12px; line-height:1.35 }
+#lightEvent b { color:#ffe39f }
+#rooms #lightEvent button,#lightAction { background:#ffd166; color:#153d42; margin-top:8px; min-height:44px }
+#lightAction,#soundCue { position:fixed; left:50%; transform:translateX(-50%); max-width:90vw; width:max-content; z-index:12; padding:9px 15px; border-radius:22px; font-weight:800; text-align:center; box-shadow:0 3px 10px #092e3d60 }
+#lightAction { bottom:clamp(76px,18dvh,140px) }
+#soundCue { top:24%; background:#082e39; color:white; pointer-events:none }
+.lago-large :is(#sheet,#rooms,#preferences,#menu,#toast,#goal,.friendLabel,#soundCue) { font-size:18px }
+.lago-large :is(#sheet,#rooms,#preferences,#menu) :is(button,summary,label,p,small) { font-size:17px }
+.lago-large :is(#sheet,#rooms,#preferences,#menu,#acts) button { min-height:46px }
+.lago-contrast :is(#goal,#toast,#acts button,.friendLabel,#menu button,#lightAction) { background:#05232b; color:white; outline:2px solid white }
+.lago-contrast :is(#sheet,#rooms,#preferences) { color:#061c22; border-color:#061c22 }
+.lago-contrast :is(button,input,summary) { outline:2px solid currentColor; outline-offset:-3px }
+body :is(button,input,summary):focus-visible { outline:3px solid #087d90; outline-offset:2px; box-shadow:0 0 0 6px white }
+.lago-calm * { transition-duration:0s!important; animation-duration:.01ms!important; animation-iteration-count:1!important }
+.lago-calm #flash { visibility:hidden }
