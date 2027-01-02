@@ -24097,14 +24097,27 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const gridKey=(x,z)=>Math.round(x/1.2)+11+23*(Math.round(z/1.2)+11);
     const packYard=cells=>Array.from(cells,([n,t])=>n.toString(36).padStart(2,'0')+t).join('');
     const surf={h:'Cerca horizontal',v:'Cerca vertical',p:'Losas',b:'Ladrillos'};
-    let movingPlant=null;
+    let movingPlant=null,previousTiles=null;
     function yard(){
-      view='yard';movingPlant=null;
-      open(hd2('Diseñar jardín')+'<div id="yard"><label>Herramienta <select id="yardTool"></select></label><p id="yardInfo" role="status"></p><div id="yardPan"><div id="yardGrid"></div></div><small>Arrastra el plano para recorrerlo. La entrada mira hacia abajo. El gris indica terreno no disponible. Las cercas son decorativas.</small><button data-life="returnGarden">Volver al jardín</button></div>');
+      view='yard';movingPlant=null;previousTiles=null;
+      open(hd2('Diseñar jardín')+'<div id="yard"><label>Herramienta <select id="yardTool"></select></label><div id="yardActions"><button id="eraseTile" aria-pressed="false">Quitar adornos</button><button id="undoTile" disabled>Deshacer</button></div><p id="yardInfo" role="status"></p><div id="yardPan"><div id="yardGrid"></div></div><small>Arrastra el plano para recorrerlo. La entrada mira hacia abajo. El gris indica terreno no disponible. Las cercas son decorativas.</small><button data-life="returnGarden">Volver al jardín</button></div>');
       const tool=$('yardTool');
-      for(const [k,label] of Object.entries({...surf,move:'Trasplantar',remove:'Quitar y recuperar semilla'}))tool.add(new Option(label,k));
+      for(const [k,label] of Object.entries({...surf,erase:'Quitar adornos',move:'Trasplantar',remove:'Recuperar semilla'}))tool.add(new Option(label,k));
       for(const k of owned())tool.add(new Option('Sembrar '+SEM[k].n,k));
-      tool.onchange=()=>{movingPlant=null;paintGrid()};
+      let lastTool=tool.value;
+      tool.onchange=()=>{
+        if(tool.value!=='erase')lastTool=tool.value;
+        movingPlant=null;paintGrid();
+      };
+      $('eraseTile').onclick=()=>{
+        tool.value=tool.value==='erase'?lastTool:'erase';
+        tool.onchange();
+      };
+      $('undoTile').onclick=()=>{
+        if(previousTiles===null)return;
+        S.yard=previousTiles;previousTiles=null;
+        showCasa();save();paintGrid('Cambio deshecho');
+      };
       paintGrid();
       const pan=$('yardPan');
       pan.scrollLeft=(pan.scrollWidth-pan.clientWidth)/2;
@@ -24113,6 +24126,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function paintGrid(note=''){
       const cells=unpackYard(S.yard),tool=$('yardTool').value,plants=new Map(S.gar.map(o=>[gridKey(o.x,o.z),o]));
       const labels={p:'▦',b:'▤',h:'═',v:'║'};
+      const erase=tool==='erase';
+      $('eraseTile').setAttribute('aria-pressed',String(erase));
+      $('eraseTile').textContent=erase?'Dejar de quitar':'Quitar adornos';
+      $('undoTile').disabled=previousTiles===null;
+      $('yardGrid').classList.toggle('erasing',erase);
       let html='';
       for(let key=0;key<529;key++){
         const [x,z]=gridPoint(key),plant=plants.get(key),tile=cells.get(key),house=Math.abs(x)<3&&Math.abs(z)<3;
@@ -24121,19 +24139,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         html+='<button data-cell="'+key+'" class="'+(plant?'sprout':tile|| (house?'house':reason?'rock':'grass'))+'" aria-label="'+title+' '+(key%23+1)+', '+(1+Math.floor(key/23))+'" '+(reason&&!plant&&!tile?'disabled':'')+'>'+(plant?'<img alt="" src="'+semIco(plant.k)+'">':labels[tile]||(key===264?'⌂':key===310?'↓':''))+'</button>';
       }
       $('yardGrid').innerHTML=html;
-      $('yardInfo').textContent=(note|| (tool==='move'?'Elige la planta y después el destino.':'Toca una casilla para aplicar.'))+' · '+cells.size+'/64 adornos'+(SEM[tool]?' · '+(S.seed[tool]||0)+' semillas':'');
+      $('yardInfo').textContent=(note|| (erase?'Toca una cerca, losa o ladrillo para quitarlo.':tool==='move'?'Elige la planta y después el destino.':'Toca una casilla para aplicar.'))+' · '+cells.size+'/64 adornos'+(SEM[tool]?' · '+(S.seed[tool]||0)+' semillas':'');
     }
     function editCell(key){
       if(view!=='yard'||!S.home||!S.lot||!Number.isInteger(key)||key<0||key>=529)return;
       const cells=unpackYard(S.yard),tool=$('yardTool').value,[x,z]=gridPoint(key);
       const plant=S.gar.find(o=>gridKey(o.x,o.z)===key||Math.hypot(x-o.x,z-o.z)<.7);
       const hint=t=>$('yardInfo').textContent=t;
-      if(tool==='remove'){
+      if(tool==='erase'){
+        if(!cells.delete(key))return hint('Toca una cerca, losa o ladrillo. Las plantas quedan protegidas.');
+      }else if(tool==='remove'){
         if(plant){
           S.gar.splice(S.gar.indexOf(plant),1);
           S.seed[plant.k]=(S.seed[plant.k]||0)+1;
           if(![...$('yardTool').options].some(o=>o.value===plant.k))$('yardTool').add(new Option('Sembrar '+SEM[plant.k].n,plant.k));
-        }else if(!cells.delete(key))return hint('No hay nada que quitar.');
+        }else return hint('Para retirar cercas o pavimento, pulsa Quitar adornos.');
       }else{
         if(tool==='move'&&plant){movingPlant=plant;return hint(SEM[plant.k].n+' · Toca una casilla libre para trasplantar.')}
         if(plant)return hint('Trasplanta primero la planta.');
@@ -24152,8 +24172,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }else return;
       }
       const next=packYard(cells);
-      if(next!==(S.yard||'')){S.yard=next;showCasa()}else garShow();
-      save();paintGrid('Guardado');
+      if(next!==(S.yard||'')){
+        previousTiles=S.yard||'';S.yard=next;showCasa();
+      }else if(surf[tool])return hint('Para retirarlo, pulsa Quitar adornos.');
+      else {previousTiles=null;garShow()}
+      save();paintGrid(tool==='erase'?'Adorno retirado':'Guardado');
     }
     function life(tab='rooms',message=''){
       view='life';
