@@ -1303,13 +1303,10 @@ body:has(#panel:not([hidden])) #saveWarning { visibility:hidden; }
 #menu #bMap svg {
   stroke: currentColor;
 }
-#bMenu {
-  display: none;
-}
+#menu #bMenu {display:block}
+#menu:not(.open) > :is(#bMap,#bMenu){flex:none;min-width:44px}
+#hud #menu.open #bSettings{order:-1}
 @media (max-width: 1700px), (pointer: coarse) {
-  #bMenu {
-    display: block;
-  }
   #menu button:not(#bMap):not(#bMenu) {
     display: none;
   }
@@ -2548,7 +2545,7 @@ body #hud #menu.open{
   height:auto;min-height:62px;min-width:0;overflow-wrap:anywhere
 }
 #hud #menu.open svg{width:22px;height:22px;margin:0;stroke:#ffdc91}
-#hud #menu.open #bMenu{order:-1;background:#fcd680;color:#103942}
+#hud #menu.open #bMenu{order:-2;background:#fcd680;color:#103942}
 #menu.open #bMenu svg{display:none}
 #menu.open #bMenu:before{content:'×';font-size:24px;line-height:22px}
 #hud #menu.open #bUpdate:not([hidden]){grid-column:1/-1;flex-direction:row;min-height:44px;background:#ffd166;color:#153d42}

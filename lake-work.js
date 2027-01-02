@@ -5,6 +5,8 @@ globalThis.lakeGoods={
   cristal:['Cristal del Lago',15],tarta:['Tarta de manzana',64],batido:['Batido de pera',62],
   tortilla:['Tortilla campesina',72],ensalada:['Ensalada de la huerta',57],
   zanahoria:['Zanahoria',16,'crop'],tomate:['Tomate',7,'crop'],pimiento:['Pimiento',13,'crop'],fresa:['Fresa',5,'crop'],
+  chimenea:['Chimenea',55,'inv'],sillon:['Sillón',30,'inv'],camita:['Cama de mascota',15,'inv'],
+  alfombra:['Alfombra ovalada',10,'inv'],cocina:['Cocina',45,'inv'],mesa:['Mesa',15,'inv'],silla:['Silla',6,'inv'],
   banco:['Banco de jardín',32,'inv'],mesita:['Mesita',22,'inv'],escritorio:['Escritorio',56,'inv'],rascador:['Torre de mascotas',49,'inv']
 };
 function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,barter,field,mine,focus,cook,pair,enterCabin}){

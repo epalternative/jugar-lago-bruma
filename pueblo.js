@@ -101,6 +101,14 @@ function makePueblo({T,lookout,kit,ground,pl,state,save,roster,self,online,send,
     cyl(b,gold,4.38,2.12,-1.46,.63,.08);
     if(i){
       windowView(b,1.39,2.57,-4.06,i);
+      // Banco de trabajo junto a la ventana, con dos ovillos y un martillo.
+      b.box(cedar,1.23,1.45,-3.53,3.94,.16,1.04);
+      for(const s of [-1,1]){
+        ell(b,s>0?'#de5642':'#e0aa51',.42+s*.19,1.72,-3.35,.204);
+        b.box(walnut,.41+s*.11,1.95,-3.35,.031,.64,.031,0,0,s*.42);
+      }
+      b.box(cedar,1.73,1.59,-3.31,.79,.1,.094);
+      b.box('#535664',2.1,1.63,-3.31,.165,.17,.45);
       b.box(walnut,1.29,.75,-3.76,4.3,1.21,.71);
       b.box('#975239',1.29,.75,-3.38,4.19,.11,.71);
       for(let j=0;j<12;j++){
