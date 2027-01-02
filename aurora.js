@@ -15,7 +15,7 @@ globalThis.luzAurora=(()=>{
     [0,61,'Arco de salida'],[-48,6,'Jardín de escarcha'],[49,-7,'Cascada de las voces'],
     [0,-56,'Observatorio'],[-43,-42,'Bitácora perdida'],[41,39,'Nido de estrellas']
   ];
-  function create({T,scene,pl,solids,blocked,state,onP,iceH,ENTRY,save,tone,say,warp,cam,still,brush,look,enterGuide}){
+  function create({T,alpine,scene,pl,solids,blocked,state,onP,iceH,ENTRY,save,tone,say,warp,cam,still,brush,look,enterGuide}){
     const door=onP(-1.7,17),post={x:ENTRY.x-5,z:ENTRY.z-3};
     let seed=9123;
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -27,7 +27,8 @@ globalThis.luzAurora=(()=>{
       const g=new T.Group();g.name=name;g.position.set(x,y,z);scene.add(g);return g;
     };
     // Las piezas estáticas se hornean en una geometría por conjunto.
-    function batch(root,texture=false){
+    function batch(root,texture=false,outdoor=false){
+      const frost=[];
       const shards=[],tints=[],positions=[],colors=[],uv=[],v=new T.Vector3(),n=new T.Vector3(),c=new T.Color();
       const m=new T.Matrix4(),q=new T.Quaternion(),normal=new T.Matrix3();
       const dir=new T.Vector3(-.46,.79,.41).normalize();
@@ -38,11 +39,12 @@ globalThis.luzAurora=(()=>{
         for(let i=0;i<(idx?idx.count:a.position.count);i++){
           const j=idx?idx.getX(i):i;
           v.fromBufferAttribute(a.position,j).applyMatrix4(m);
-          n.fromBufferAttribute(a.normal,j).applyMatrix3(normal);
+          n.fromBufferAttribute(a.normal,j).applyMatrix3(normal);if(outdoor)n.normalize();
           const f=.61+.43*Math.max(-.65,n.dot(dir))+.08*n.y;
           if(g===spike||g===tip){
             shards.push(v.x,v.y,v.z);tints.push(c.r*f,c.g*f,c.b*f);continue;
           }
+          if(outdoor)frost.push(g.userData.fir?1:0,color==="#ffdc8b"||color==="#fff1a5"||color==="#ffc463"?1:0);
           positions.push(v.x,v.y,v.z);colors.push(c.r*f,c.g*f,c.b*f);
           if(texture)uv.push((v.x+v.y*.4)*.15,(v.z+v.y)*.15);
         }
@@ -62,9 +64,14 @@ globalThis.luzAurora=(()=>{
         g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
         g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
         if(texture)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-        root.add(new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,map:texture?brush:null,side:T.DoubleSide})));
+        const mat=new T.MeshBasicMaterial({vertexColors:true,map:texture?brush:null,side:T.DoubleSide});
+        if(outdoor){
+          g.setAttribute('frost',new T.Float32BufferAttribute(frost,2));
+          alpine.exterior(mat);
+        }
+        root.add(new T.Mesh(g,mat));
       }
-      return {add,box,stone,flush};
+      return {add,box,stone,flush,outdoor};
     }
     let sprite;
     function glow(root,x,y,z,color,r){
@@ -77,7 +84,16 @@ globalThis.luzAurora=(()=>{
       const s=new T.Sprite(new T.SpriteMaterial({map:sprite,color,depthWrite:false,transparent:true,blending:T.AdditiveBlending}));
       s.material.opacity=.47;s.position.set(x,y,z);s.scale.setScalar(r);root.add(s);return s;
     }
+    const lampCap=new T.ConeGeometry(1,1,5,1,true);
     function lamp(b,x,y,z,h=2){
+      if(b.outdoor){
+        b.box('#443442',x,y+.21,z,.29,.52,.29);
+        b.box('#d49b50',x,y+.48,z,.26,.062,.26);
+        b.box('#ebf6ff',x,y+.07,z,.52,.18,.52);
+        for(const j of [-1,1])for(const k of [-1,1])
+          b.box('#684032',x+j*.197,y+h+.32,z+k*.197,.034,.58,.034);
+        b.add(lampCap,'#e5f3ff',x,y+h+.82,z,0,0,0,.46,.36,.46);
+      }
       b.box('#643c41',x,y+h/2,z,.16,h,.16);
       b.box('#cb863e',x,y+h,z,.52,.13,.52);
       b.box('#fff1a5',x,y+h+.31,z,.37,.55,.37);
@@ -91,7 +107,7 @@ globalThis.luzAurora=(()=>{
     const ridge=nevada41.create({T,onP,ENTRY,iceH,group,batch,lamp,glow,gem,solids,pl,state,say,save,tone,warp,brush,door,look});
     function exterior(){
       outer=group('Sendero de la Aurora',0,0,0);
-      const b=batch(outer,true),{x,z}=door,y=iceH(x,z);
+      const b=batch(outer,true,true),{x,z}=door,y=iceH(x,z);
       for(const off of [-5,0,5])solids.push({x:x+off,z:z-2,r:off?2.6:1.94});
       for(let i=0;i<15;i++){
         const a=i*pi/14;
@@ -122,7 +138,7 @@ globalThis.luzAurora=(()=>{
         lamp(b,p.x,h,p.z,1.2);
         gem(b,p.x+.42,h,p.z,.23,1.05,'#80f8e1',-.24);
       }
-      const mountain=batch(outer,true);ridge.outside(b,mountain);b.flush();mountain.flush();
+      const mountain=batch(outer,true,true);ridge.outside(b,mountain,alpine);b.flush();mountain.flush();
     }
     function terrain(){
       const g=new T.PlaneGeometry(172,172,142,142);g.rotateX(-pi/2);
@@ -454,7 +470,7 @@ globalThis.luzAurora=(()=>{
       if(sign.lastChild.textContent!==label)sign.lastChild.textContent=label;
       sign.firstChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
     }
-    return {kit:{batch,lamp,group,glow},door,post,inCave,action,step,panel,select,coords,ridge,track,
+    return {kit:{alpine,batch,lamp,group,glow},door,post,inCave,action,step,panel,select,coords,ridge,track,
       warpTarget:p=>{if(target!=='pass'||!inside(p.x,p.z))target=null}};
   }
   return {inside,walk,height:(x,z)=>nevada41.deep(x,z)?nevada41.height(x,z):floor(x-X,z-Z),create};

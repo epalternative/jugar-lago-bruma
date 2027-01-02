@@ -45,14 +45,15 @@ globalThis.senda46=(()=>{
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     const height=(x,z)=>ground(X+x,Z+z);
     const node=(g,x,y,z)=>{const o=new T.Group();o.position.set(x,y,z);g.add(o);return o};
-    const egg=new T.SphereGeometry(1,9,7),twig=new T.CylinderGeometry(.64,1,1,7),cone=new T.ConeGeometry(1,1,9);
-    const oval=(b,c,x,y,z,w,h=w,d=w,rx=0,rz=0)=>b.add(egg,c,x,y,z,rx,0,rz,w,h,d);
+    const egg=new T.SphereGeometry(1,9,7),twig=new T.CylinderGeometry(.64,1,1,6,1,true),cone=new T.ConeGeometry(1,1,9);
+    const fleck=new T.SphereGeometry(1,5,3);
+    const oval=(b,c,x,y,z,w,h=w,d=w,rx=0,rz=0)=>b.add(w<.11?fleck:egg,c,x,y,z,rx,0,rz,w,h,d);
     const snow='#e4f3fc',coal='#332732',cream='#ffeed3';
     function animal(i){
-      const [name,x,z]=animals[i],g=node(root,x,height(x,z),z),b=batch(g,true);
+      const [name,x,z]=animals[i],g=node(root,x,height(x,z),z),b=batch(g,true,true);
       const deer=i===0,hare=i===1,owl=i===3,coat=['#ad6139','#c0d4e1','#d65321','#79503b'][i];
-      const head=node(g,0,owl?.67:.77,owl?.03:.54),a=batch(head),legs=[];
-      const tail=node(g,0,.55,-.54),t=batch(tail);
+      const head=node(g,0,owl?.67:.77,owl?.03:.54),a=batch(head,false,true),legs=[];
+      const tail=node(g,0,.55,-.54),t=batch(tail,false,true);
       g.name=name;g.scale.setScalar([1.42,.72,.95,.94][i]);
       oval(b,coat,0,.54,0,.34,owl?.52:.36,owl?.31:.69);
       oval(b,owl?cream:'#f0d9af',0,.47,owl?.18:.39,.28,.31,owl?.16:.26);
@@ -81,7 +82,7 @@ globalThis.senda46=(()=>{
         if(deer)for(const [u,y,h,r] of [[.16,.38,.46,-.34],[.29,.66,.35,-.69],[.19,.68,.29,.13]])
           a.add(twig,'#6b412f',u*s,y,-.11,0,0,r*s,.04,h,.04);
         if(!owl)for(const f of [-1,1]){
-          const leg=node(g,s*.174,.47,f*.351),l=batch(leg);
+          const leg=node(g,s*.174,.47,f*.351),l=batch(leg,false,true);
           l.add(twig,deer?'#86432f':coat,0,-.17,0,0,0,0,.094,.436,.102);
           oval(l,hare?snow:coal,0,-.386,.038,.094,.089,.14);l.flush();legs.push(leg);
         }
@@ -95,23 +96,20 @@ globalThis.senda46=(()=>{
     }
     function build(){
       root=group('Bosque de las Huellas',X,0,Z);
-      const b=batch(root,true),stone=new T.DodecahedronGeometry(1),fir=new T.ConeGeometry(1,1,12,1,true);
-      const a=fir.attributes.position;
-      for(let i=0;i<a.count;i++)if(a.getY(i)<0){
-        const r=(i%13)%2?.66:1;
-        a.setXYZ(i,r*a.getX(i),-.47+(1-r)*.45,r*a.getZ(i));
+      const b=batch(root,true,true),stone=new T.SphereGeometry(1,6,4);
+      const edge=stone.attributes.position;
+      for(let i=0;i<edge.count;i++){
+        const x=edge.getX(i),y=edge.getY(i),z=edge.getZ(i);
+        const f=1+.14*sin(x*6+z*4+y*2)+.05*cos(z*8);
+        edge.setXYZ(i,x*f+y*.12,y+sin(x*5+z*3)*.074,z*f);
       }
-      fir.computeVertexNormals();
+      stone.computeVertexNormals();
       for(let i=0;i<128;i++){
         const x=rand()*86-40,z=rand()*58-29;
         if(abs(z)<4||abs(z-8)<4&&x>9||abs(x)<22&&z<1||animals.some(([,u,v,r])=>hypot(x-u,z-v)<r+3.5))continue;
         const y=height(x,z),h=3.3+rand()*7.4;
         b.add(twig,'#593b37',x,y+h*.19,z,0,0,0,.26,h*.56,.26);
-        for(let k=0;k<3;k++){
-          const l=y+h*(.34+.23*k),r=h*(.28-.055*k);
-          b.add(fir,['#1c4944','#25605d','#357469'][k],x,l,z,0,i+k,0,r,h*.5,r);
-          b.add(fir,k===2?snow:'#c9dfec',x,l+.057*h,z,0,i+k,0,r*.91,h*.47,r*.91);
-        }
+        kit.alpine.pine(b,x,y,z,h,i,X+x,Z+z);
         b.add(stone,'#d2e3f1',x,y,z,0,i,0,1.56,.67,1.6);
       }
       // Dos saltos de hielo con estrías verticales, repisas nevadas y carámbanos.
@@ -123,6 +121,7 @@ globalThis.senda46=(()=>{
       }
       function frozen(s){
         const vertices=[],indices=[],tints=[],shade=new T.Color();
+        const frost=new T.Color("#daf5fa");
         const top=s===1?13:9.7;
         const at=(u,v)=>{
           const x=s*5.7+u*(4.76+1.09*(1-v)**5)+.27*sin(4*v+u*5);
@@ -130,11 +129,12 @@ globalThis.senda46=(()=>{
           const z=-19.4+.68*cos(6*u)+.15*sin(43*u+v)+.084*sin(84*u)+2.48*(1-v)**7-3.47*v**12;
           return [x,y,z];
         };
-        for(let i=0;i<=74;i++)for(let j=0;j<=15;j++){
-          const u=i/37-1,v=j/15,n=i*16+j;
-          vertices.push(...at(u,v));shade.set('#408da7').lerp(new T.Color('#daf5fa'),.23+.23*v+.16*cos(19*u)+.19*sin(u*59));
+        const cols=68,rows=12;
+        for(let i=0;i<=cols;i++)for(let j=0;j<=rows;j++){
+          const u=2*i/cols-1,v=j/rows,n=i*(rows+1)+j;
+          vertices.push(...at(u,v));shade.set('#408da7').lerp(frost,.23+.23*v+.16*cos(19*u)+.19*sin(u*59));
           tints.push(shade.r,shade.g,shade.b);
-          if(i&&j)indices.push(n-17,n-1,n,n-17,n,n-16);
+          if(i&&j)indices.push(n-rows-2,n-1,n,n-rows-2,n,n-rows-1);
         }
         const ice=new T.BufferGeometry();
         ice.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
@@ -142,12 +142,13 @@ globalThis.senda46=(()=>{
         ice.setIndex(indices);ice.computeVertexNormals();
         root.add(new T.Mesh(ice,nevada41.ice(T)));
         for(let i=0;i<=34;i++){
-          const u=i/17-1,[x,y,z]=at(u,.89),h=1+rand()**2*top*.54;
-          b.add(cone,i%3?'#b2e4f2':'#ecffff',x,y-h*.37,z+.93,PI+.12,0,.03*sin(i),.18+rand()*.19,h,.34);
+          const u=i/17-1,[x,y,z]=at(u,.96),h=1+rand()**2*top*.54;
+          b.add(cone,i%3?'#b2e4f2':'#ecffff',x,y-h*.46,z+1.22,PI+.17,0,.075*sin(i),.09+rand()*.23,h,.3);
           const [a,l,c]=at(u,1);
-          b.add(stone,'#e7f4ff',a,l,c+.73,0,i,0,.94,.79,2.17);
+          b.add(stone,'#e7f4ff',a,l,c+.73,0,i,.28*cos(i),.94,.56+.24*cos(i*2),2.17);
           const [p,q,r]=at(u,.09);
-          b.add(stone,i%2?'#acd5e1':snow,p,q+.1,r,0,i,0,.89,.84+rand(),1.36);
+          b.add(stone,i%2?'#acd5e1':snow,p,q-.16,r,0,i,.23*cos(i),1.18,.58+rand()*.72,1.56);
+          if(i%3===0)kit.alpine.pool(X+p,Z+r,2,2,false,.4);
         }
       }
       frozen(-1);frozen(1);
@@ -156,6 +157,18 @@ globalThis.senda46=(()=>{
         if(abs(x)<11&&abs(x)>1.8)continue;
         b.add(stone,'#647d93',x,y+1.9,z,0,j,0,2.81,4.16,2.78);
         b.add(stone,snow,x,y+4.89,z,0,j,0,2.51,1.43,2.65);
+      }
+      // Escaramujos que asoman entre las acumulaciones a los lados del camino.
+      for(let j=0;j<12;j++){
+        const x=38-j*5.3,z=(j%2?1:-1)*(5.4+sin(j*4)*1.7)-(j%2?0:(42-x)*.25);
+        const y=height(x,z);
+        b.add(stone,'#d6e7f2',x,y-.09,z,0,j,0,1.24,.49,.81);
+        kit.alpine.pool(X+x,Z+z,1.8,1.2);
+        for(let k=-1;k<=1;k++){
+          const h=.61+.22*cos(j+k);
+          b.add(twig,'#865141',x+k*.18,y+.36,z,0,0,-k*.48,.028,h,.026);
+          b.add(fleck,k?'#b83636':'#f28048',x+k*(.18+h*.23),y+.36+h*.43,z,0,0,0,.082,.1,.08);
+        }
       }
       // Huellas adaptadas a la altura de cada paso.
       const mark=new T.CircleGeometry(1,8);
@@ -170,7 +183,7 @@ globalThis.senda46=(()=>{
         toe(x,v,.14,.145,0);
         for(const k of [-1,0,1])toe(x-.186,v+k*.117,.065,.053,0);
       }
-      for(const x of [42,25,3])kit.lamp(b,x+2,height(x+2,3),3,2.44);
+      for(const x of [42,25,3]){kit.lamp(b,x+2,height(x+2,3),3,2.44);kit.alpine.pool(X+x+2,Z+3,4.5,4.5,true)}
       const y=height(-13,-13);
       b.add(twig,'#784732',-13,y+1.05,-13,0,0,0,.39,2.67,.39);
       b.add(stone,snow,-13,y+2.33,-13,0,0,0,.54,.12,.53);
@@ -184,14 +197,24 @@ globalThis.senda46=(()=>{
         const u=x+sin(phase)*w,v=z+cos(phase)*d,g=o.g;
         g.visible=hypot(pl.x-X-u,pl.z-Z-v)<48;
         if(!g.visible)continue;
-        const move=still()?0:1-.84*cos(q),beat=still()?0:sin(t*(i===1?7:4));
-        g.position.set(u,height(u,v)+(i===3?2.38:i===1?.2*abs(beat)*move:0),v);
+        const calm=still(),stride=1-.84*cos(q),walk=calm?0:Math.min(1,stride*.78);
+        const beat=calm?0:sin(t*(i===1?7:4)),hop=i===1?max(0,beat)*walk:0;
+        const breath=calm?0:sin(t*2.6+i);
+        if(i<3)kit.alpine.tracks[i].set(X+u,Z+v,[1.36,.32,.65][i]);
+        g.position.set(u,height(u,v)+(i===3?2.38:.32*hop+.038*beat*beat*walk),v);
         g.rotation.y=i===3?.38:Math.atan2(w*cos(phase),-d*sin(phase));
-        o.legs.forEach((l,j)=>l.rotation.x=(j===0||j===3?1:-1)*beat*.26*move);
-        o.tail.rotation.y=still()?0:sin(t*2+i)*.48;
-        o.head.rotation.y=still()?0:sin(t*.83+i)*(i===3?.66:.26);
-        o.head.rotation.x=i===3&&hour>6&&hour<18?.33:still()?0:max(0,sin(t*.69+i))*.41;
-        o.head.position.y=o.y-(i===0?.79:0)*o.head.rotation.x;
+        g.rotation.z=.025*walk*beat;
+        g.scale.y=g.scale.x*(1+.012*breath-.09*max(0,-beat)*walk*(i===1?1:0));
+        o.legs.forEach((l,j)=>{
+          const direction=i===1?(j%2?1:-1):(j===0||j===3?1:-1);
+          l.rotation.x=direction*beat*(i===1?.64:.42)*walk;
+        });
+        o.tail.rotation.y=calm?0:sin(t*2+i)*.48;
+        o.tail.rotation.x=breath*.12;
+        o.head.rotation.y=calm?0:sin(t*.83+i)*(i===3?.85:.26);
+        o.head.rotation.z=calm?0:(i===3?.17:.056)*sin(t*1.52+i);
+        o.head.rotation.x=i===3&&hour>6&&hour<18?.33:calm?0:max(0,sin(t*.69+i))*.49*(1-walk*.71);
+        o.head.position.y=o.y-(i===0?.79:0)*o.head.rotation.x+.018*breath;
       }
     }
     function focus(){

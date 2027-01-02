@@ -1505,6 +1505,7 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
     };
     const toon = rico(new T.MeshToonMaterial({ vertexColors: true, gradientMap: G3 })),
       toon2 = rico(new T.MeshToonMaterial({ vertexColors: true, gradientMap: G3, side: T.DoubleSide }));
+    const alpine=makeAlpine(T,phone,U.time,uDet);
     const tierraMat = (nieve) => {
       const tm = new T.MeshToonMaterial({ vertexColors: true, map: brush, gradientMap: GL });
       tm.onBeforeCompile = (s) => {
@@ -1531,7 +1532,7 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
    diffuseColor.rgb=mix(o,c,fd);}`,
           );
       };
-      if (nieve) return new T.MeshToonMaterial({ vertexColors: true, map: brush, gradientMap: GL });
+      if (nieve) return alpine.ground(new T.MeshLambertMaterial({ vertexColors:true, map:brush }));
       tm.customProgramCacheKey = () => 'tierra';
       return tm;
     };
@@ -4648,8 +4649,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         [0.6, 1.6, 6.2, 0],
       ].forEach(([q, h, y, a], i) => {
         pn.push(
-          P(cone(q, h, 9), ['#23566b', '#2b6478', '#377585', '#4a8894'][i], 0, y, 0, 0, a),
-          P(cone(q * 0.74, h * 0.72, 9), '#f3f9ff', 0, y + h * 0.17, 0, 0, a + 0.3),
+          P(alpine.green,['#194457','#255661','#316a72','#478482'][i],0,y,0,0,a+i,q,h,q),
+          P(alpine.cap,i===3?'#f6fcff':'#d4e6f8',0,y+h*.11,0,0,a+i,q*.9,h*.94,q*.9),
         );
       });
       const portal=onP(-1.7,17);
@@ -4672,7 +4673,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         pines.push({ x: p.x, y: y - 0.15, z: p.z, a: rnd() * 6, s });
         if (d < 40 && !clearPortal(p)) solids.push({ x: p.x, z: p.z, r: 0.55 * s });
       }
-      instS(merge(pn), leafMat, pines.filter(p=>!clearPortal(p)), true, 8, IX);
+      const shorePines=pines.filter(p=>!clearPortal(p));
+      for(const p of shorePines)alpine.pool(p.x,p.z,p.s*3.1,p.s*2.65);
+      instS(merge(pn),leafMat,shorePines,true,8,IX);
       for (let i = 0; i < 70; i++) {
         const p = onP(rnd() * TAU, 1 + rnd() * 34);
         if (Math.hypot(p.x - ENTRY.x, p.z - ENTRY.z) < 11 || Math.hypot(p.x - CABIN.x, p.z - CABIN.z) < 13) continue;
@@ -5020,7 +5023,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         depthWrite: false,
         uniforms: { time: U.time, o: { value: 0.3 }, px: { value: 1 }, c: { value: V() }, amb: watU.amb },
         vertexShader:
-          'uniform float time,o,px;uniform vec3 c;varying float a;void main(){vec3 p=position;float k=fract(p.x*7.3+p.z*3.1);p.y-=time*(1.3+k*1.2);p.x+=sin(time*.7+k*40.)*.8+time*.8;p=mod(p-c,vec3(44.,26.,44.))+c-vec3(22.,11.,22.);a=step(k,.18+o*.82);vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(px*(.05+.06*k)/max(-m.z,.5),14.*px/900.);}',
+          'uniform float time,o,px;uniform vec3 c;varying float a;void main(){vec3 p=position;float k=fract(p.x*7.3+p.z*3.1);p.y-=time*(1.3+k*1.2);p.x+=sin(time*.7+k*40.)*.8+time*.62+o*sin(time*.43);p.z+=.56*cos(time*(.4+k)+k*53.);p=mod(p-c,vec3(44.,26.,44.))+c-vec3(22.,11.,22.);a=step(k,.18+o*.82);vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(px*(.05+.06*k)/max(-m.z,.5),14.*px/900.);}',
         fragmentShader:
           'varying float a;uniform vec3 amb;void main(){float d=length(gl_PointCoord-.5);if(a<.5||d>.5)discard;gl_FragColor=vec4(amb*1.1+.12,smoothstep(.5,.2,d)*.9);\n#include <colorspace_fragment>\n}',
       }),
@@ -5087,7 +5090,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         t = U.time.value;
       blob.visible = on && iceD(pl.x, pl.z) < 0;
       blob.position.set(pl.x, 0.022, pl.z);
-      snow.visible = on && !pueblo.indoors();
+      snow.visible = on && !pueblo.indoors() && !still;
       if (!on) return;
       snow.material.uniforms.c.value.copy(cam.position);
       snow.material.uniforms.o.value = U.rain.value;
@@ -21445,6 +21448,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const bounce=(1-night)*(1-g)*Math.max(0,1-Math.abs(S.hour-12)/8);
       hemi.groundColor.lerp(C('#ffc894'),.12*bounce);
       hemi.color.lerp(C('#c9e0ed'),.10*g);
+      if(area==='hielo'&&!aurora.inCave()){
+        alpine.sun(S.hour,night,g,still,pl);
+        if(!pueblo.indoors()){
+          hemi.groundColor.lerp(C('#b0d6f3'),.44*(1-night));
+          hemi.color.lerp(C('#bddbff'),.18*(1-night));
+          hemi.intensity*=1.05;
+          sun.intensity*=.94;
+        }
+      }
       skyU.night.value = night;
       skyU.cloud.value = wc;
       skyU.sunC.value.copy(sun.color).multiplyScalar(Math.min(1, sun.intensity / 2.4));
@@ -21969,7 +21981,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     let A = null,
       B = null;
-    const aurora=luzAurora.create({T,scene,pl,solids,blocked,state:()=>S,onP,iceH,ENTRY,save:()=>{save();goal()},tone,say,cam,brush,still:()=>still,
+    const aurora=luzAurora.create({T,alpine,scene,pl,solids,blocked,state:()=>S,onP,iceH,ENTRY,save:()=>{save();goal()},tone,say,cam,brush,still:()=>still,
       look:()=>{if(!still){pl.yaw=-Math.PI/2;centerYaw=Math.PI/2;centerTime=.9;dragT=2}},
       enterGuide:()=>{clearRoutes();aurora.track(null);(S.nevada41??={}).guide=true;save();cabin.enter(true)},
       warp:(p,yaw)=>{

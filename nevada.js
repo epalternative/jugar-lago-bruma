@@ -41,7 +41,7 @@ globalThis.nevada41=(()=>{
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     const dist=p=>hypot(pl.x-p.x,pl.z-p.z);
     const under=()=>deep(pl.x,pl.z);
-    function outside(b,mountain){
+    function outside(b,mountain,alpine){
       const {x,z}=home,y=iceH(x,z);
       // Refugio de troncos, emblema de libro abierto en la fachada.
       const log=new T.CylinderGeometry(.22,.22,7.2,7);
@@ -87,36 +87,28 @@ globalThis.nevada41=(()=>{
           b.box('#fff4cf',p.x,h+1.6,p.z+s*.61,.12,.12,1.21,0,-a);
         }
       }
-      // Faldones irregulares con nieve sobre las puntas, compartidos por toda la pista.
-      const cone=new T.ConeGeometry(1,1,12,1,true);
-      const branch=cone.attributes.position;
-      for(let i=0;i<branch.count;i++){
-        if(branch.getY(i)>0)continue;
-        const k=i%13,r=k%2?.76:1;
-        branch.setXYZ(i,branch.getX(i)*r,-.5+(k%2?.134:.045*sin(k*PI/3)),branch.getZ(i)*r);
-      }
-      cone.computeVertexNormals();
       for(let i=0;i<270;i++){
         const t=rand()*.97,d=24+244*t,a=(rand()-.5)*1.36;
         if([0,1,2].some(k=>abs(a-bearing(k,t))*(65+d)<13))continue;
         const p=onP(a,d),h=iceH(p.x,p.z),r=1.5+rand()*1.4;
         b.box('#65444a',p.x,h,p.z,.55,4,.55);
-        for(let j=0;j<3;j++){
-          const w=r*(1-j*.21),l=h+(1+j*.689)*r,yaw=i*.85+j*.37;
-          b.add(cone,['#164958','#25615d','#317672'][j],p.x,l,p.z,0,yaw,0,w,1.61*r,w);
-          b.add(cone,j===2?'#f0f8ff':'#c8dfef',p.x,l+.167*r,p.z,0,yaw,0,w*.9,1.49*r,w*.9);
-        }
+        alpine.pine(b,p.x,h-.42,p.z,r*3.37,i*.85);
       }
       for(const p of [base,peak]){
         const y=iceH(p.x,p.z);
         const x=p.x+5.25;
         for(const s of [-1,1]){
-          lamp(b,x-1,y,p.z+s*4,3.1);
+          lamp(b,x-1,y,p.z+s*4,3.1);alpine.pool(x-1,p.z+s*4,5,5,true);
           b.box('#734537',x,y+1.52,p.z+s*4,.32,4.6,.32);
         }
         b.box('#734537',x,y+4,p.z,.5,.72,9);
         b.box('#effbff',x,y+4.44,p.z,.58,.21,9.2);
-        for(let i=-1;i<=1;i++)b.box(paint[i+1],x,y+3.6,p.z+2*i,.53,.64,1.3);
+        for(let i=-1;i<=1;i++){
+          const z=p.z+2*i;
+          b.box(paint[i+1],x,y+3.6,z,.53,.64,1.3);
+          for(const side of [-1,1])for(let j=0;j<i+2;j++)
+            b.box('#fff6d6',x+side*.278,y+3.55,z+(j-(i+1)*.5)*.28,.032,.24,.11,.31);
+        }
       }
       for(let i=0;i<=10;i++){
         const a=i*PI/10;

@@ -8,9 +8,9 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
   const child=(g,x=0,y=0,z=0)=>{
     const q=new T.Group();q.position.set(x,y,z);g.add(q);return q;
   };
-  const ball=new T.SphereGeometry(1,12,9),cone=new T.ConeGeometry(1,1,9);
-  const berry=new T.SphereGeometry(1,6,4);
-  const ell=(b,c,x,y,z,a,d=a,e=a)=>b.add(a<.17?berry:ball,c,x,y,z,0,0,0,a,d,e);
+  const ball=new T.SphereGeometry(1,10,7),cone=new T.ConeGeometry(1,1,9);
+  const berry=new T.SphereGeometry(1,6,4),bud=new T.SphereGeometry(1,5,3);
+  const ell=(b,c,x,y,z,a,d=a,e=a)=>b.add(a<.17?bud:a<.4?berry:ball,c,x,y,z,0,0,0,a,d,e);
   const cyl=(b,c,x,y,z,r,h)=>b.add(drum,c,x,y,z,0,0,0,r,h,r);
   const drum=new T.CylinderGeometry(1,1,1,12);
   const seats=[],covered=[],palettes=[],figures=[],flames=[],clouds=[],cups=[];
@@ -33,10 +33,11 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
   bough.computeVertexNormals();
   const pine=(b,x,y,z,h,phase,frost=true)=>{
     b.box(cedar,x,y+h*.17,z,h*.065,h*.39,h*.065);
+    if(frost)return kit.alpine.pine(b,x,y,z,h,phase,X+x,Z+z);
     for(let j=0;j<3;j++){
       const r=h*(.316-j*.059),l=y+h*(.344+.224*j);
       b.add(bough,['#164d53','#235f58','#38776b'][j],x,l,z,0,phase+j,0,r,h*.49,r);
-      if(frost)b.add(bough,j===2?'#f3fbff':'#cddfed',x,l+h*.052,z,0,phase+j,0,r*.93,h*.47,r*.93);
+
     }
   };
   // Cojines y mantas con bordes redondeados, sin materiales adicionales.
@@ -132,7 +133,9 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
     }
   }
   function lodge(p,i){
-    const g=child(root,p.x-X,0,p.z-Z),front=child(g),room=child(g),shell=batch(g,true),b=batch(room,true),f=batch(front,true);
+    const g=child(root,p.x-X,0,p.z-Z),front=child(g),room=child(g),shell=batch(g,true,true),b=batch(room,true),f=batch(front,true,true);
+    kit.alpine.pool(p.x,p.z,9,7);
+    for(const side of [-1,1])kit.alpine.pool(p.x+side*3.2,p.z+4.85,3.65,4.42,true);
     covered.push({p,front,room});
     const color=colors[i],roof=i===0?'#b53631':i===1?'#255774':'#336964';
     b.box('#784734',0,-.02,0,11,.17,9.2);
@@ -149,6 +152,12 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
     for(const s of [-1,1]){
       f.box(roof,3*s,6.1,0,7.8,.3,11.3,0,0,-s*.62);
       f.box(snowWhite,3*s,6.39,0,8,.45,11.52,0,0,-s*.62);
+      // Cornisa de nieve y hielo junto al alero.
+      for(let j=0;j<12;j++){
+        const z=j*.92-5.05,v=sin(j*4.3+i+s);
+        f.add(berry,'#e2f3ff',6.13*s,4.17+.046*v,z,0,0,0,.39,.26+.073*v,.77);
+        if(j%3!==1)f.add(cone,'#badceb',6.16*s,3.74,z,PI,0,.08*v,.102,.83+.36*v,.105);
+      }
       f.box(dark,s*3.23,2.36,4.69,2.6,2.23,.23);
       for(const k of [-1,1])for(const n of [-1,1])
         f.box('#ffdc8b',s*3.23+k*.55,2.36+n*.47,4.83,1,.81,.095);
@@ -267,7 +276,7 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
   function snowman(p){
     const layers=[];
     for(let n=0;n<6;n++){
-      const q=child(root,p.x-X,0,p.z-Z),a=batch(q);
+      const q=child(root,p.x-X,0,p.z-Z),a=batch(q,false,true);
       if(n===0)ell(a,'#c8e6f7',0,.15,0,1.25,.46,1.1);
       if(n===1)ell(a,snowWhite,0,.92,0,1.12);
       if(n===2){
@@ -292,7 +301,7 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
   }
   function build(){
     root=group('Villa Canela',X,H,Z);
-    const b=batch(root,true);
+    const b=batch(root,true,true);
     houses.forEach(lodge);fires.forEach(p=>hearth(b,p));snow.forEach(snowman);
     for(let j=0;j<32;j++){
       const a=j*PI/16,x=24+7*cos(a),z=4+5.3*sin(a);
@@ -317,10 +326,12 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
         if(x===u&&x!==0&&abs(c)<1.8)continue;
         const angle=Math.atan2(u-x,v-z);
         b.box(k%3?'#ae7958':'#996444',a,y-.08,c,3.34+.061*sin(k),.27,1.14,0,angle);
+        // Las vigas bajo los tablones cierran los huecos sobre la nieve.
+        if(k===0)b.box('#673f36',(x+u)/2-sin(angle)*.63,y-.16,(z+v)/2-cos(angle)*.63,3.11,.21,hypot(u-x,v-z),0,angle);
         for(const s of [-1,1])b.box('#663d32',a+1.44*s*cos(angle),y+.06,c-1.44*s*sin(angle),.079,.019,.079,0,angle);
         if(k%8===1){
           const side=k%16===1?1:-1,r=a+side*2.31*(v-z)/n,t=c-side*2.31*(u-x)/n;
-          lamp(b,r,y,t);glow(root,r,y+2.29,t,gold,3);
+          kit.alpine.pool(X+r,Z+t,4.6,4.6,true);lamp(b,r,y,t);glow(root,r,y+2.29,t,gold,3);
         }
       }
     }
@@ -338,7 +349,7 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
       if(x< -31&&abs(z)<4)continue;
       pine(b,x+rand()*1.6-1,-.23,z+rand()*1.8-1,3.6+rand()*6,rand()*PI);
     }
-    const drift=new T.SphereGeometry(1,9,5,0,2*PI,0,PI*.5);
+    const drift=new T.SphereGeometry(1,8,4,0,2*PI,0,PI*.5);
     // Mantener libres los cruces entre la plaza, los dos bancos y el jardín.
     for(const [x,z,r] of [[-10,12,.87],[-5,-5,.73],[8,-6,.9],[7,10,.68],[-18,5,.84],[15,4,.76]]){
       const y=ground(X+x,Z+z)-H;
