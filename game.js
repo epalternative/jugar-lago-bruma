@@ -1320,7 +1320,7 @@
       GL = grad([0.2, 0.3, 0.5, 0.62, 0.86, 0.96, 1, 1], 1);
     const brush = (() => {
       const c = document.createElement('canvas');
-      c.width = c.height = filtering>8 ? 1024 : 512;
+      c.width = c.height = filtering>8 || (filtering>=4 && Math.min(innerWidth,innerHeight)>=640) ? 1024 : 512;
       const g = c.getContext('2d');
       g.scale(c.width/512,c.height/512);
       g.fillStyle = '#ececec';
@@ -1342,6 +1342,15 @@
             g.quadraticCurveTo(x + ox + w * 0.5, y + oy + w * a - 6, x + ox + w, y + oy + w * a);
             g.stroke();
           }
+      }
+      // Vetas finas sin alterar la semilla que distribuye la vegetación.
+      if(c.width>=1024){
+        for(let i=0;i<800;i++){
+          const x=(i*97.31)%512,y=(i*43.29)%512;
+          g.strokeStyle=i%2?'rgba(255,254,245,.14)':'rgba(94,82,62,.07)';
+          g.lineWidth=.55+i%3*.26;
+          g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+5,y-2,x+9+i%14,y-1-i%4);g.stroke();
+        }
       }
       const t = new T.CanvasTexture(c);
       t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -1466,8 +1475,8 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
               '#include <color_fragment>',
               `#include <color_fragment>
   {float ds=distance(cameraPosition,wP),fd=uDet*(1.-smoothstep(22.,64.,ds));if(fd>.01&&vD.w>1.5){float k=floor(vD.w),sd=fract(vD.w)*41.;vec3 c=diffuseColor.rgb,o=c;vec3 n=normalize(wN);
-   if(k<2.5){float a=vD.x,b=vD.y+vD.z*1.13;float g=nD(vec2(a*1.1+sd,b*13.+nD(vec2(a*2.2,b*3.+sd))*2.2)),f=nD(vec2(a*4.+sd*3.,b*52.)),t=nD(vec2(a*.45+sd*5.,sd));c*=.72+.42*g+.16*f;c*=.86+.3*t;c*=1.-.42*smoothstep(.2,.06,g);c=mix(c,c*vec3(1.12,1.05,.92),t);float ms=nD(wP.xz*2.7+wP.y)*smoothstep(.75,.98,n.y)*step(-1500.,wP.z)*step(wP.z,1500.)*step(wP.x,1500.);c=mix(c,vec3(.17,.3,.09),smoothstep(.8,.95,ms)*.5);}
-   else if(k<3.5){vec3 p=vD.xyz+sd;float g=nD(p.xy*2.3+p.z*1.7),h=nD(p.yz*7.+p.x*5.),q=nD(p.xz*19.+p.y*13.);c*=.68+.34*g+.22*h+.12*q;c*=1.-.35*smoothstep(.07,.0,abs(g-.5));float ms=nD(wP.xz*1.3+3.)*.6+nD(wP.xz*5.)*.4;c=mix(c,vec3(.16,.31,.08)*(.7+.6*h),smoothstep(.5,.9,n.y)*smoothstep(.42,.62,ms)*.85*step(wP.z,1500.)*step(wP.x,1500.));}
+   if(k<2.5){float a=vD.x,b=vD.y+vD.z*1.13;float g=nD(vec2(a*1.1+sd,b*13.+nD(vec2(a*2.2,b*3.+sd))*2.2)),f=nD(vec2(a*4.+sd*3.,b*52.)),t=nD(vec2(a*.45+sd*5.,sd));c*=.72+.42*g+.16*f;c*=.86+.3*t;c*=1.-.42*(1.-smoothstep(.06,.2,g));c=mix(c,c*vec3(1.12,1.05,.92),t);float ms=nD(wP.xz*2.7+wP.y)*smoothstep(.75,.98,n.y)*step(-1500.,wP.z)*step(wP.z,1500.)*step(wP.x,1500.);c=mix(c,vec3(.17,.3,.09),smoothstep(.8,.95,ms)*.5);}
+   else if(k<3.5){vec3 p=vD.xyz+sd;float g=nD(p.xy*2.3+p.z*1.7),h=nD(p.yz*7.+p.x*5.),q=nD(p.xz*19.+p.y*13.);c*=.68+.34*g+.22*h+.12*q;c*=1.-.35*(1.-smoothstep(.0,.07,abs(g-.5)));float ms=nD(wP.xz*1.3+3.)*.6+nD(wP.xz*5.)*.4;c=mix(c,vec3(.16,.31,.08)*(.7+.6*h),smoothstep(.5,.9,n.y)*smoothstep(.42,.62,ms)*.85*step(wP.z,1500.)*step(wP.x,1500.));}
    else if(k<4.5){float g=nD(vD.xy*1.6+vD.z*1.9+sd),h=nD(vD.xy*9.+vD.zx*7.);c*=.87+.13*g+.07*h;}
    else if(k<5.5){float rw=vD.y*3.4,ro=floor(rw),fr=fract(rw),cx=vD.z*2.7+mod(ro,2.)*.5+sd,ci=floor(cx),fc=abs(fract(cx)-.5);float t=hD(vec2(ro,ci)+sd);c*=.78+.36*t;c*=1.-.5*smoothstep(.8,1.,fr);c*=1.-.4*smoothstep(.42,.5,fc);c*=.86+.22*(1.-fr);c*=.92+.14*nD(vec2(cx*6.,rw*5.));}
    else{float g=nD(vD.xy*2.4+vD.z*2.1+sd),h=nD(vD.xy*14.+vD.z*11.);c*=.86+.16*g+.09*h;}
@@ -1502,10 +1511,10 @@ float nD(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hD(i)
           s.fragmentShader.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-  {float ds=distance(cameraPosition,wP),fd=uDet*(1.-smoothstep(26.,85.,ds));vec3 c=diffuseColor.rgb,o=c;vec2 q=wP.xz;q.y+=wP.z<-12000.?15000.:wP.z<-7000.?9000.:wP.z<-1500.?4000.:0.;q.x+=wP.x>1500.?-3000.:wP.x<-1500.?3000.:0.;float gr=smoothstep(1.02,1.35,vColor.g/max(vColor.r,.001));
-   if(fd>.01){float a=nD(q*.9),b=nD(q*3.7+7.),e=nD(vec2(q.x*17.+q.y*4.,q.y*17.-q.x*4.));
-    if(wP.y>-.02){vec3 pasto=c*(.72+.3*a+.2*b+.2*e);pasto=mix(pasto,pasto*vec3(1.25,1.08,.6),smoothstep(.55,.85,nD(q*.33+20.))*.5);vec2 pc=celD(q*2.6);float pi=smoothstep(.3,.16,pc.x)*step(.7,pc.y);vec3 tierra=c*(.76+.26*b+.24*e);tierra=mix(tierra,vec3(.5,.46,.42)*(.6+.6*pc.y),pi*.42);c=mix(tierra,pasto,gr);}
-    else{vec2 pc=celD(q*1.35+nD(q)*.4);float ed=smoothstep(.62,.3,pc.x);vec3 pd=mix(vec3(.42,.4,.33),vec3(.75,.68,.5),pc.y)*(.75+.4*nD(q*11.));c=mix(c*(.8+.3*b),pd,ed*.75);
+  {float ds=distance(cameraPosition,wP),fd=uDet*(1.-smoothstep(26.,85.,ds));vec3 c=diffuseColor.rgb,o=c;vec2 q=wP.xz;q.y+=wP.z<-12000.?15000.:wP.z<-7000.?9000.:wP.z<-1500.?4000.:0.;q.x+=wP.x>1500.?-3000.:wP.x<-1500.?3000.:0.;float gr=smoothstep(1.02,1.35,vColor.g/max(vColor.r,.001));float grain=1.-smoothstep(.028,.115,length(fwidth(q)));
+   if(fd>.01){float a=nD(q*.9),b=nD(q*3.7+7.),e=grain>.01?mix(.5,nD(vec2(q.x*17.+q.y*4.,q.y*17.-q.x*4.)),grain):.5;
+    if(wP.y>-.02){vec3 pasto=c*(.72+.3*a+.2*b+.2*e);pasto=mix(pasto,pasto*vec3(1.25,1.08,.6),smoothstep(.55,.85,nD(q*.33+20.))*.5);vec2 pc=celD(q*2.6);float pi=(1.-smoothstep(.16,.3,pc.x))*step(.7,pc.y);vec3 tierra=c*(.76+.26*b+.24*e);tierra=mix(tierra,vec3(.5,.46,.42)*(.6+.6*pc.y),pi*.42);c=mix(tierra,pasto,gr);}
+    else{vec2 pc=celD(q*1.35+nD(q)*.4);float ed=(1.-smoothstep(.3,.62,pc.x));vec3 pd=mix(vec3(.42,.4,.33),vec3(.75,.68,.5),pc.y)*(.75+.4*nD(q*11.));c=mix(c*(.8+.3*b),pd,ed*.75);
      vec2 w=q*.85;float t=uT*.5;float k1=nD(w+vec2(t,t*.6)),k2=nD(w*1.3-vec2(t*.8,-t*.5)+9.);float ca=pow(1.-abs(k1-k2),14.);c+=vec3(.55,.62,.42)*ca*smoothstep(-5.5,-.3,wP.y);}}
    diffuseColor.rgb=mix(o,c,fd);}`,
           );
@@ -22661,6 +22670,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       open(
         hd2('Mapa', 'map') +
+        (area==='lago'?'<button id="lakeMap" data-lake="open">Nivel 1 · Oficios del Lago</button>':'') +
         '<button id="wildMap" data-wild="open">Mundo vivo · '+livingWorld.season()+' · Ver encargos y fiestas</button>' +
           '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
           `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Por 300 monedas puedes construir en Isla del Lago, Isla Nevada o Puerto Marea.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
@@ -24683,6 +24693,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if(d.lake==='open')return openLake();
+      if(view==='lake'&&d.lake)return lakeWork.action(d.lake);
       if(d.wild==='open')return openWorld();
       if(view==='wild'&&'wild' in d){
         close();
@@ -25348,11 +25360,32 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       leafMat,hojaMat,hojas,people:GENTE,PZ,PX,ip,pl,nad,cam,state:()=>S,
       clock:()=>sharedNow?.()??Date.now(),save,toast,tone,still:()=>still});
     function openWorld(){
+      lakeWork.stop();
       view='wild';
       open(hd2('Mundo vivo')+livingWorld.panel());
     }
     $('bWorld').onclick=()=>{if(free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du)openWorld()};
     $('wildGuide').onclick=()=>{if(free()&&!panelOn&&!livingWorld.quick())openWorld()};
+    MT=1;
+    const lakeSites=makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,pl,PZ,PRA,solids,pathD,path2D,
+      protectedSites:[...scene.getObjectByName('Mundo vivo').children.map(m=>m.position),...TES.filter(o=>o.w===0),
+        ...GENTE.filter(p=>p.w===0&&p.path).flatMap(p=>p.path.map(([x,z])=>({x,z})))],
+      S:()=>S,still:()=>still,farm:()=>S.lake29,quality:()=>lvl});
+    MT=0;
+    const lakeWork=makeLakeWork({get:()=>S,save:()=>{save();goal()},toast,tone,close,sites:lakeSites.sites,pl,cam,
+      now:()=>sharedNow?.()??Date.now(),show:(title,html)=>{view='lake';open(hd2(title)+html)},
+      regatta:()=>startG('regata'),barter:()=>{
+        $('bFriends').click();
+        if($('rooms').open&&!$('crewRoom').hidden){$('barter').open=true;$('barter').scrollIntoView({block:'center'})}
+      }});
+    function openLake(){
+      if(area!=='lago'||boatOn||passage||G||F||seat||obra||busy||viaje||tut||task||sailing||mode!=='play'){
+        if(panelOn)close();
+        return toast('Ve a pie a la Isla del Lago para empezar');
+      }
+      following='';friendGuide.hidden=true;livingWorld.action('stop');lakeWork.stop();lakeWork.render();
+    }
+    $('bLake').onclick=()=>{if(!panelOn)openLake()};
     const scenery = makeScenery({T,scene,P,mk,box,cyl,height,hash,PZ,IX,PX,PTZ,FZ,MZ,HZ,
       CABIN,ENTRY,lampAt,shoreR,still,ring,phone,marY});
     // Las fichas de la expedición se pueden volver a buscar incluso con el álbum completo.
@@ -25804,11 +25837,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
       localBoat:()=>boat,
       inventory(){
-        return [...S.bag.filter(q=>!q.star).map(q=>['fish',q.id,q.cm]),...Object.keys(BAITS).filter(k=>S.bait[k]>0).map(k=>['bait',k,1])];
+        return [...S.bag.filter(q=>!q.star).map(q=>['fish',q.id,q.cm]),...Object.keys(BAITS).filter(k=>S.bait[k]>0).map(k=>['bait',k,1]),...lakeWork.inventory()];
       },
-      catalog:()=>[...FISH.map(f=>['fish',f.id,1]),...Object.keys(BAITS).map(k=>['bait',k,1])],
+      catalog:()=>[...FISH.map(f=>['fish',f.id,1]),...Object.keys(BAITS).map(k=>['bait',k,1]),...lakeWork.catalog()],
       valid(t,any=false){
         if(!t)return false;
+        if(t[0]==='goods')return t[2]===1&&Object.hasOwn(globalThis.lakeGoods,t[1]);
         if(t[0]==='bait')return Object.hasOwn(BAITS,t[1])&&t[2]===1;
         const f=byId(t[1]);
         return !!f && (any || t[2]>=f.cm[0]&&t[2]<=f.cm[1]);
@@ -25817,13 +25851,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return this.inventory().find(v=>t[0]===v[0]&&t[1]===v[1]&&(any||v[2]===t[2]));
       },
       describe(t,any=false){
+        if(t[0]==='goods')return 'Lago · '+globalThis.lakeGoods[t[1]][0];
         return t[0]==='fish'?byId(t[1]).n+(any?'':' · '+t[2]+' cm'):BAITS[t[1]].n;
       },
       transfer(out,incoming){
         if((out&&!this.owned(out))||(incoming&&!this.valid(incoming)))return false;
         if(out?.[0]==='fish')S.bag.splice(S.bag.findIndex(v=>!v.star&&v.id===out[1]&&v.cm===out[2]),1);
+        else if(out?.[0]==='goods')lakeWork.change(out[1],-1);
         else if(out)S.bait[out[1]]--;
         if(incoming?.[0]==='fish')S.bag.push({id:incoming[1],cm:incoming[2]});
+        else if(incoming?.[0]==='goods')lakeWork.change(incoming[1],1);
         else if(incoming)S.bait[incoming[1]]=(S.bait[incoming[1]]||0)+1;
         goal();save();return true;
       },
@@ -25963,6 +26000,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       friends.step(dt,area,mode);
       guideStep();
       livingWorld.step(area,mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!drill&&!fer.g&&!fer.ride&&!pir.du&&!dig&&!passage&&!boatOn&&!seat&&!sailing,U.time.value);
+      lakeSites.step(area==='lago'&&mode!=='title',U.time.value);
+      lakeWork.step(area==='lago'&&mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!passage&&!boatOn&&!seat&&!sailing&&$('wildGuide').hidden&&friendGuide.hidden,panelOn&&view==='lake',U.time.value);
       if (mode !== 'title' && mode !== 'foto' && mode !== 'edit') hud(dt);
       music(dt);
     }

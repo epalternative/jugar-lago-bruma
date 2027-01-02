@@ -61,6 +61,9 @@ function makeActionWheel({available,canPose,netLabel,perform,reset}){
   modal.addEventListener('click',e=>{if(e.target===modal)modal.close()});
   svg.addEventListener('focusin',e=>mark(e.target.closest('[data-do]')));
   svg.addEventListener('pointermove',e=>mark(document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-do]')));
+  // La rueda se cierra en pointerup. Evita que el clic táctil posterior
+  // active también una isla del mapa recién abierto bajo el dedo.
+  svg.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
   svg.addEventListener('pointerdown',e=>{
     e.preventDefault();
     svg.setPointerCapture(e.pointerId);

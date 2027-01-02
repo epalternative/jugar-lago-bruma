@@ -1306,7 +1306,7 @@ body:has(#panel:not([hidden])) #saveWarning { visibility:hidden; }
 #bMenu {
   display: none;
 }
-@media (max-width: 1540px), (pointer: coarse) {
+@media (max-width: 1700px), (pointer: coarse) {
   #bMenu {
     display: block;
   }
@@ -2504,3 +2504,25 @@ body:has(#bondStop:not([hidden])) #lightAction{display:none}
 #hud:has(#menu.open,#friendGuide:not([hidden])) #wildGuide,body:has(#echoHUD:not([hidden])) #wildGuide{display:none}
 @media(pointer:coarse) and (min-height:520px){#hud #wildGuide{bottom:208px}}
 @media(max-height:519px){#hud #wildGuide{max-width:44vw;font-size:13px;bottom:86px}}
+
+#lakeMap,#lakeWork button,#hud #lakeGuide{background:#14555b;color:#fff9db;min-height:44px;border-radius:15px;padding:9px 13px;font-size:15px;font-weight:750}
+#portCards [data-info=duo] b{display:block;margin-bottom:3px}
+#lakeMap{width:100%;background:#8c4527;margin:5px 0}
+#lakeWork{color:#153e46}
+#lakeWork article,#lakeWork .lakeTop{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#lakeWork article{padding:13px;margin:8px 0;border-radius:18px;background:#e3f2e6}
+#lakeWork article div,#lakeWork .lakeTop b{flex:1 1 132px}
+#lakeWork small{display:block;margin:4px 0;line-height:1.3}
+#lakeWork button:disabled{opacity:.57}
+#lakeWork [data-lake^="track-"]{background:#ffd477;color:#223e39}
+#lakeWork [role=status]{background:#fff1ba;padding:10px;border-radius:12px}
+.lakeHero{background:linear-gradient(126deg,#114552,#21816f);color:#fff7da;padding:15px 19px;border-radius:19px}
+#lakeWork .lakeHero h3{font-size:23px;margin:5px 0;color:white}
+.lakeHero progress{width:100%;accent-color:#ffc652}
+.lakePuzzle{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lakeTarget{background:#123f48;color:#ffedc6;font-weight:800;text-align:center;font-size:clamp(19px,5vw,28px);padding:16px 4px;border-radius:17px}
+#hud #lakeGuide{position:absolute;bottom:102px;left:50%;max-width:75vw;transform:translateX(-50%);display:flex;align-items:center;gap:9px;background:#124950f2;box-shadow:var(--trim)}
+#lakeGuide i{width:16px;height:20px;background:#ffdb85;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
+#hud:has(#menu.open) #lakeGuide{display:none}
+@media(pointer:coarse) and (min-height:520px){#hud #lakeGuide{bottom:204px}}
+@media(max-height:519px){#hud #lakeGuide{max-width:43vw;bottom:84px;font-size:13px}}
