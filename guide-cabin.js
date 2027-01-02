@@ -1,5 +1,8 @@
 // Interior de la cabaña. Las notas consultan los mismos encargos que el mapa.
-function makeGuideCabin({T,scene,hero,rod,walk,keys,stick,tone,still,notes,follow}){
+function lakeDistance(state,d){
+  return state.softGuide?(d<10?'Muy cerca':d<35?'Cerca':'Lejos'):Math.ceil(d)+' m';
+}
+function makeGuideCabin({meters,toggleMeters,T,scene,hero,rod,walk,keys,stick,tone,still,notes,follow}){
   const hud=document.getElementById('hud'),room=new T.Scene(),eye=new T.OrthographicCamera(-6,6,4,-4,.1,80);
   room.name='Cabaña guía';room.background=new T.Color(0x143d41);
   const ui=document.createElement('div');ui.id='guideRoom';ui.hidden=true;
@@ -119,7 +122,9 @@ function makeGuideCabin({T,scene,hero,rod,walk,keys,stick,tone,still,notes,follo
   function show(){
     const item=pages[index];
     paper.innerHTML='<div class="noteRow"><b>'+reading.title+' · '+(index+1)+' de '+pages.length+'</b><button data-back aria-label="Cerrar nota">×</button></div>'+
-      '<div class="noteText" aria-live="polite">'+item.html+'</div><div class="noteRow">'+
+      '<div class="noteText" aria-live="polite">'+item.html+'</div>'+
+      (item.label?'<button data-meters aria-pressed="'+meters()+'">Guía · '+(meters()?'Flecha y metros':'Flecha y pistas')+' ⇄</button>':'')+
+      '<div class="noteRow">'+
       (pages.length>1?'<button data-prev aria-label="Anterior">‹</button>':'')+
       (item.label?'<button data-follow>'+item.label+'</button>':'')+
       (pages.length>1?'<button data-next aria-label="Siguiente">›</button>':'')+'</div>';
@@ -140,6 +145,9 @@ function makeGuideCabin({T,scene,hero,rod,walk,keys,stick,tone,still,notes,follo
   paper.onclick=e=>{
     const b=e.target.closest('button');if(!b)return;
     if(b.hasAttribute('data-back'))return back();
+    if(b.hasAttribute('data-meters')){
+      toggleMeters();pages=notes(reading.id);show();paper.querySelector('[data-meters]').focus();return;
+    }
     if(b.hasAttribute('data-follow'))return choose();
     index=(index+(b.hasAttribute('data-next')?1:-1)+pages.length)%pages.length;show();
   };

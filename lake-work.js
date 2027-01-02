@@ -50,7 +50,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
       '<button data-route="diary">La carta del farero · Explorar y preparar equipo</button>'+commissions()+'<p>Elige un destino y sigue la flecha a pie.</p><div class="trails">';
     for(const k of ['orchard','ranch','market','kitchen','mill','mine']){
       const [name,,icon]=places[k];
-      h+=btn('track-'+k,'<span>'+icon+'</span>'+name+'<small>'+Math.ceil(dist(k))+' m'+(f.found[k]?' · Nv. '+level(k):'')+'</small>');
+      h+=btn('track-'+k,'<span>'+icon+'</span>'+name+'<small>'+lakeDistance(get(),dist(k))+(f.found[k]?' · Nv. '+level(k):'')+'</small>');
     }
     h+='</div>';
     h+=card('⛵ Regata de Chelo',get().mini.regata?.best!=null?'Récord personal de '+get().mini.regata.best.toFixed(1)+' s':'Supera las boyas en orden',btn('race','Jugar'));
@@ -299,7 +299,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     if(!k)return;
     guide.dataset.place=k;
     const d=dist(k),q=sites[k],m=cam.matrixWorld.elements,dx=q.x-pl.x,dz=q.z-pl.z;
-    const label=(k==='cabin'?'Cabaña guía':places[k][0])+(d<=3.6?' · Entrar':' · '+Math.ceil(d)+' m');
+    const label=(k==='cabin'?'Cabaña guía':places[k][0])+(d<=3.6?' · Entrar':' · '+lakeDistance(get(),d));
     if(guide.lastElementChild.textContent!==label)guide.lastElementChild.textContent=label;
     guide.firstElementChild.hidden=d<=3.6;
     guide.firstElementChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';

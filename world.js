@@ -330,7 +330,7 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
     if(!here)text+=' · Viaja a '+names[island(i)];
     else if(person&&ownersNear(i))text+=' · '+(stageOf(i)?'Cobrar premio':'Aceptar encargo');
     else{
-      text+=' · '+Math.ceil(dist)+' m';
+      text+=' · '+(area==='lago'?lakeDistance(state(),dist):Math.ceil(dist)+' m');
       if(dive)text+=nad.on?' · '+(-nad.y).toFixed(1)+' / '+(-q.y).toFixed(1)+' m bajo el agua':' · Entra al agua';
     }
     const arrow=guide.firstElementChild,label=guide.lastElementChild;

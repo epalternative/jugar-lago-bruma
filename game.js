@@ -23497,13 +23497,18 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       rodSw = 0,
       rodOff = 0,
       rodChk = 0;
+    function poseHull(model,yaw,speed){
+      const t=U.time.value;
+      // Reescribir los tres ejes evita heredar el giro de un casco clonado.
+      model.rotation.set(Math.sin(t*1.1)*.025-clamp(speed,-14,14)*.008,yaw,Math.sin(t*1.4)*.035,'YXZ');
+    }
     function pose0(dt) {
       const t = U.time.value,
         g = ground(pl.x, pl.z),
         by = waterY(bt0.x, bt0.z);
       if(boat.visible)paintHull(boat,area==='lago'&&S.farero?.kayak&&!G?6:crewWorld.paint());
       boat.position.set(bt0.x, by - 0.02, bt0.z);
-      boat.rotation.set(Math.sin(t * 1.1) * 0.025 - bt0.v * 0.008, bt0.yaw, Math.sin(t * 1.4) * 0.035);
+      poseHull(boat,bt0.yaw,bt0.v);
       oars.forEach((o, i) => {
         const s = i ? 1 : -1,
           a = boatOn && !F ? bt0.row * 2 : 0,
@@ -24067,7 +24072,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let hudT = 0;
     function hud(dt) {
       $('roomDoors').hidden=area!=='casa'||!$('roomDoors').childElementCount||mode!=='play'||panelOn||busy;
-      $('bWheel').hidden=!free()||!!(panelOn||drill||fer.g||fer.ride||pir.du);
+      $('bFishWheel').hidden=$('bWheel').hidden=!free()||!!(panelOn||drill||fer.g||fer.ride||pir.du);
       if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
       const r = F && F.st === 'reel',
         c = F && F.st === 'charge',
@@ -25251,16 +25256,46 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         stick.x=stick.y=0;hold=false;
       }
     });
+    const wheelReady=()=>free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du;
+    function resetWheel(){
+      for(const k in keys)keys[k]=0;
+      stick.x=stick.y=0;hold=false;
+      $('menu').classList.remove('open');
+      $('bMenu').setAttribute('aria-expanded','false');
+    }
+    const showFishing=makeFishingWheel({
+      available:wheelReady,reset:resetWheel,
+      items(tab){
+        const num=n=>Number(n.toFixed(2)).toLocaleString('es-ES');
+        if(tab===0)return RODS.map((r,i)=>{
+          const color=r.colors?.[0]||['#d48e35','#935031','#253952'][i];
+          const icon='<svg viewBox="0 0 46 46" fill="none" stroke-linecap="round" aria-hidden="true"><path stroke="#487974" stroke-width="1.8" d="M36 6v24"/><path stroke="'+color+'" stroke-width="4" d="M7 39Q16 14 36 6"/><path stroke="#633a28" stroke-width="6" d="M7 39l5-10"/><circle cx="17" cy="32" r="5" fill="#ffc154" stroke="#70452d" stroke-width="2"/><path stroke="#dd5436" stroke-width="5" d="M36 26v5"/></svg>';
+          const reduction=Math.round(100*(1-r.k*(upgraded(0)?.9:1)));
+          return {key:i,name:r.n,icon,short:['Bambú','Fresno','Montaña','Coral','Aurora','Ecos'][i],
+            on:activeRod()===i,ok:ownsRod(i),lock:'Tienda · '+r.cost+' monedas',
+            detail:(area==='hielo'?'Pesca en agujeros':('Lance hasta '+(4+r.range)+' m'))+' · Recoge '+num(r.reel*(upgraded(1)?1.12:1))+' m/s · '+(reduction?'La tensión sube un '+reduction+' % menos que con bambú básico.':'Tensión normal.')};
+        });
+        return Object.entries(tab===1?HOOKS:BAITS).map(([key,q])=>{
+          const n=S.bait[key]||0;
+          return {key,name:q.n,icon:ico(key),short:tab===1?({fino:'Competir',titan:'Titanio',normal:'Sencillo'}[key]||cap(q.n.split(' ').pop())):'× '+n,
+            on:tab===1?S.hook===key:S.sel===key,ok:tab===1?!q.cost||S.hooks[key]:n>0,
+            lock:tab===1?'Tienda · '+q.cost+' monedas':'Sin existencias',
+            detail:tab===1?'Picada ×'+num(q.v)+' · Tolera '+num(q.sl)+' s de línea floja. '+q.d:
+              'Picada ×'+num(q.speed)+' · '+(FISH.filter(f=>favB(f.id,key)&&open2(f)).slice(0,3).map(f=>f.n).join(', ')||'Varía según la especie.')};
+        });
+      },
+      equip(tab,q){
+        if(!tab)S.pole=q.key;
+        else if(tab===1)S.hook=q.key;
+        else S.sel=q.key;
+        save();goal();toast(q.name+' · En uso');tone(740,0,.15,.08,'triangle');
+      }
+    });
     const showWheel=makeActionWheel({
-      available:()=>free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du,
+      available:wheelReady,
       canPose:canGesture,
       netLabel:()=>passage?(trawl?'Recoger':'Lanzar red'):'',
-      reset(){
-        for(const k in keys)keys[k]=0;
-        stick.x=stick.y=0;hold=false;
-        $('menu').classList.remove('open');
-        $('bMenu').setAttribute('aria-expanded','false');
-      },
+      reset:resetWheel,
       perform(key,pose){
         if(key==='net'){if(passage)friends.net(trawl?.key)}
         else if(pose)gesture(key);
@@ -25313,6 +25348,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (k.startsWith('arrow') || k === ' ') e.preventDefault();
       keys[k] = 1;
       if (e.repeat) return;
+      if(k==='r'&&!obra&&!e.ctrlKey&&!e.metaKey&&!e.altKey)showFishing();
       if(k==='g'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)showWheel();
       if (k === 'e' || k === ' ') press();
       if (k === 'f' && B) B.f();
@@ -25511,6 +25547,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       lakeWork.action('track-cabin');toast('Sigue la flecha hasta la puerta con el símbolo de información.');
     }
     const cabin=makeGuideCabin({T,scene,hero,rod,keys,stick,tone,still:()=>still,
+      meters:()=>!S.softGuide,toggleMeters:()=>{S.softGuide=!S.softGuide;save()},
       walk:(dt,speed)=>{pl.v=speed*3;pl.ph+=speed*dt*10;pose0(dt);pl.v=0},
       notes:id=>id==='routes'?journey.notes():id==='work'?lakeWork.notes():livingWorld.notes(id),
       follow:item=>{
@@ -26002,8 +26039,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         model.position.x=lerp(model.position.x,x,k);
         model.position.z=lerp(model.position.z,z,k);
         model.position.y=waterY(model.position.x,model.position.z)-.02;
-        model.rotation.y+=adiff(yaw,model.rotation.y)*k;
-        model.rotation.x=-speed*.008;
+        poseHull(model,model.rotation.y+adiff(yaw,model.rotation.y)*k,speed);
         for(const i of [1,2]){
           const sign=i===1?-1:1;
           model.children[i].rotation.set(0,Math.cos(row*2)*.5*sign,sign*(-.22+Math.sin(row*2)*.17));

@@ -264,14 +264,14 @@ function makeLakeJourney({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked
     if(!q)return;
     const d=distance(q),m=cam.matrixWorld.elements,dx=q.x-pl.x,dz=q.z-pl.z;
     hand.hidden=false;
-    const label=q.name+' · '+Math.ceil(d)+' m';
+    const label=q.name+' · '+lakeDistance(state(),d);
     if(hand.lastElementChild.textContent!==label)hand.lastElementChild.textContent=label;
     hand.firstElementChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
   }
   function notes(){
     const s=story();
     return [...places].sort((a,b)=>Number(!!s.done[a.id])-Number(!!s.done[b.id])).map(q=>({
-      html:'<small>La carta del farero</small><h3>'+q.name+'</h3><p>'+(s.done[q.id]?q.note:q.task+'.')+'</p><b>'+(s.done[q.id]?'Descubierto':Math.ceil(distance(q))+' m · '+(q.wet?'En bote o kayak':'A pie'))+'</b>',
+      html:'<small>La carta del farero</small><h3>'+q.name+'</h3><p>'+(s.done[q.id]?q.note:q.task+'.')+'</p><b>'+(s.done[q.id]?'Descubierto':lakeDistance(state(),distance(q))+' · '+(q.wet?'En bote o kayak':'A pie'))+'</b>',
       route:q.id,label:s.done[q.id]?'Volver al lugar':'Marcar camino'
     }));
   }

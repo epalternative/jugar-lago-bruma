@@ -785,6 +785,8 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       $('hud').before(label);
       p={g,look,boat:boat.clone(),label,target:new T.Vector3(),phase:0};
       equip(p);
+      p.boat.name='roomBoat';
+      p.boat.rotation.set(0,0,0,'YXZ');
       p.boat.visible=g.visible=false;
       scene.add(g,p.boat);
       peers.set(id,p);
@@ -1052,7 +1054,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         || (match?.start && arenas(match.kind) && match.players.some(q=>q.id===id && !q.out));
       world.poseFriend(g,id,p.appearance,dt,true,act,special);
       if(p.boat.visible && p.vessel)world.vesselPose(p.boat,p.vessel,dt);
-      else if (p.boat.visible) {p.boat.position.copy(g.position);p.boat.rotation.y=g.rotation.y;}
+      else if (p.boat.visible) {p.boat.position.copy(g.position);p.boat.rotation.set(0,g.rotation.y,0,'YXZ');}
       if(p.pass)world.passengerPose(g,p.pass,p.pass.id===me?world.localBoat():peers.get(p.pass.id)?.boat);
       if(p.wasRiding){
         g.rotation.z=0;

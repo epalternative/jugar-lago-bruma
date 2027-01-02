@@ -4,18 +4,20 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
   protectedSites=[],solids=[],S=()=>null,pathD=()=>99,path2D=()=>99}){
   const sites={},animals=[],trees=[],pi=Math.PI,wood='#915237',oak='#ce8952',cream='#fff1c4',iron='#344957',
     red='#c94939',gold='#ffbd38',blue='#298387',dark='#482f2b';
-  const reserved=[[-19,PZ+21,8],[-8,PZ+25,6],[6,PZ+13,6],[44,PZ+58,7],[PRA.x,PRA.z,32]];
+  const reserved=[[14,PZ+12,8],[18.5,PZ+23,8],[-11.5,PZ+11,7],[-19,PZ+21,8],[-8,PZ+25,6],[6,PZ+13,6],[44,PZ+58,7],[PRA.x,PRA.z,32]];
   for(const point of protectedSites)reserved.push([point.x,point.z,4.8]);
   const home=S()?.lot;
   if(home?.a==='lago')reserved.push([home.x,home.z,8]);
   const free=(x,z)=>canStand(x,z)&&!blocked(x,z)&&ground(x,z)>.5;
-  function position(dx,dz){
+  function position(dx,dz,plaza){
     let best,score=Infinity;
     // Se amplía el radio solo si una parcela de una partida anterior impide
     // usar el emplazamiento habitual.
     for(let j=0;j<1200&&(j<220||!best);j++){
       const a=j*2.399963,r=1.16*Math.sqrt(j);
       const u=dx+r*Math.cos(a),v=PZ+dz+r*Math.sin(a);
+      // Reservar la playa y comprobar el suelo bajo las esquinas del porche.
+      if(plaza&&(v<PZ+8||Math.abs(u)<6))continue;
       if(!free(u,v)||reserved.some(([x,z,k])=>Math.hypot(u-x,v-z)<k))continue;
       const yaw=Math.atan2(-u,PZ+17-v),x=u+Math.sin(yaw)*3.6,z=v+Math.cos(yaw)*3.6;
       if(!free(x,z)||reserved.some(([px,pz,k])=>Math.hypot(x-px,z-pz)<Math.min(k,6)))continue;
@@ -25,6 +27,16 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
       for(let i=0;i<8;i++){
         const h=i*pi/4,px=u+2.45*Math.cos(h),pz=v+2.45*Math.sin(h);
         cost+=free(px,pz)?Math.abs(ground(px,pz)-y)*.48:4;
+      }
+      if(plaza){
+        let level=true;
+        for(const a of [-1,1])for(const b of [-1,1]){
+          const px=u+a*2.4*Math.cos(yaw)+b*2.2*Math.sin(yaw);
+          const pz=v-a*2.4*Math.sin(yaw)+b*2.2*Math.cos(yaw);
+          const floor=ground(px,pz);
+          if(floor<.65||Math.abs(floor-y)>.85)level=false;
+        }
+        if(!level)continue;
       }
       if(cost<score){best={x,z,u,v,y,yaw};score=cost}
       if(cost<.55)break;
@@ -217,10 +229,10 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
     flush();
   }
   for(const [key,x,z,build] of [
-    ['orchard',-29,38,orchard],['ranch',-14,43,ranch],['market',-12,14,market],
-    ['kitchen',12,20,kitchen],['mill',28,28,mill],['mine',43,41,mine],['cabin',9,8,cabin]
+    ['orchard',-29,38,orchard],['ranch',-14,43,ranch],['market',-21,14,market],
+    ['kitchen',23,14,kitchen],['mill',28,28,mill],['mine',43,41,mine],['cabin',10,22,cabin]
   ]){
-    const p=position(x,z);
+    const p=position(x,z,['market','cabin','kitchen'].includes(key));
     if(!p)throw Error('No hay terreno accesible para '+key);
     root=new T.Group();root.name='lago-'+key;root.visible=false;
     root.position.set(p.u,p.y,p.v);root.rotation.y=p.yaw;scene.add(root);

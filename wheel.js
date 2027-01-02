@@ -87,3 +87,65 @@ function makeActionWheel({available,canPose,netLabel,perform,reset}){
   };
   return show;
 }
+
+// Equipo de pesca. La selección se confirma antes de cambiar la partida.
+function makeFishingWheel({available,reset,items,equip}){
+  const modal=document.createElement('dialog');
+  modal.id='fishWheel';
+  modal.setAttribute('aria-label','Equipo de pesca');
+  modal.innerHTML='<section><nav></nav><div class="fishRing"></div><article aria-live="polite"><strong></strong><p></p><button></button></article></section>';
+  document.body.append(modal);
+  const el=s=>modal.querySelector(s),ring=el('.fishRing'),apply=el('article button');
+  let tab=0,pick,rows;
+  ['Cañas','Anzuelos','Carnada'].forEach((name,i)=>{
+    const b=document.createElement('button');
+    b.textContent=name;b.onclick=()=>draw(i);el('nav').append(b);
+  });
+  function preview(i){
+    pick=i;
+    const q=rows[i];
+    ring.querySelectorAll('[data-slot]').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+    el('strong').textContent=q.name;
+    el('p').textContent=q.detail;
+    apply.disabled=!q.ok||q.on;
+    apply.textContent=!q.ok?q.lock:q.on?'En uso':'Equipar';
+  }
+  function draw(i){
+    tab=i;rows=items(i);
+    [...el('nav').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+    ring.innerHTML='<button class="hub" aria-label="Cerrar equipo">×<small>Volver</small></button>';
+    el('.hub').onclick=()=>modal.close();
+    rows.forEach((q,j)=>{
+      const a=2*Math.PI*j/rows.length,b=document.createElement('button');
+      b.dataset.slot=j;
+      b.style.left=(50+37*Math.sin(a))+'%';
+      b.style.top=(50-37*Math.cos(a))+'%';
+      b.setAttribute('aria-label',q.name+(q.on?', en uso':''));
+      b.innerHTML=q.icon+'<small>'+(q.on&&q.ok?'✓ ':'')+q.short+'</small>';
+      b.onclick=()=>preview(j);
+      ring.append(b);
+    });
+    preview(Math.max(0,rows.findIndex(q=>q.on&&q.ok)));
+  }
+  apply.onclick=()=>{
+    const q=items(tab)[pick];
+    if(!available()){modal.close();return}
+    if(!q.ok)return draw(tab);
+    equip(tab,q);modal.close();
+  };
+  modal.onkeydown=e=>{
+    e.stopPropagation();
+    if(e.key.toLowerCase()==='r'&&!e.repeat&&!e.ctrlKey&&!e.metaKey)modal.close();
+    if(e.key.startsWith('Arrow')){
+      e.preventDefault();
+      preview((pick+rows.length+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1))%rows.length);
+      ring.children[pick+1].focus();
+    }
+  };
+  modal.onclick=e=>{if(e.target===modal)modal.close()};
+  modal.onclose=reset;
+  return document.getElementById('bFishWheel').onclick=()=>{
+    if(!available()||document.querySelector('dialog[open]'))return;
+    reset();draw(0);modal.showModal();el('.hub').focus();
+  };
+}
