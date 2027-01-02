@@ -20812,9 +20812,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       phFish.position.set(0, 2.05 + k * f.l[0] * 0.5, 0.12);
       hero.add(phFish);
     }
-    let photoDistance = 6.4;
+    let photoDistance = 6.4,photoYaw=0,photoPitch=.22,photoFacing=0;
     function photoOn() {
       photoDistance = cd;
+      photoYaw=cy;photoPitch=cp;photoFacing=pl.yaw;
       $('menu').classList.remove('open');
       mode = 'foto';
       pl.v = 0;
@@ -20841,7 +20842,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       mode = 'play';
       hero.visible = true;
       size();
-      cp = Math.max(cp, 0.12);
+      cp=photoPitch;
+      cy=photoYaw;
+      pl.yaw=photoFacing;
       phFishSet();
       dragT = 0;
       cd = photoDistance;
@@ -21047,10 +21050,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         !pir.du && !pir.can && !pir.tir && !pir.nido && !pir.pala && !brv.tim;
     }
     function gesture(k) {
-      const id = typeof k === 'number' ? styleIndex(k) : ['', 'saludo', 'abrazo', 'baile'].indexOf(k);
+      const id = typeof k === 'number' ? styleIndex(k) : ['', 'saludo', 'abrazo', 'baile','aplauso','fiesta','gracias'].indexOf(k);
       if (id <= 0 || !canGesture()) return false;
       pl.v = 0;
-      socialPose = { id, start: U.time.value, duration: id === 3 ? 3.6 : 2, progress: 0 };
+      socialPose = { id, start: U.time.value, duration: id === 3 ? 3.6 : id===4?2.5:2, progress: 0 };
       return true;
     }
     function personalFace(mesh, t, mood) {
@@ -21064,7 +21067,26 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         swing = Math.cos(t * 5);
       const wink = !still && id === 1 ? sm(clamp(1 - Math.abs(phase - 0.39) / 0.105)) : 0;
       express(face, U.time.value, w * (id === 3 ? 0.62 : 0.28), w, wink);
-      if (id === 1) {
+      if(id===4){
+        const clap=still?.9:Math.pow(.5-.5*swing,2);
+        a1.rotation.set(-1.42*w,0,(.32-.92*clap)*w);
+        a2.rotation.set(-1.42*w,0,-(.32-.92*clap)*w);
+        joints[2].value=joints[3].value=-.65*w;
+        hd.rotation.x=.09*beat*w;
+      }else if(id===5){
+        a1.rotation.set(-.35*w,0,(2.55+.19*beat)*w);
+        a2.rotation.set(-.35*w,0,-(2.55+.19*beat)*w);
+        to.rotation.z=.14*beat*w;
+        hd.rotation.x=-.22*w;
+        joints[0].value=joints[1].value=.32*Math.abs(beat)*w;
+      }else if(id===6){
+        const bow=w*(still?.75:Math.sin(phase*Math.PI));
+        to.rotation.x=.72*bow;
+        hd.rotation.x=.23*bow;
+        a1.rotation.set(-.67*w,0,-.76*w);
+        a2.rotation.set(.35*w,0,-.13*w);
+        joints[2].value=-1.15*w;
+      }else if (id === 1) {
         a1.rotation.set(-0.35 * w, -0.4 * w, (2.22 + beat * 0.35) * w);
         joints[2].value = -0.48 * w;
         hd.rotation.z = -0.19 * w;
@@ -22029,7 +22051,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       B = null;
     function context() {
       if(passage && !panelOn){
-        A=null;B={l:exitSpot()?'Bajar a tierra':'Volver al embarque',f:()=>leavePassenger()};
+        A={l:trawl?'Recoger red':'Lanzar red',f:()=>{
+          if(trawl && trawl.meters<10)return toast('Faltan '+(10-trawl.meters)+' m de remolque.');
+          friends.net(trawl?.key);
+        }};
+        B={l:exitSpot()?'Bajar a tierra':'Volver al embarque',f:()=>leavePassenger()};
+        return;
+      }
+      if(trawl && boatOn && !panelOn && !F && !G){
+        A=null;B=exitSpot()?{l:'Bajar a tierra',f:leave}:null;
         return;
       }
       if(task && mission && !panelOn && !busy && mode==='play' && !F && !seat && !G && !obra && !dig && !tut && !nad.on && !drill && !fer.g && !fer.ride){
@@ -22813,12 +22843,25 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         c = ISLA(h),
         cs = area === 'casa' && !visit;
       view = 'mapa';
+      const duo={
+        lago:'Red en bote · Regata · Ecos del Lago',
+        puerto:'Red en bote · Guardián del Puerto',
+        hielo:'Tres gemas · Pesca en el hielo',
+        feria:'Copa de la Feria · Chocones · Atracciones',
+        pirata:'Duelo pirata · Torneo de pesca',
+        mar:'Torneo de pesca en alta mar'
+      };
       const row = (I) => {
         const F = FISH.filter((f) => (f.w || 0) === (I.w ?? I.k)),
           got = F.filter((f) => S.album[f.id]).length,
           t = TES.filter((q) => q.w === I.k && S.tes[q.id]).length,
           me = I.k === h && !cs;
-        return `<div class="row"><div><b>${I.n}</b><small>${I.d} Peces ${got} de ${F.length}${I.w ? '' : `, tesoros ${t} de 3`}.</small></div>${me ? '<span>Estás aquí</span>' : `<button data-go="${I.k}">Viajar</button>`}</div>`;
+        return `<article class="portCard ${me?'current':''}" data-port="${I.k}">
+          <div><b>${I.n}</b><small data-info="islands">${I.d}${I.w?'':' Tesoros '+t+' de 3.'}</small>
+          <small data-info="duo" hidden>${duo[I.a]}</small>
+          <small data-info="fish" hidden>${F.filter(f=>!S.album[f.id]).length?'Por descubrir: '+(F.length-got):'Álbum completo'} · ${F.filter(f=>S.album[f.id]).map(f=>f.n).join(', ')||'Prueba tu primera captura'}</small></div>
+          <div class="portCatch"><progress aria-label="Especies de ${I.n}" value="${got}" max="${F.length}"></progress> ${got}/${F.length} peces</div>
+          ${me?'<strong>Estás aquí</strong>':`<button data-go="${I.k}" aria-label="Viajar a ${I.n}">Viajar</button>`}</article>`;
       };
       open(
         hd2('Mapa', 'map') +
@@ -22855,10 +22898,22 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               )
             : '') +
           `<g id="mboat" transform="translate(${c.x - 118} ${c.y + 58})"><path d="M-24 0h48l-9 16h-30Z" fill="#ff6a4d" stroke="#fff6dc" stroke-width="4"/><path d="M0-2V-34l22 28Z" fill="#fff6dc"/><circle cx="-9" cy="-9" r="7" fill="#f2b98c"/><path d="M-20-13h22l-6-8h-10Z" fill="#f0d48a"/></g></svg>` +
-          ISLAS.filter((I) => I.k !== undefined)
+          `<nav id="chartModes" aria-label="Información del mapa">
+            <button data-chart="islands" aria-pressed="true">Islas</button><button data-chart="duo" aria-pressed="false">En pareja</button><button data-chart="fish" aria-pressed="false">Pesca</button>
+          </nav><div id="portCards">`+ISLAS.filter((I) => I.k !== undefined)
             .map(row)
-            .join(''),
+            .join('')+'</div>',
       );
+      $('map').after($('sheet').querySelector('.hm'));
+      $('sheet').querySelector('.hm').before($('chartModes'),$('portCards'));
+      $('chartModes').onclick=e=>{
+        const tab=e.target.closest('[data-chart]');
+        if(!tab)return;
+        for(const b of $('chartModes').children)b.setAttribute('aria-pressed',String(tab===b));
+        for(const line of $('portCards').querySelectorAll('[data-info]'))line.hidden=line.dataset.info!==tab.dataset.chart;
+      };
+      const current=$('map').querySelector('[data-go="'+h+'"]');
+      current?.insertAdjacentHTML('afterbegin','<ellipse class="hereHalo" rx="112" ry="68"/>');
       const pins = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       pins.id = 'chartPins';
       $('map').append(pins);
@@ -23675,9 +23730,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
 
     let viewScale = 1, centerTime = 0, centerYaw = 0, duoDelay = 0, companion = null;
     function centerView() {
-      if (panelOn || !canGesture()) return;
+      if (panelOn || (!canGesture() && !(boatOn && free()))) return;
       centerTime = .55;
-      centerYaw = pl.yaw + Math.PI;
+      centerYaw = (boatOn?bt0.yaw:pl.yaw) + Math.PI;
       cd = 6.4;
       dragT = 1;
     }
@@ -23737,7 +23792,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function camera(dt) {
       dragT -= dt;
       if (centerTime > 0) {
-        if (canGesture() && !panelOn) {
+        if ((canGesture() || (boatOn && free())) && !panelOn) {
           const blend = 1 - Math.exp(-dt * 12);
           cy += adiff(centerYaw, cy) * blend;
           cp = lerp(cp, .22, blend);
@@ -23808,13 +23863,22 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const margin = innerWidth < innerHeight ? 1.7 : .85;
         d += Math.max(0, 4 + gap * margin - d) * weight;
       }
+      if(boatOn && !F && !G && mode==='play' && dragT<=0 && !still){
+        const lead=trawl?-1.55:clamp(bt0.v*.24,-.7,1.8);
+        tx+=Math.sin(bt0.yaw)*lead;
+        tz+=Math.cos(bt0.yaw)*lead;
+        if(trawl){p=Math.max(p,.52);d+=innerWidth<innerHeight?2.1:1}
+      }
       if (F && F.st !== 'charge') {
-        tx = lerp(tx, F.x, 0.33);
-        tz = lerp(tz, F.z, 0.33);
+        const portrait=innerWidth<innerHeight, span=Math.hypot(F.x-pl.x,F.z-pl.z);
+        const focus=dragT>0?.28:portrait?.47:.39;
+        tx = lerp(tx, F.x, focus);
+        tz = lerp(tz, F.z, focus);
         ty -= 0.25;
         d += 1.2;
-        if (dragT <= 0) {
-          cy += adiff(pl.yaw + Math.PI + 0.42, cy) * (1 - Math.exp(-dt * 2.2));
+        if (dragT <= 0 && !still) {
+          d+=sm((span-4)/12)*(portrait?3.1:1.45);
+          cy += adiff(pl.yaw + Math.PI + (portrait?.15:.38), cy) * (1 - Math.exp(-dt * 2.2));
           y = cy;
         }
         p = Math.max(p, 0.24);
@@ -23857,6 +23921,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         tx=lerp(tx,sayP.x,.42);
         tz=lerp(tz,sayP.z,.42);
         d*=.85;
+      }
+      if(area==='casa' && mode==='play' && !ward && !seat && dragT<=0){
+        // Mirar por encima de los muebles sin anular el zoom manual.
+        p=Math.max(p,.35);
+        ty-=.22;
+        d*=.88;
       }
       if (area === 'mar' && brv.tim) {
         tx = 0;
@@ -24071,6 +24141,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* ───────── HUD ───────── */
     let hudT = 0;
     function hud(dt) {
+      $('bWheel').hidden=!free()||!!(panelOn||drill||fer.g||fer.ride||pir.du);
       if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
       const r = F && F.st === 'reel',
         c = F && F.st === 'charge',
@@ -24966,6 +25037,23 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       save();
     };
     $('bEq').onclick = () => free() && !drill && !busy && equipo();
+    const showWheel=makeActionWheel({
+      available:()=>free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du,
+      canPose:canGesture,
+      netLabel:()=>passage?(trawl?'Recoger':'Lanzar red'):'',
+      reset(){
+        for(const k in keys)keys[k]=0;
+        stick.x=stick.y=0;hold=false;
+        $('menu').classList.remove('open');
+        $('bMenu').setAttribute('aria-expanded','false');
+      },
+      perform(key,pose){
+        if(key==='net'){if(passage)friends.net(trawl?.key)}
+        else if(pose)gesture(key);
+        else if(key==='center')centerView();
+        else $(key).click();
+      }
+    });
 
     /* Entrada */
     addEventListener('contextmenu', (e) => {
@@ -25003,6 +25091,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (k.startsWith('arrow') || k === ' ') e.preventDefault();
       keys[k] = 1;
       if (e.repeat) return;
+      if(k==='g'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)showWheel();
       if (k === 'e' || k === ' ') press();
       if (k === 'f' && B) B.f();
       if (k === 'm' && free() && !drill) mapa();
@@ -25370,7 +25459,76 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       viewed.clear();for(const k of used)viewed.add(k);
     }
     // El pasajero conserva el lugar y el bote con los que llegó.
-    let passage=null;
+    let passage=null,trawl=null;
+    const netHud=document.createElement('aside');
+    netHud.id='netHud';
+    netHud.hidden=true;
+    netHud.innerHTML='<b></b><progress max="10" aria-label="Metros recorridos"></progress><span></span>';
+    $('hud').append(netHud);
+    // Una sola malla de líneas para las cuerdas y los rombos de la red.
+    const netModel=new T.Group(),cords=[];
+    function knot(u,v){return [(u-.5)*(3-2.6*v),.08-.22*v,-2.6-1.9*v]}
+    for(let i=0;i<11;i++)for(let j=0;j<6;j++){
+      const a=knot(i/10,j/6),b=knot((i+1)/10,(j+1)/6);
+      if(i<10)cords.push(...a,...b,...knot((i+1)/10,j/6),...knot(i/10,(j+1)/6));
+    }
+    for(const side of [-1,1])cords.push(side*.54,.48,-1,side*1.5,.08,-2.6);
+    const lines=new T.BufferGeometry();
+    lines.setAttribute('position',new T.Float32BufferAttribute(cords,3));
+    netModel.add(new T.LineSegments(lines,new T.LineBasicMaterial({color:0xffe9a9})));
+    const cork=new T.Mesh(new T.SphereGeometry(.115,8,6),new T.MeshBasicMaterial({color:0xff742f}));
+    for(let i=-2;i<=2;i++){
+      const buoy=cork.clone();buoy.position.set(i*.75,.13,-2.6);netModel.add(buoy);
+    }
+    scene.add(netModel);
+    netModel.visible=false;
+    function stopNet(id){
+      if(id && trawl?.other!==id)return;
+      trawl=null;
+      netHud.hidden=true;
+      netModel.visible=false;
+    }
+    function netUpdate(m){
+      if(m.phase==='stop'){
+        if(trawl?.key===m.key){stopNet();toast('Se soltó la red. Pueden volver a lanzarla.')}
+        return;
+      }
+      if(m.phase==='catch'){
+        if(trawl?.key!==m.key)return;
+        stopNet();
+        const choices=m.area==='lago'?['mojarra','perca']:['jurel','sierra'];
+        const f=byId(choices[m.seed<.5?0:1]),cm=Math.round(lerp(f.cm[0],f.cm[1],(m.seed*2)%1));
+        const a=S.album[f.id];
+        S.album[f.id]={...(a && cm<=a.max?a:{}),n:(a?.n||0)+1,max:Math.max(cm,a?.max||0)};
+        S.bag.push({id:f.id,cm});
+        save();goal();
+        splash(bt0.x,bt0.z,12,1);plop(.45);
+        toast('¡Pesca en equipo! Cada uno recibe '+f.n+' de '+cm+' cm.',6);
+        return;
+      }
+      if(!boatOn || area!==m.area || (m.role==='hand' && passage?.id!==m.other))return;
+      trawl=m;
+    }
+    function drawNet(){
+      if(!trawl)return;
+      const left=Math.ceil((trawl.until-friends.now())/1000);
+      if(!boatOn || area!==trawl.area || left<=0){
+        stopNet();
+        if(left<=0)toast('Se acabó el tiempo. Vuelvan a lanzar la red.');
+        return;
+      }
+      const pilot=trawl.role==='pilot', ready=trawl.meters===10, slow=Math.abs(bt0.v)<=1.8;
+      const label=ready?(slow?(pilot?'Espera a que recojan':'¡Recoge la red!'):(pilot?'Deja de remar':'Espera a que frene')):
+        (pilot?'Rema con la red':'Espera al piloto');
+      netHud.hidden=false;
+      const title=(pilot?'Piloto':'Red')+' · '+label, stats=trawl.meters+'/10 m · '+left+' s';
+      if(netHud.firstChild.textContent!==title)netHud.firstChild.textContent=title;
+      if(netHud.lastChild.textContent!==stats)netHud.lastChild.textContent=stats;
+      if(netHud.children[1].value!==trawl.meters)netHud.children[1].value=trawl.meters;
+      netModel.visible=true;
+      netModel.position.set(bt0.x,waterY(bt0.x,bt0.z),bt0.z);
+      netModel.rotation.y=bt0.yaw;
+    }
     const finishes=['#ff6a4d','#16afa9','#f5b731','#b692db','#348466','#345582'];
     const hulls=[boat.children[0]];
     function paintHull(model,index){
@@ -25441,7 +25599,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(omen.position.y>.35)wake(omen.position.x,omen.position.z,-a,3,omen.userData,U.time.value);
     }
     const crewWorld={
-      myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,
+      myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,stopNet,netUpdate,
       canGesture,
       dance(partner,at,x,z){
         if(!sharedNow || !gesture('baile'))return false;
@@ -25469,7 +25627,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         passage={...pass,back:{x:pl.x,z:pl.z,yaw:pl.yaw},local:{...bt0}};
         boatOn=true;boat.visible=false;
         followPilot(state,2);
-        snap();toast('A bordo. Puedes bajar con F o desde el botón de acción.',4);
+        snap();toast('Lanza la red y pide al piloto que reme 10 m. Recógela al frenar.',5);
         return true;
       },
       followPilot,disembark:leavePassenger,
@@ -25623,6 +25781,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         rod.visible=false;
       }
       ambient(dt);
+      drawNet();
       camera(dt);
       U.feet.value.set(pl.x,pl.z);
       scenery.step({sharedTime:sharedNow?.()/1000,area,pl,time:U.time.value,dt,night:skyU.night.value,rain:U.rain.value,

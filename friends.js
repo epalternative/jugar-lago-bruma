@@ -451,6 +451,8 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='trawl')return world.netUpdate(m);
+    if(m.type==='netHint')return toast(m.text);
     if(m.type==='danceNotice'){
       const text={wait:'Espera unos segundos antes de invitar.',far:'Acérquense a pie a menos de 6 m.',
         sent:'Invitación de baile enviada.',expired:'La invitación ya terminó.',declined:'Quizá en otro momento.'}[m.reason];
@@ -685,6 +687,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     ready=false;
     danceOffer=null;
     world.endDance();
+    world.stopNet();
     signals.clear();
     expanded=false;
     radio.hidden=true;
@@ -755,7 +758,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         post({type:'sync'});
       } else if(left) {
         if(visiting()===id){exitVisit(); toast('El anfitrión salió de la sala');}
-        world.endDance(id);remove(id); crew.gone(id);lots(); refresh();
+        world.endDance(id);world.stopNet(id);remove(id); crew.gone(id);lots(); refresh();
       } else if(data) receive(id,data,msg.inside,msg.house,msg);
       else socialEvent(msg);
     };
@@ -893,6 +896,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),
+    net:key=>post(key?{type:'haulNet',key}:{type:'castNet'}),
     objective:type=>{if(match&&participant())post({type,key:match.key})},
     echo:(round,hint)=>{if(match?.kind==='ecos' && participant())post({type:'checkpoint',key:match.key,round,hint})},
     booth(k,points){
