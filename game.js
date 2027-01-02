@@ -491,6 +491,9 @@
   /* MÚSICA PROPIA: pon aquí los nombres de los archivos MP3 de cada nivel. Con la lista vacía suena la melodía generada. */
 
   islandStyle.install(ROPA);
+  ROPA.hat.o.orejeras={n:'Orejeras de Canela',k:'orejeras',c:'#db654e',c2:'#fff3d7',$:1,pattern:'hielo'};
+  ROPA.coat.o.abeto={n:'Abrigo largo de abeto',c:'#186459',c2:'#df9d48',g:'#eee6bc',$:1,pattern:'hielo'};
+  const alpinePatterns={orejeras:['hat',2,0],abeto:['coat',3,1]};
   const FIT0 = () => Object.fromEntries(Object.entries(ROPA).map(([k, v]) => [k, v.base]));
   const RAR = ['', 'Común', 'Poco común', 'Raro', 'Muy raro', 'Legendario'];
   // zona: any | orilla | hondo | isla | cascada · hora: any | dia | noche | ocaso
@@ -3399,6 +3402,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       head.add(heads[k]);
     }
     const HATS = {
+      orejeras:o=>[
+        P(new T.TorusGeometry(.318,.027,7,22,Math.PI),o.c,0,.012,-.016),
+        ...[-1,1].flatMap(s=>[
+          P(ball(.132,12),o.c2,s*.301,-.025,0,0,0,0,.57,1,1),
+          P(ball(.104,12),o.c,s*.339,-.025,0,0,0,0,.47,1,1),
+          P(ball(.038,8),'#ffcf83',s*.383,-.025,0)
+        ])
+      ],
       buzo: (o) => [
         P(new T.SphereGeometry(0.41, 20, 12, 0, TAU, 0, 1.25), o.c, 0, 0.03, 0),
         P(
@@ -8393,8 +8404,67 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const restricted=()=>!!wing||communal();
     const doorPaint={dormitorio:'#bc6265',estudio:'#287b85',invernadero:'#437c4a'};
     const doorZ=k=>(Object.keys(wingDefs).indexOf(k)-1)*2.8;
+    // Autorización solo para la sala principal de esta visita, nunca en la partida.
+    const designers=new Set();
+    let designHost='',designPoll=0;
+    const mainSnow=()=>area==='casa'&&!wing&&snowHome();
+    const helping=()=>!!designHost&&mainSnow()&&visit?.id===designHost;
+    const guests53=()=>friends.roster().filter(p=>p.area==='casa'&&p.inside===friends.self());
+    function endDesign(){
+      designHost='';
+      if(mode==='edit'&&visit&&!communal()){
+        ed.sel=null;edEnd();
+      }
+    }
+    function designTick(){
+      if(!designHost&&!designers.size)return;
+      if(performance.now()<designPoll)return;
+      designPoll=performance.now()+320;
+      if(designHost&&(!helping()||!friends.roster().some(p=>p.id===designHost&&p.area==='casa'&&!p.inside)))endDesign();
+      if(designers.size){
+        const here=mainSnow()&&!visit?guests53():[];
+        for(const id of designers)if(!here.some(p=>p.id===id))designers.delete(id);
+      }
+    }
+    function publishDesign(){
+      if(visit||!mainSnow()||!designers.size)return;
+      const home=myHome();
+      for(const id of designers)friends.design(id,{op:'sync',home});
+    }
+    function receiveDesign(m){
+      if(!mainSnow())return;
+      if(visit){
+        if(m.id!==visit.id)return;
+        if(m.op==='end'){endDesign();toast('Terminó el permiso de decoración');return}
+        if(m.op!=='sync'||!readVisit(m.home))return;
+        const first=!designHost;
+        if(mode==='edit'&&ed.sel){ed.sel=null;edD=null;hl.visible=false;edUI()}
+        designHost=m.id;updateVisit(m.id,m.home);
+        if(first)toast('Puedes decorar la sala · Hogar → Decorar juntos',5);
+        if(panelOn&&view==='life')life();
+        return;
+      }
+      if(!designers.has(m.id)||!guests53().some(p=>p.id===m.id))return;
+      if(busy||(mode!=='play'&&mode!=='edit')||seat){publishDesign();return}
+      if(m.op==='floor'||m.op==='wall'){
+        if(S[m.op]!==m.before)return publishDesign();
+        S[m.op]=nextK(m.op==='floor'?FLOORS:WALLS,m.before);
+        buildShell();
+      }else if(m.op==='move'){
+        const original=S.mu.filter(o=>o.k!=='recuerdo'&&Object.hasOwn(DECO,o.k))[m.index];
+        if(!original||original===ed?.sel?.q?.o||DECO[original.k].p||JSON.stringify(myHome().mu[m.index])!==m.before)return publishDesign();
+        const next={...original,x:m.x,z:m.z,r:m.r};
+        if(muBad(next,original))return publishDesign();
+        const item=hItems.find(q=>q.o===original);
+        if(!item)return publishDesign();
+        Object.assign(original,next);putMu(item.g,original);reSol();
+        if(homeHit(pl.x,pl.z-HZ)){pl.x=0;pl.z=HZ+3.9;snap()}
+      }else return;
+      save();publishDesign();
+    }
     function changeRoom(key){
       if(area!=='casa'||communal()||(key&&!residence().wings?.[key]))return;
+      if(designHost)endDesign();designers.clear();
       wing=key;seat=seatAnchor=null;pl.v=0;
       buildHome();
       Object.assign(pl,{x:0,z:HZ+3.83,yaw:Math.PI});
@@ -8492,6 +8562,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       // Una desconexión puede llegar mientras se está fundiendo la pantalla.
       pendingVisit = null;
       if (!visit || busy || sailing) return;
+      if(designHost)endDesign();
       if(mode==='edit'&&communal()){if(ed.sel?.nuevo)drop(ed.sel.g);ed.sel=null;waitingRefuge=null;edEnd()}
       if (mode === 'foto') photoOff();
       if (panelOn && !$('panel').hidden) close();
@@ -8506,6 +8577,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       const next = readVisit(snapshot);
       if (!next) return false;
+      if(nextId&&designHost)endDesign();
       if(nextId)guest.id=nextId;
       if (JSON.stringify(next) === JSON.stringify(guest.house)) return true;
       if(guest===visit&&(JSON.stringify(guest.house.mu)!==JSON.stringify(next.mu)||
@@ -19752,7 +19824,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return cv.toDataURL();
     }
     function decorar() {
-      if (visiting()&&!communal()) return;
+      if (visiting()&&!communal()&&!helping()) return;
       mode = 'edit';
       ed = { sel: null, cy: 0, cp: 0.92, z: 1, tab: 'todo' };
       pl.v = 0;
@@ -19787,12 +19859,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       snap();
       cy = 0;
       cp = 0.34;
-      save();
+      save();publishDesign();
       goal();
       canvas.focus();
     }
-    const muBad = (o) => {
-      const original = ed?.sel?.o === o && ed.sel.q ? ed.sel.q.o : o;
+    const muBad = (o,source=null) => {
+      const original = source||(ed?.sel?.o === o && ed.sel.q ? ed.sel.q.o : o);
       const D = DECO[o.k];
       if (D.p) {
         if (Math.abs(o.r) < 0.1 ? Math.abs(o.x) + D.w / 2 > 5.45 : Math.abs(o.z) + D.w / 2 > 4.45) return 1;
@@ -19833,6 +19905,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       o.z = clamp(o.z, -4.5 - a[1], 4.5 - a[3]);
     }
     function edNew(k) {
+      if(helping())return;
       edDrop();
       const D = DECO[k];
       if(restricted()&&!Object.hasOwn(roomPieces,k))return;
@@ -19885,6 +19958,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         drop(e.g);
         return;
       }
+      if(helping()){
+        const o=e.q.o,index=visit.house.mu.indexOf(o);
+        if(valid&&index>=0&&!DECO[o.k].p&&['x','z','r'].some(k=>e.o[k]!==o[k])){
+          const before=JSON.stringify([o.k,o.x,o.z,o.r,o.y||0]);
+          friends.design(designHost,{op:'move',index,before,x:e.o.x,z:e.o.z,r:e.o.r});
+        }
+        putMu(e.g,o);return;
+      }
       if(communal()){
         if(valid&&['x','z','r'].some(k=>e.o[k]!==e.q.o[k]))friends.refuge({op:'move',...e.o});
         putMu(e.g,e.q.o);
@@ -19893,7 +19974,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (valid) Object.assign(e.q.o, e.o);
       putMu(e.g, e.q.o);
       reSol();
-      save();
+      save();publishDesign();
     }
     function edTurn() {
       const e = ed.sel;
@@ -19911,6 +19992,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       edUI();
     }
     function edSave() {
+      if(helping())return;
       const e = ed.sel;
       if (!e || !e.nuevo) return;
       if (muBad(e.o)) return toast2('Ahí no cabe: muévelo hasta que se vea verde');
@@ -19928,12 +20010,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       ed.sel = null;
       hl.visible = false;
       buildHome();
-      save();
+      save();publishDesign();
       tone(660, 0, 0.2, 0.1, 'triangle');
       tone(880, 0.09, 0.25, 0.1, 'triangle');
       edUI(1);
     }
     function edStore() {
+      if(helping())return;
       const e = ed.sel;
       if (!e || e.nuevo) return;
       if(communal()){
@@ -19945,7 +20028,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       ed.sel = null;
       hl.visible = false;
       buildHome();
-      save();
+      save();publishDesign();
       tone(300, 0, 0.15, 0.08, 'triangle');
       edUI(1);
     }
@@ -19965,6 +20048,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       $('edActs').innerHTML = e
         ? `<button data-ed="giro">${D.p ? 'Otra pared' : 'Girar'}</button>${e.nuevo ? `<button data-ed="ok" class="go">${e.nuevo === 1 ? 'Comprar: ' + D.$ : 'Colocar'}</button><button data-ed="no">Cancelar</button>` : '<button data-ed="guardar">'+(communal()?'Retirar':'Guardar')+'</button><button data-ed="listo" class="go">Dejar aquí</button>'}`
         : `<button data-ed="piso">Piso</button><button data-ed="pared">Pared</button><button data-ed="salir" class="go">Terminar</button>`;
+      if(helping()){
+        $('edCoins').textContent='Decoración compartida';
+        $('edCat').replaceChildren();
+        $('edActs').querySelector('[data-ed="guardar"]')?.remove();
+        if(!e)$('edMsg').textContent='Mueve muebles o cambia los acabados. El dueño conserva sus objetos.';
+        return;
+      }
       if (full) {
         const y = $('edCat').scrollLeft;
         $('edCat').innerHTML = Object.entries(DECO)
@@ -20066,6 +20156,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             edD = { k: 'cam', x: e.clientX, y: e.clientY };
             return;
           }
+          if(helping()&&DECO[q.o.k].p)return toast2('Las piezas de pared las mueve el dueño');
           edPick(q);
         }
         const o = ed.sel.o,
@@ -20189,17 +20280,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (k === 'salir') edEnd();
       if (k === 'piso') {
         const room=furnishing();
+        if(helping())return friends.design(designHost,{op:'floor',before:room.floor});
         if(communal())return friends.refuge({op:'floor',before:room.floor,value:nextK(FLOORS,room.floor)});
         room.floor = nextK(FLOORS, room.floor);
         buildShell();
-        save();
+        save();publishDesign();
       }
       if (k === 'pared') {
         const room=furnishing();
+        if(helping())return friends.design(designHost,{op:'wall',before:room.wall});
         if(communal())return friends.refuge({op:'wall',before:room.wall,value:nextK(WALLS,room.wall)});
         room.wall = nextK(WALLS, room.wall);
         buildShell();
-        save();
+        save();publishDesign();
       }
     });
     $('obra').addEventListener('click', (e) => {
@@ -21225,7 +21318,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const angle = adiff(Math.atan2(dx, dz), avatar.rotation.y);
       return Math.abs(angle) < 1.6 ? clamp(angle * 0.7, -0.68, 0.68) : null;
     }
-    function poseFriend(g, id, look, dt, visible, act, mounted) {
+    function poseFriend(g, id, look, dt, visible, act, mounted, snow) {
       let p = remoteLooks.get(id);
       if (!visible || !Array.isArray(look) || ![14,16,19].includes(look.length) ||
           typeof look[0] !== 'string' || !look.every((v, i) => !i || (Number.isFinite(v) && Math.abs(v) <= 20000))) {
@@ -21298,7 +21391,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       cup52(u,t,area==='casa'&&act===6&&served52());
       const thermal=area==='hielo'&&act===6&&(Math.hypot(g.position.x-plaza43.spa.x,g.position.z-plaza43.spa.z)<4.4||nearby52(g.position.x,g.position.z,.52)?.k==='j');
       polarGear(u.to,act===4&&polar50.below(g.position.x,g.position.z));
-      if(u.outfit)activityWear(u,outfitStyle(area,thermal,act===4),u.outfit);
+      if(u.outfit)activityWear(u,outfitStyle(area,thermal,act===4,snow),u.outfit);
       if(act===3&&area==='hielo'&&polar50.bench(g.position.x,g.position.z))polarSeat(u,g);
       p.action = action;
       if (!petId || !Object.hasOwn(PETS, petId)) return;
@@ -22264,6 +22357,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return ({charge:'Suelta para lanzar al agujero.',wait:'Espera la picada. Puedes recoger la línea.',bite:'¡Picó! Pulsa Jala ahora.',reel:'Recoge y suelta si sube la tensión.'})[F.st]||'Refugio de pesca'
     }
     function context() {
+      if(terrace){
+        A=B=null;
+        if(!panelOn&&!busy&&mode==='play'){
+          A={l:'Bajar del balcón',f:descend};
+          B={l:'Mirar el paisaje',f:()=>{cy=terrace.L.r+Math.PI;cp=.06;photoOn();phV=1;photoUI()}};
+        }
+        return
+      }
       if(!panelOn&&!busy&&area==='hielo'&&campActions())return;
       if(winter.active){[A,B]=winter.actions();return}
       if(area==='hielo'&&free()&&!panelOn&&(!task||polar.here()||polar.aboard())&&!drill&&!sailing&&!tut){
@@ -22425,6 +22526,32 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       for(const h of neighborHouses)if(h.g.visible)check(h.L,h.L.tiles);
       return best;
     }
+    let terrace=null;
+    function climb(L,mask){
+      const lift=Math.max(0,((mask&1)+((mask>>1)&1)+((mask>>2)&1)-1)*1.85);
+      const y=lotY(L)+3.30+lift;
+      const occupied=friends.roster().filter(p=>p.area==='hielo'&&Math.abs(p.y-y)<.6);
+      const choices=[0,-1.35,1.35].map(x=>garAt({x,z:3.94},L));
+      const [x,z]=choices.find(([x,z])=>occupied.every(p=>Math.hypot(x-p.x,z-p.z)>.8))||choices[0];
+      terrace={L,y};Object.assign(pl,{x,z,y,yaw:L.r,v:0});cy=L.r;cp=.2;dragT=0;snap();pl.y=y;
+      toast('Balcón · Camina o mira el paisaje');
+    }
+    function descend(){
+      if(!terrace)return;
+      const {L}=terrace;terrace=null;
+      const {x,z}=lotDoor(L);
+      Object.assign(pl,{x,z,y:ground(x,z),v:0,yaw:L.r});cy=L.r;cp=.22;snap();
+    }
+    function terraceMove(ix,iy,dt){
+      const {L,y}=terrace;
+      if(L!==S.lot&&!neighborHouses.some(h=>h.L===L&&h.g.visible))return descend();
+      const dx=pl.x-L.x,dz=pl.z-L.z,c=Math.cos(L.r),s=Math.sin(L.r);
+      const x=clamp(dx*c-dz*s+ix*dt*2.65,-2.54,2.54),z=clamp(dx*s+dz*c-iy*dt*2.65,3.43,4.34);
+      const [wx,wz]=garAt({x,z},L);
+      pl.v=Math.hypot(wx-pl.x,wz-pl.z)/Math.max(.001,dt);
+      if(pl.v>.03)pl.yaw+=adiff(Math.atan2(wx-pl.x,wz-pl.z),pl.yaw)*Math.min(1,dt*12);
+      pl.ph+=dt*pl.v*1.92;Object.assign(pl,{x:wx,z:wz,y});
+    }
     function gardenAction(){
       if(pl.v>.35)return;
       const q=nearby52(pl.x,pl.z,1.64);
@@ -22499,7 +22626,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
         if (visit) {
           A = { l: 'Salir de visita', f: exitVisit };
-          B=chairAction();
+          B=chairAction()||(helping()?{l:'Decorar juntos',f:decorar}:null);
           return;
         }
         if (pl.z > HZ + 3.1) A = { l: 'Salir', f: () => travel(5) };
@@ -22534,12 +22661,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const q = lotDoor();
         if (Math.hypot(pl.x - q.x, pl.z - q.z) < 2) {
           A = { l: 'Entrar a tu casa', f: () => travel(3) };
+          if(area==='hielo')B={l:'Subir al balcón',f:()=>climb(S.lot,wingMask())};
           return;
         }
       }
       if (!tut) for (const p of neighborHouses) {
         if (!p.g.visible || Math.hypot(pl.x - p.door.x, pl.z - p.door.z) >= 2) continue;
         A = { l: 'Visitar a ' + p.name, f: () => friends.visit(p.id) };
+        if(area==='hielo')B={l:'Subir al balcón',f:()=>climb(p.L,p.L.mask)};
         return;
       }
       if (ev && !tut && area === 'lago' && S.gift !== dstr() && Math.hypot(pl.x - EVP.x, pl.z - EVP.z) < 3.5) {
@@ -22849,6 +22978,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Viajes: 0 lago, 1 hielo, 2 puerto, 3 casa, 4 puerta de la cabaña, 5 salir de la casa */
     let lakeB = null;
     function leaveArea() {
+      designers.clear();designHost='';terrace=null;
       winter.stop();
       if(passage)leavePassenger(true);
       visit = null;wing='';waitingRefuge=null;
@@ -22952,6 +23082,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (k === 5 && visit) return exitVisit();
       fade(() => {
         if (guest && pendingVisit !== guest) return;
+        terrace=null;
         islandVisit=visitingIsland;
         leaveArea();
         pendingVisit = null;
@@ -23935,6 +24066,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         iy /= l;
         l = 1;
       }
+      if(terrace)return terraceMove(ix,iy,dt);
       if (boatOn) {
         const kayak=area==='lago'&&S.farero?.kayak&&!G;
         const sp = (S.oars ? 8.5 : 5.4)*(kayak?1.24:1);
@@ -24073,7 +24205,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function activityWear(rig,style,colors,local=false){
       const {to,hd,l1,l2,a1,a2}=rig;
       let prev=looksByRig.get(to);
-      const lounge=style==='home',water=lounge||style==='bath'||style==='dive',light=style==='beach';
+      const sport=style==='ski'||style==='board'||style==='sled';
+      const lounge=style==='home',water=sport||lounge||style==='bath'||style==='dive',light=style==='beach';
       if(local&&water){
         for(const hat in hatM)hatM[hat].visible=false;
         cola[0].visible=false;
@@ -24085,7 +24218,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(prev){
         for(const [parent,m] of prev.meshes){
           parent.remove(m);m.geometry.dispose();
-          if(parent!==to)parent.children[0].visible=true;
+          if(parent!==to&&parent!==hd)parent.children[0].visible=true;
         }
         (local?body:to.children[0]).visible=true;
         if(local&&prev.water&&!water)dress(ward?.fit||S.fit);
@@ -24095,15 +24228,37 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const meshes=[],skin=colors.skin.c,trim=colors.coat.c2,base=colors.coat.c;
       function layer(parent,parts){
         const m=mk(parts,OUT);m.name='ropa-'+style;
-        if(parent!==to){
+        if(parent!==to&&parent!==hd){
           const source=parent.children[0];source.visible=false;
           m.material=source.material;m.children[0].material=source.children[0].material;
         }
         parent.add(m);meshes.push([parent,m])
       }
-      if(style==='snow'){
+      if(style==='snow'||sport){
         const fur='#fff3da';
-        if(colors.coat.pattern==='hielo'||base==='#245179'){
+        if(sport){
+          const shell=style==='board'?'#303755':style==='ski'?'#de5744':'#157877';
+          const visor=style==='board'?'#bf92eb':style==='ski'?'#66d3eb':'#ffc56e';
+          const parts=[
+            P(new T.SphereGeometry(.351,22,12,0,TAU,0,1.59),shell,0,.064,-.019,0,0,0,1,.96,1.06),
+            P(cyl(.357,.35,.044,22),trim,0,.092,-.02),
+            P(ball(.053,9),'#213a50',0,.012,.264)
+          ];
+          for(const s of [-1,1])parts.push(
+            P(ball(.105,9),trim,s*.312,-.012,-.021,0,0,0,.53,1.16,1),
+            P(ball(.126,12),'#203044',s*.11,.003,.25,0,s*.33,0,1.13,.81,.51),
+            P(ball(.115,12),visor,s*.11,.003,.269,0,s*.33,0,1.06,.71,.48),
+            P(ball(.022,7),'#fffaf1',s*.095,.032,.318,0,0,.48,1.63,.49,.51),
+            P(ball(.036,7),'#21354a',s*.074,.347,.137,.4,0,0,.52,1.04,1.38)
+          );
+          layer(hd,parts);
+        }
+        if(base==='#186459')layer(to,[
+          P(cyl(.346,.39,.23,24),base,0,.006,0),
+          P(cyl(.39,.394,.036,24),fur,0,-.108,0),
+          ...[.09,.22,.35,.48].map((y,j)=>P(ball(.025,7),trim,0,y,.355-.024*j))
+        ]);
+        if(sport||colors.coat.pattern==='hielo'||base==='#245179'){
           for(const arm of [a1,a2])layer(arm,[
             P(new T.CylinderGeometry(.102,.088,.39,12,7),base,0,-.2,0),
             P(ball(.107,9),base,0,-.025,0),P(cyl(.102,.101,.06,12),fur,0,-.332,0),
@@ -24157,7 +24312,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       looksByRig.set(to,{style,colors,water,meshes})
     }
-    function outfitStyle(dest,bath,dive){
+    function outfitStyle(dest,bath,dive,snow){
+      if(area==='hielo'&&snow?.phase==='go'&&snow.kind<3)return ['ski','board','sled'][snow.kind];
       if(area==='casa'&&snowHome()&&!ward)return 'home';
       if(bath)return 'bath';
       if(dive)return 'dive';
@@ -24236,7 +24392,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           on = boatOn && !F;
         o.rotation.set(0, (on ? Math.cos(a) * 0.5 : 0.95) * -s * -1, s * (on ? -0.22 + Math.sin(a) * 0.17 : 0.02));
       });
-      pl.y = polar.here()?nad.y:polar.aboard()?2.58:boatOn ? by - 0.02 : pl.y + (g - pl.y) * (1 - Math.exp(-dt * 16));
+      pl.y = terrace?terrace.y:polar.here()?nad.y:polar.aboard()?2.58:boatOn ? by - 0.02 : pl.y + (g - pl.y) * (1 - Math.exp(-dt * 16));
       hero.position.set(pl.x, pl.y + (boatOn ? -0.02 : 0), pl.z);
       let yaw = pl.yaw;
       if (!still && petGreeting() && !pet.g.userData.bird)
@@ -24486,6 +24642,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         cam.lookAt(x - Math.sin(cy) * Math.cos(cp), y - Math.sin(cp), z - Math.cos(cy) * Math.cos(cp));
         cpos.copy(cam.position);
         return;
+      }
+      if(terrace&&mode!=='foto'){
+        const {L,y}=terrace,d=cam.aspect<.8?5.1:4.25;
+        const [x,z]=garAt({x:0,z:3.86},L);
+        cam.position.set(x+Math.sin(L.r)*d,y+3.42,z+Math.cos(L.r)*d);
+        cam.lookAt(lerp(x,pl.x,.72),y+.78,lerp(z,pl.z,.72));cpos.copy(cam.position);return;
       }
       if (mode === 'title') {
         const a = still ? 0 : Math.sin(t * 0.07) * 3;
@@ -25083,9 +25245,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if(communal())html='<h3>Refugio de la sala</h3><p>Los muebles se guardan en la sala. Todos los miembros pueden colocar, mover y retirar objetos.</p>'+btn('decorate','Decorar juntos')+btn('leave','Salir del refugio');
         else if(!read&&!S.home)html='<h3>Tu primera casa</h3><p>Elige un terreno y construye tu casa para añadir habitaciones. También puedes decorar el refugio gratuito en Amigos.</p>'+btn('map','Abrir mapa');
         else{
-          html='<p>'+(read?'Puedes recorrer las habitaciones de esta casa. Solo su dueño puede decorarlas.':'Cada ampliación incluye sus muebles y admite hasta 24 piezas. Los objetos guardados se pueden usar en otras habitaciones.')+'</p>';
+          html='<p>'+(read?helping()?'Puedes reorganizar la sala durante esta visita.':'Puedes recorrer las habitaciones. Para decorar en Nevada, pide permiso al dueño en la sala principal.':'Cada ampliación incluye sus muebles y admite hasta 24 piezas. Los objetos guardados se pueden usar en otras habitaciones.')+'</p>';
           if(snowHome()){
             html+='<h3>'+chalet52.names[homeStyle()]+'</h3>';
+            if(helping())html+=btn('decorate','Decorar juntos');
+            if(!read&&mainSnow()&&friends.count()>1){
+              html+='<details><summary>Permisos de decoración</summary><p>Solo durante esta visita. Permite mover muebles de suelo y cambiar piso y paredes. No permite comprar ni retirar objetos. Si trabajan a la vez, elijan muebles diferentes.</p>';
+              const people=guests53();
+              if(!people.length)html+='<small>Tu visita debe estar contigo en la sala principal.</small>';
+              for(const p of people)html+=btn('permit-'+p.id,(designers.has(p.id)?'Retirar permiso a ':'Permitir a ')+p.name.replace(/[<>&]/g,''));
+              html+='</details>';
+            }
             if(!read)html+=btn('alpine','Fachada y taller')+'<small>Elige el estilo y fabrica muebles con tus materiales.</small>';
           }
           for(const k of ['main',...Object.keys(wingDefs)]){
@@ -25130,6 +25300,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(view==='yard'&&key==='returnGarden')return life('garden');
       if(view!=='life')return;
       if(!visit&&(snowHome()||area==='hielo')){
+        if(key.startsWith('permit-')&&mainSnow()){
+          const id=key.slice(7);
+          if(!guests53().some(p=>p.id===id))return life('rooms','La visita ya salió.');
+          const allow=!designers.has(id);
+          if(allow){designers.add(id);publishDesign()}
+          else{designers.delete(id);friends.design(id,{op:'end'})}
+          return life('rooms',allow?'Permiso activo hasta salir de la sala principal.':'Permiso retirado.');
+        }
         if(key==='alpine')return life('alpine');
         if(snowHome()&&S.home&&/^facade-[0-3]$/.test(key)){
           S.lot.w=Number(key.at(-1));showCasa();
@@ -25174,7 +25352,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return toast(PETS[pet.id].n+(gained?' · +1 de confianza':' · ¡Qué alegría!'));
       }
       if(op==='leave'&&area==='casa'){close();return travel(5)}
-      if(op==='decorate'&&area==='casa'&&(!visit||communal())){close();return decorar()}
+      if(op==='decorate'&&area==='casa'&&(!visit||communal()||helping())){close();return decorar()}
       if(op==='buy'&&!visit&&S.home&&Object.hasOwn(wingDefs,k)&&!S.wings?.[k]){
         const w=wingDefs[k];if(S.coins<w.cost)return;
         S.coins-=w.cost;
@@ -25536,6 +25714,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         hd2(S.who ? 'Personaje · '+islandStyle.names[S.wearing51] : 'Elige tu personaje', 'cap') +
           '<p>El conjunto se guarda aquí. Tus prendas viajan contigo.</p>'+
           islandStyle.recipe(S,S.wearing51,lakeWork.amount)+
+          (S.wearing51==='hielo'?Object.entries(alpinePatterns).map(([id,[slot,wool,iron]])=>{
+            if(S.own[slot+id])return '';
+            const ready=lakeWork.amount('lana')>=wool&&lakeWork.amount('hierro')>=iron;
+            return '<div class="slot"><p><span><b>'+ROPA[slot].o[id].n+'</b><br>Lana '+lakeWork.amount('lana')+'/'+wool+(iron?' · Hierro '+lakeWork.amount('hierro')+'/'+iron:'')+'</span><button data-knit="'+id+'" '+(ready?'':'disabled')+'>Confeccionar</button></p></div>';
+          }).join(''):'')+
           `<div class="slot" style="border:0;padding-top:0"><p><span><b>${CHARS[S.who || 'nico'].n}</b></span></p><div class="sw av">${Object.entries(
             CHARS,
           )
@@ -25898,6 +26081,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const f = $('sheet').querySelector(`[data-ch="${d.ch}"]`);
         f && f.focus({ preventScroll: true });
         return;
+      }
+      if(d.knit&&ward&&S.wearing51==='hielo'&&Object.hasOwn(alpinePatterns,d.knit)){
+        const [slot,wool,iron]=alpinePatterns[d.knit];
+        if(S.own[slot+d.knit]||lakeWork.amount('lana')<wool||lakeWork.amount('hierro')<iron)return;
+        lakeWork.change('lana',-wool);if(iron)lakeWork.change('hierro',-iron);
+        S.own[slot+d.knit]=1;ward.fit[slot]=S.fit[slot]=d.knit;islandStyle.remember(S);
+        dress(ward.fit);save();ropa();return
       }
       if(d.sew&&ward){
         if(d.sew!==S.wearing51||!islandStyle.recipe(S,d.sew,lakeWork.amount,lakeWork.change))return;
@@ -26890,7 +27080,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       spatial:()=>prefs.value('spatial'),hearing:prefs.speech,
       poleState:()=>[activeRod(),rod.visible?(rod.parent===aR?2:1):0,
         Math.round(clamp(bend,-1,3)*20),upgraded(2)?1:0],
-      wing:()=>wing,enterRefuge,syncRefuge,
+      wing:()=>wing,enterRefuge,syncRefuge,receiveDesign,
       assist(n){if(area==='lago'&&F?.st==='reel'){F.assist=n;toast('¡Te ayudan con la caña! · '+n+' de 3')}},
       assistReward(){S.coins+=12;save();goal();toast('¡Pesca en equipo! +12 monedas')},
       tours,mine,roomIdentity:app.roomIdentity,photos:()=>FOTOS,
@@ -27095,7 +27285,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     watchDensity();
     size();
     function tick(dt) {
-      flushRefuge();
+      flushRefuge();designTick();
       friends.follow(dt);
       U.time.value += dt;
       if(cabin.active){
@@ -27132,8 +27322,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       forest.step(area==='hielo'&&!aurora.inCave(),S.hour,U.time.value);
       pueblo.step(area==='hielo'&&!aurora.inCave(),U.time.value);
       if(seat?.site)pueblo.settle(seat);
-      if(area==='casa'&&snowHome())rod.visible=false;
-      activityWear(localRig,outfitStyle(S.wearing51,seat?.spa||seat?.site===plaza43.spa,!!nad.on),localColors,true);
+      if(terrace||area==='casa'&&snowHome())rod.visible=false;
+      activityWear(localRig,outfitStyle(S.wearing51,seat?.spa||seat?.site===plaza43.spa,!!nad.on,winter.data()),localColors,true);
       cup52(localRig,U.time.value,area==='casa'&&!!seat&&localRig.sit>.85&&served52());
       if(seat?.camp)campSettle();
       if(winter.active)winter.pose();

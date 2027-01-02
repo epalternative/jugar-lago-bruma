@@ -81,15 +81,14 @@ globalThis.nevada41=(()=>{
       }
       b=mountain;
       // Las franjas de descenso quedan libres de vegetación y obstáculos.
-      for(let i=0;i<3;i++)for(let n=1;n<20;n++){
+      for(let i=0;i<3;i++)for(const n of [4,8,12,16]){
         const t=n/20;
-        if(i!==1&&(n<3||n>17))continue;
         for(const s of [-1,1]){
           const d=24+244*t,a=bearing(i,t)+s*7/(65+d);
           const p=onP(a,d),h=iceH(p.x,p.z);
-          b.box('#74473e',p.x,h+.95,p.z,.14,2.35,.14);
-          b.box(paint[i],p.x,h+1.86,p.z+s*.61,.11,.69,1.21,0,-a);
-          b.box('#fff4cf',p.x,h+1.6,p.z+s*.61,.12,.12,1.21,0,-a);
+          b.box('#74473e',p.x,h+.29,p.z,.16,.92,.16);
+          b.box(paint[i],p.x,h+.71,p.z,.19,.32,.19);
+          b.box('#fff4cf',p.x,h+.91,p.z,.21,.09,.21);
         }
       }
       for(let i=0;i<270;i++){
@@ -270,7 +269,7 @@ globalThis.nevada41=(()=>{
       if(dist(home)<3.3)return {l:'Entrar a la casa guía',f:enter};
       if(dist(tunnel)<4.7)return {l:'Bajar al paso de las Luciérnagas',f:()=>warp(at(-124),PI)};
       if(dist(peak)<5)return {l:state().nevada41?.cumbre?'Contemplar el valle':'Registrar la cumbre',f:()=>{look();award('cumbre','Mirador de Nevada','Mira el lago a tus pies. Junto al arco de hielo hay un paso que vuelve a la galería.',80)}};
-      if(dist(base)<5)return {l:'Seguir las banderas azules',f:()=>track('peak')};
+      if(dist(base)<5)return {l:'Seguir los postes azules',f:()=>track('peak')};
     }
     function notes(id){
       const tag=state().nevada41||{};
@@ -292,7 +291,7 @@ globalThis.nevada41=(()=>{
           ['Pesca al abrigo','Bajo el toldo naranja hay dos asientos. Detente junto a un taburete y lanza. Al este pasa el salmón. Busca truchas al noroeste, el pez linterna en la grieta y el esturión junto al casco de día.','camp'],
           ['La Reina del hielo','De noche, abre un agujero a menos de 21 m del barco atrapado y usa una caña de montaña o superior.','wreck'],
           ['Luz de Aurora','Encuentra dos reflejos y enciende el observatorio. Las luces se avivan al caer la noche.','door']],
-        routes:[['Deportes de invierno','Ve a la estación al este del lago. Sube en teleférico para elegir esquí, tabla o trineo. Reúnanse junto al mirador para competir o compartir trineo. Verde para practicar, azul para cruzar la galería y roja para saltar entre túneles.','base'],['Cumbre de Nevada','Cruza el lago al este. Desde el arco de madera, las banderas azules te llevan al mirador. También puedes subir por las verdes o las rojas.','peak'],
+        routes:[['Deportes de invierno','Ve a la estación al este del lago. Sube en teleférico para elegir esquí, tabla o trineo. Reúnanse junto al mirador para competir o compartir trineo. Verde para practicar, azul para cruzar la galería y roja para saltar entre túneles.','base'],['Cumbre de Nevada','Cruza el lago al este. Desde el arco de madera, los postes azules te llevan al mirador. También puedes subir por los verdes o los rojos.','peak'],
           ['Galería de la Aurora','Busca el arco de la orilla del prisma azul. La laguna separa el jardín de la cascada.','door'],
           ['Paso de las Luciérnagas','Entra en la galería y sigue la orilla del jardín hasta el arco de faroles junto a la bitácora. El túnel cruza la montaña.','pass']],
         work:[['Cuaderno de cumbre',tag.cumbre?'Ya dejaste tu marca en el mirador.':'Registra tu llegada entre los faroles de la cima para ganar 80 monedas.','peak'],

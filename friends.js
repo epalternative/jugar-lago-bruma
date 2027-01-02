@@ -538,6 +538,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     if(m.type==='assisting')return toast('¡Línea reforzada! Si sale el pez recibirás 12 monedas.');
     if(m.type==='reelReward')return world.assistReward();
     if(m.type==='tunnel')return world.mine.receive(m,peers.get(m.id)?.g);
+    if(m.type==='design')return world.receiveDesign(m);
     if(m.type==='refuge'){
       if(m.enter&&dialog.open&&!visiting()&&playing()){
         closeForDance(()=>{if(ready&&!world.enterRefuge(m.house))toast('Termina tu actividad para entrar al refugio')});
@@ -1132,7 +1133,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       g.rotation.x=act===4?1.1:0;
       const special = p.pass || p.cast || (area==='feria' && p.ride && now()<p.ride.until)
         || (match?.start && arenas(match.kind) && match.players.some(q=>q.id===id && !q.out));
-      world.poseFriend(g,id,p.appearance,dt,true,act,special);
+      world.poseFriend(g,id,p.appearance,dt,true,act,special,p.snow);
       if(p.boat.visible && p.vessel)world.vesselPose(p.boat,p.vessel,dt);
       else if (p.boat.visible) {p.boat.position.copy(g.position);p.boat.rotation.set(0,g.rotation.y,0,'YXZ');}
       if(p.pass)world.passengerPose(g,p.pass,p.pass.id===me?world.localBoat():peers.get(p.pass.id)?.boat);
@@ -1162,7 +1163,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         return {l:'Ayudar a pescar',f:()=>post({type:'assistReel',to:id})};
       return null;
     },sharePhoto:journal.share,action:arenaAction,quitArena,openPairs,pairSend:post,
-    locationId,refuge:msg=>post({type:'refuge',...msg}),
+    locationId,design:(to,msg)=>post({type:'design',to,...msg}),refuge:msg=>post({type:'refuge',...msg}),
     now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,snow:p.snow,yaw:p.data[4],guide:p.guide===true,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),

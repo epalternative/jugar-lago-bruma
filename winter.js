@@ -13,7 +13,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
   const hud=document.getElementById('hud');
   let run=null,finish=null,world,cable,chair,ghost,aim,route=0,kind=0,tint=0,top=false;
   let selected='',offered='',seenOffer='';
-  const galleries=[],courses=[],models=new Map(),items=new WeakMap();
+  const markers=[],galleries=[],courses=[],models=new Map(),items=new WeakMap();
   const object=()=>new T.Group();
   const point=(i,t)=>nevada41.line(onP,i,clamp(1-t));
   function makeCourse(i){
@@ -329,12 +329,13 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       for(const zone of c.tunnels)gallery(c,zone,i);
       for(const p of c.gates){
         const q=object();q.rotation.y=p.yaw;
-        const y=ground(p.x,p.z);q.position.set(p.x,y,p.z);g.add(q);
+        const y=ground(p.x,p.z);q.position.set(p.x,y,p.z);
         if(p.type==='gate'){
           for(const s of [-1,1]){
             tube(q,'#754536',.063,[[p.offset+2.1*s,-.42,0],[p.offset+2.1*s,2.5,0]],1);
             oval(q,'#ffcc63',p.offset+2.1*s,2.5,0,.098);
-            box(q,['#24cb9a','#3988eb','#db525b'][i],p.offset+2.42*s,2.1,0,.74,.59,.09);
+            box(q,['#24cb9a','#3988eb','#db525b'][i],p.offset+2.55*s,2.1,0,.94,.67,.09);
+            for(const dy of [-1,1])box(q,'#fff8df',p.offset+2.53*s,2.1+dy*.1,0,.39,.084,.11,0,0,s*dy*.54);
           }
         }else if(p.type==='log'){
           tube(q,'#854632',.36,[[-1.84,.26,0],[1.84,.26,0]],1);
@@ -348,6 +349,9 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
           for(let n=0;n<7;n++)box(q,n%2?'#bd7746':'#d99555',0,.14+n*.136,(n-3)*.45,4,.17,.48,-.29);
           for(const s of [-1,1])box(q,'#ffe9ac',s*1.86,.59,0,.13,.12,3.35,-.29);
         }
+        const marker=merge(q);
+        marker.name='Pista '+i+' · '+p.type;
+        markers.push({marker,i,p});world.add(marker);
       }
     }
     const line=object();
@@ -463,7 +467,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       '<small>'+Math.round(courses[route].length)+' m · '+['Verde · 1 rampa, sin troncos','Azul · galería de hielo y 2 rampas','Roja · 2 túneles y 3 rampas'][route]+
       (record?' · Récord '+(record/1000).toFixed(1)+' s':'')+'</small>'+
       '<div>'+buttons(['Coral','Turquesa','Violeta','Miel'],tint,'t')+'</div>'+
-      '<p>Gira con la palanca o A/D. Atrás frena. Las banderas dan impulso y las rampas te lanzan al pasar por el centro.'+(route?' Salta los troncos o esquívalos.':'')+'</p>'+
+      '<p>Gira con la palanca o A/D. Atrás frena. Cruza entre las dos banderas para ganar impulso y las rampas te lanzan al pasar por el centro.'+(route?' Salta los troncos o esquívalos.':'')+'</p>'+
       '<button data-snow="solo">Bajar · '+names[kind]+'</button>'+
       (friend?'<button data-snow="race">Invitar a '+friend.name+' a competir</button>'+
       (kind===2?'<button data-snow="duo">Compartir trineo</button>':''):'<small>Acérquense a la salida para competir o compartir un trineo.</small>'):'')+
@@ -671,7 +675,8 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     if(r.jump>0)w.pitch=clamp(w.pitch-.027*r.vy,-.7,.7);
     const alert=next&&next.d-r.d<max(10,r.v*1.45)&&next.type!=='gate';
     const hint=alert?(next.type==='jump'?'Rampa · centra el equipo':'Tronco · salta o esquiva'):
-      c.tunnels.some(z=>abs(r.d-z.mid)<z.half)?'Galería de hielo':r.gates+' puertas';
+      c.tunnels.some(z=>abs(r.d-z.mid)<z.half)?'Galería de hielo':
+      next?.type==='gate'&&next.d-r.d<76?'Puerta · '+Math.ceil(next.d-r.d)+' m':r.gates+' puertas';
     message(elapsed<0?'Salida en '+Math.ceil(-elapsed)+' · '+routes[w.route]:r.fall?'¡A la nieve!':
       Math.round(r.v*3.6)+' km/h · '+Math.ceil(c.length-r.d)+' m · '+hint);
   }
@@ -682,6 +687,13 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     if(!active){if(run)stop();finish=null;return}
     const t=now();
     for(const arch of galleries)arch.mesh.visible=distance(arch)<135;
+    const descent=run?.w.kind<3&&run.w.phase==='go'?run:null;
+    for(const {marker,i,p} of markers){
+      const delta=p.d-(descent?.d||0);
+      marker.visible=descent?i===descent.w.route&&(
+        p.type==='gate'?p===courses[i].gates[descent.taken]&&delta<76:delta>-5&&delta<62
+      ):p.type!=='gate'&&distance(p)<46;
+    }
     const isLift=w=>w?.kind===3&&w.phase==='go';
     chair.visible=!isLift(run?.w)&&!peers().some(p=>isLift(p.snow));
     if(chair.visible){
