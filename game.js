@@ -353,9 +353,13 @@
       s: 1,
       f: 900,
     },
+    nube:{n:'Nube',z:'Gata blanca',k:'gata',c:'#f6f2ed',p:'#ffffff',o:'#265876',l:'#dcc9bd',col:'#e68caa',s:.93,f:600},
+    moka:{n:'Moka',z:'Beagle café',k:'beagle',c:'#af6941',p:'#ffebce',o:'#382a27',l:'#583521',col:'#61c49a',s:1,f:450},
   };
   // Casa: cada objeto tiene su lugar fijo
+  const {wings:wingDefs,sizes:roomPieces,furniture}=globalThis.lagoLiving;
   const DECO = {
+    ...furniture,
     oso: {
       n: 'Oso de peluche',
       $: 0,
@@ -8018,7 +8022,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               const k = Math.hypot(o.x - pl.x, o.z - pl.z);
               if (k < 13 && (!tr || k < tr.k)) tr = { o, k };
             }
-        const bo = area === 'casa' && muHas('camita'),
+        const bo = area === 'casa' && (muHas('camita')||muHas('rascador')),
           bed = bo && pl.v < 0.3 ? [bo.x, HZ + bo.z] : null;
         if (tr && d < 6.5) {
           q2 = [tr.o.x, tr.o.z];
@@ -8071,7 +8075,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         g.position.set(pet.x, pet.y + hop + (bed && pet.idle > 0.1 ? 0.13 : 0), pet.z);
         g.rotation.set(0, pet.yaw, 0);
       }
-      pet.sleeping = area === 'casa' && muHas('camita') && pet.idle > 5 ? 1 : 0;
+      pet.sleeping = area === 'casa' && (muHas('camita')||muHas('rascador')) && pet.idle > 5 ? 1 : 0;
       posePaws(pet, u, t, sniffT > 22, F?.st === 'bite' || mode === 'show');
     }
     function posePaws(pet, u, t, sniff, alert) {
@@ -8209,7 +8213,42 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     // muebles, especies ni preferencias del anfitrión.
     let visit = null, pendingVisit = null;
     const visiting = () => (pendingVisit || visit)?.id || '';
-    const furnishing = () => visit?.house || S;
+    let wing='',waitingRefuge=null;
+    const communal=()=>visiting()==='refugio';
+    const residence=()=>visit?.house||S;
+    const furnishing=()=>residence().wings?.[wing]||residence();
+    const restricted=()=>!!wing||communal();
+    function changeRoom(key){
+      if(area!=='casa'||communal()||(key&&!residence().wings?.[key]))return;
+      wing=key;seat=seatAnchor=null;pl.v=0;
+      buildHome();
+      Object.assign(pl,{x:0,z:HZ+3.83,yaw:Math.PI});
+      cy=0;cp=.34;snap();if(pet)setPet(pet.id);
+      toast(wing?wingDefs[wing].name:'Sala principal');
+    }
+    function enterRefuge(house){
+      if(!house||!free()||busy||visiting()||tut||drill||sailing||boatOn||nad.on||fer.g||fer.ride||pir.du||!canGesture())return false;
+      pendingVisit={id:'refugio',house,back:area==='casa'?3:hereK()};
+      travel(3,null,pendingVisit);return true;
+    }
+    function syncRefuge(m){
+      const guest=pendingVisit||visit;
+      if(guest?.id!=='refugio'||m.house.rev<guest.house.rev)return;
+      if(ed?.sel){
+        if(!waitingRefuge||m.house.rev>=waitingRefuge.house.rev)waitingRefuge=m;
+        return;
+      }
+      waitingRefuge=null;guest.house=m.house;
+      if(guest===visit&&area==='casa'){
+        seat=seatAnchor=null;buildHome();
+        if(ed)edUI(1);
+        if(homeHit(pl.x,pl.z-HZ)){pl.x=0;pl.z=HZ+3.85;snap()}
+      }
+      if(m.text){if(ed)toast2(m.text);else toast(m.text)}
+    }
+    function flushRefuge(){
+      if(waitingRefuge&&!ed?.sel)syncRefuge(waitingRefuge);
+    }
     const muHas = (k) => (furnishing().mu || []).find((o) => o.k === k);
     const tanks=['acuario','grande'];
     const habitats=[
@@ -8233,7 +8272,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const mu = S.mu.filter((o) => o.k !== 'recuerdo' && Object.hasOwn(DECO, o.k)).slice(0, 96)
         .map((o) => [o.k, round(o.x), round(o.z), round(adiff(o.r, 0)), round(o.y || 0)]);
       const displays=Object.fromEntries(tanks.filter(k=>mu.some(([key])=>key===k)).map(k=>[k,exhibit(k,S)]));
-      return { a: S.lot.a, wall: S.wall, floor: S.floor, mu, aq: displays.grande?.ids||displays.acuario?.ids||[],tanks:displays };
+      const wings={};
+      for(const k of Object.keys(wingDefs)){
+        const w=S.wings?.[k];
+        if(w)wings[k]={wall:w.wall,floor:w.floor,mu:w.mu.map(o=>[o.k,round(o.x),round(o.z),round(adiff(o.r,0))])};
+      }
+      return { a: S.lot.a, wall: S.wall, floor: S.floor, mu, wings, aq: displays.grande?.ids||displays.acuario?.ids||[],tanks:displays };
     }
     function readVisit(data) {
       if (!data || !canBuild(data.a) || typeof data.wall !== 'string' || typeof data.floor !== 'string' ||
@@ -8250,7 +8294,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if (DECO[k].uno) unique.add(k);
         mu.push({ k, x, z, r, y });
       }
-      return { a: data.a, wall: data.wall, floor: data.floor, mu, aq: data.aq.slice(), tanks:data.tanks };
+      const wings={};
+      for(const k of Object.keys(wingDefs)){
+        const w=data.wings?.[k];
+        if(!w||!Array.isArray(w.mu)||w.mu.length>24||!Object.hasOwn(WALLS,w.wall)||!Object.hasOwn(FLOORS,w.floor))continue;
+        wings[k]={wall:w.wall,floor:w.floor,mu:w.mu.filter(row=>Array.isArray(row)&&row.length===4&&Object.hasOwn(roomPieces,row[0])&&row.slice(1).every(Number.isFinite)).map(([k,x,z,r])=>({k,x,z,r}))};
+      }
+      return { a: data.a, wings, wall: data.wall, floor: data.floor, mu, aq: data.aq.slice(), tanks:data.tanks };
     }
     function visitHome(id, snapshot) {
       if (typeof id !== 'string' || !id || id.length > 64 || visiting() || !free() ||
@@ -8267,6 +8317,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       // Una desconexión puede llegar mientras se está fundiendo la pantalla.
       pendingVisit = null;
       if (!visit || busy || sailing) return;
+      if(mode==='edit'&&communal()){if(ed.sel?.nuevo)drop(ed.sel.g);ed.sel=null;waitingRefuge=null;edEnd()}
       if (mode === 'foto') photoOff();
       if (panelOn && !$('panel').hidden) close();
       travel(visit.back, null, null, visit.atDoor ? visit.id : '');
@@ -8284,6 +8335,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (JSON.stringify(next) === JSON.stringify(guest.house)) return true;
       if(guest===visit)seat=null;
       guest.house = next;
+      if(wing&&!next.wings?.[wing])wing='';
       if (guest !== visit || area !== 'casa') return true;
       buildHome();
       // El anfitrión puede haber colocado un mueble justo donde estamos.
@@ -17732,11 +17784,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Jardín: las plantas guardan su lugar respecto a la casa y crecen solo mientras se juega */
     // $: semilla, v: lo que paga, m: minutos hasta dar, re: a cuánto vuelve después de cosechar
     const SEM = {
+      hibisco:{n:'Hibisco',p:'hibiscos',$:24,v:16,m:4,re:.5,f:1},
       margarita: { n: 'Margarita', p: 'margaritas', $: 5, v: 4, m: 2, re: 0.45, f: 1 },
       girasol: { n: 'Girasol', p: 'girasoles', $: 10, v: 8, m: 3, re: 0.4, f: 1 },
       tulipan: { n: 'Tulipán', p: 'tulipanes', $: 10, v: 8, m: 3, re: 0.4, f: 1 },
       lavanda: { n: 'Lavanda', p: 'ramos de lavanda', $: 14, v: 10, m: 3.5, re: 0.45, f: 1 },
       rosa: { n: 'Rosal', p: 'rosas', $: 28, v: 18, m: 5, re: 0.45, f: 1 },
+      arandano:{n:'Arándano',p:'arándanos',$:26,v:8,k:4,m:5,re:.48},
+      pimiento:{n:'Pimiento',p:'pimientos',$:18,v:13,k:2,m:4,re:.42},
       zanahoria: { n: 'Zanahoria', p: 'zanahorias', $: 8, v: 16, m: 2.5 },
       tomate: { n: 'Tomate', p: 'tomates', $: 20, v: 7, k: 2, m: 4, re: 0.5 },
       fresa: { n: 'Fresa', p: 'fresas', $: 22, v: 5, k: 3, m: 4, re: 0.5 },
@@ -17812,6 +17867,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         Y(0.02, 0.03, 0.2, G1, 0, 0.15);
         O(0.1, G1, 0.09, 0.27, 0, 0, 0, 0.5, 1.4, 0.35, 0.8);
         O(0.1, G, -0.09, 0.25, 0, 0, 0, -0.5, 1.4, 0.35, 0.8);
+      } else if(['hibisco','pimiento','arandano'].includes(k)){
+        for(let i=0;i<3;i++){
+          const x=(i-1)*.21,y=.72-.14*Math.abs(i-1),z=i===1?-.12:.1;
+          Y(.016,.035,y,G2,x,y/2,z);
+          for(const s of [-1,1])O(.095,s===1?G:G1,x+s*.08,y*.69,z,0,0,s*.51,1.46,.5,.93);
+          if(!f)continue;
+          if(k==='hibisco')flower(x,y,z,6,.165,'#e64769','#ffcf4b',.5);
+          if(k==='arandano')for(let j=0;j<6;j++)O(.055,j%2?'#5359b2':'#382e78',x+Math.sin(j*3)*.067,y-.05*(j%3),z+.066*Math.cos(j));
+          if(k==='pimiento'){
+            for(const a of [-1,1])O(.086,i===1?'#eba02a':'#df442d',x+a*.041,y-.139,z+.06,0,0,a*.07,.87,1.49,.95);
+            Y(.032,.061,.083,G,x,y,z+.06);
+          }
+        }
       } else if (k === 'margarita')
         for (const [x, z, h] of [
           [0, 0, 0.62],
@@ -18137,7 +18205,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           for (const q of garM) {
             const o = q.o,
               wet = o.w > 0;
-            if (rain) o.w = Math.max(o.w, 60);
+            if (rain||S.irrigation) o.w = Math.max(o.w, 60);
             if (o.g < 1) o.g = Math.min(1, o.g + (garT / (SEM[o.k].m * 60)) * (o.w > 0 ? 1 : 0.35));
             o.w = Math.max(0, o.w - garT);
             if (wet !== o.w > 0) ch = 1;
@@ -18377,7 +18445,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           Object.entries(SEM)
             .map(
               ([k, D]) =>
-                (k === 'zanahoria' ? '<h3>Para cosechar</h3>' : '') +
+                (k === 'arandano' ? '<h3>Para cosechar</h3>' : '') +
                 `<div class="row it"><img class="sm" alt="" src="${semIco(k)}"><div><b>${D.n}${S.seed[k] ? `: tienes ${S.seed[k]}` : ''}</b><small>${semTxt(k)}</small></div><button data-seed="${k}" ${S.coins < D.$ ? 'disabled' : ''}>1 por ${D.$}</button></div>`,
             )
             .join(''),
@@ -18583,6 +18651,78 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         B = (w, h, d, c, x = 0, y = 0, z = 0, ...q) => W.push(P(box(w, h, d), c, x, y, z, ...q)),
         Y = (a, b, h, c, x = 0, y = 0, z = 0, ...q) => W.push(P(cyl(a, b, h, 14), c, x, y, z, ...q)),
         O = (q, c, x = 0, y = 0, z = 0, ...e) => W.push(P(ball(q, 12), c, x, y, z, ...e));
+      const posts=(w,d,h)=>{for(const x of [-w,w])for(const z of [-d,d])B(.085,h,.085,w2,x,h/2,z)};
+      if(k==='banco'){
+        posts(.78,.27,.48);
+        for(let i=0;i<4;i++)B(1.86,.075,.16,wd,0,.45,-.28+.18*i);
+        for(const x of [-.78,.78])B(.08,.6,.08,w2,x,.7,-.32);
+        for(const y of [.68,.89])B(1.86,.17,.07,'#22716b',0,y,-.31);
+        for(const x of [-.45,.45])B(.77,.09,.61,'#f5bb5b',x,.53,.01);
+      }
+      if(k==='escritorio'||k==='merienda'){
+        const desk=k==='escritorio',y=desk?.79:.47;
+        posts(desk?.78:.53,.33,y);
+        B(desk?1.8:1.3,.1,.87,wd,0,y);
+        B(desk?1.77:1.27,.035,.85,'#ffd170',0,y-.06);
+        if(desk){
+          B(.74,.018,.47,'#fff5d2',-.07,.858,.06,0,-.18);
+          for(let i=0;i<4;i++)B(.4,.012,.015,'#2a706f',-.11,.874,-.05+i*.08,0,-.18);
+          for(let i=0;i<3;i++)B(.4,.09,.39,['#ce5841','#55927b','#d9af5b'][i],-.64,.89+i*.09,-.12);
+          Y(.13,.15,.065,w2,.59,.88,-.17);Y(.024,.024,.34,'#ad8849',.59,1.08,-.17);
+          Y(.12,.23,.22,'#ffde8a',.59,1.26,-.17);
+        }else{
+          O(.175,'#348a8a',0,.7,-.15);Y(.09,.11,.05,'#eeb451',0,.866,-.15);
+          Y(.052,.084,.21,'#348a8a',.17,.724,-.15,0,0,-.9);
+          for(const x of [-.37,.37]){
+            Y(.14,.115,.025,'#fff4d7',x,.535,.17);
+            Y(.094,.066,.135,'#e98962',x,.615,.17);Y(.08,.08,.009,'#8d4928',x,.686,.17);
+          }
+        }
+      }
+      if(k==='litera'){
+        posts(.72,1.26,2.26);
+        for(const y of [.32,1.51]){
+          B(1.5,.14,2.6,w2,0,y);B(1.4,.18,2.49,'#fff4d4',0,y+.16);
+          B(1.42,.2,1.74,'#37879c',0,y+.18,.33);B(1.43,.21,.16,'#ffc764',0,y+.18,-.36);
+          O(.32,'#fffefa',0,y+.3,-.88,0,0,0,1.66,.46,.85);
+        }
+        for(const x of [-.72,.72])B(.08,.14,2.5,wd,x,2.04);
+        for(const x of [-.31,.31])B(.07,1.93,.08,wd,x,.96,1.29);
+        for(let i=0;i<6;i++)B(.59,.066,.09,wd,0,.19+.31*i,1.29);
+      }
+      if(k==='caballete'){
+        for(const s of [-1,1])B(.074,1.96,.09,wd,s*.225,.94,0,.17,0,s*.21);
+        B(.08,1.63,.09,w2,0,.8,-.19,.24);
+        B(1.07,.97,.09,'#fff3d3',0,1.14,.15);
+        B(.94,.81,.025,'#a0dcee',0,1.14,.211);O(.125,'#ffcb51',.24,1.36,.241,0,0,0,1,1,.15);
+        for(const x of [-.24,.09])W.push(P(cone(.23,.44,4),x<0?'#28757b':'#67a56b',x,1.12,.236,0,0,0,1,1,.06));
+        B(.94,.25,.024,'#357bb4',0,.861,.26);B(1.1,.08,.21,w2,0,.62,.15);
+      }
+      if(k==='helechos'){
+        B(1.5,.42,.64,'#bf6847',0,.25);B(1.58,.09,.71,'#eeae78',0,.46);
+        B(1.45,.04,.58,'#654537',0,.51);
+        for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++)
+          O(.15,j?'#3e955d':'#8abc50',i*.27,.75+Math.cos(i+j)*.07,j*.14,j*.46,0,i*-.16+j*.36,.52,2.15,.52);
+      }
+      if(k==='rascador'){
+        Y(.53,.54,.1,'#248681',0,.07);
+        for(const x of [-.25,.25]){
+          const h=x<0?.69:1.28;
+          Y(.1,.1,h,'#e4bb7e',x,h*.5+.12);
+          for(let j=0;j<h*7;j++)Y(.107,.107,.025,'#c98c52',x,.18+j*.14);
+          Y(.34,.32,.11,'#fcbb63',x,h+.11);Y(.3,.32,.07,'#ffecba',x,h+.2);
+        }
+        Y(.012,.012,.34,w2,.25,1.16,.23);O(.082,'#d45348',.25,.97,.23);
+      }
+      if(k==='globo'){
+        Y(.38,.41,.11,w2,0,.06);Y(.06,.1,.63,wd,0,.37);
+        O(.403,'#377fa5',0,1.03);
+        W.push(P(new T.TorusGeometry(.445,.025,6,24),'#e3a641',0,1.03,0,0,.68,.3));
+        for(let i=0;i<7;i++){
+          const a=i*2.4,y=.21*Math.sin(i*1.7),d=Math.sqrt(.4**2-y*y);
+          O(.135,'#89b957',d*Math.sin(a),1.03+y,d*Math.cos(a),-Math.asin(y/.4),a,0,.8,1.18,.21);
+        }
+      }
       if (k === 'cama') {
         B(2, 0.42, 2.9, wd, 0, 0.25);
         B(1.9, 0.3, 2.75, '#fff6dc', 0, 0.55);
@@ -19265,7 +19405,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return cv.toDataURL();
     }
     function decorar() {
-      if (visiting()) return;
+      if (visiting()&&!communal()) return;
       mode = 'edit';
       ed = { sel: null, cy: 0, cp: 0.92, z: 1, tab: 'todo' };
       pl.v = 0;
@@ -19277,7 +19417,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function edEnd() {
       cam.clearViewOffset();
-      edDrop();
+      edDrop();flushRefuge();
       clearTimeout(t2);
       edPts.clear();
       edD = null;
@@ -19309,7 +19449,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const D = DECO[o.k];
       if (D.p) {
         if (Math.abs(o.r) < 0.1 ? Math.abs(o.x) + D.w / 2 > 5.45 : Math.abs(o.z) + D.w / 2 > 4.45) return 1;
-        return S.mu.some(
+        return furnishing().mu.some(
           (q) =>
             q !== original &&
             DECO[q.k].p &&
@@ -19322,7 +19462,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (a[0] < -5.5 || a[2] > 5.5 || a[1] < -4.5 || a[3] > 4.5) return 1;
       if (D.f) return 0;
       if (a[3] > 3.35 && a[0] < 1 && a[2] > -1) return 1;
-      return S.mu.some((q) => {
+      return furnishing().mu.some((q) => {
         if (q === original || DECO[q.k].p || DECO[q.k].f) return 0;
         const b = muRect(q);
         return a[0] < b[2] - 0.04 && a[2] > b[0] + 0.04 && a[1] < b[3] - 0.04 && a[3] > b[1] + 0.04;
@@ -19348,10 +19488,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function edNew(k) {
       edDrop();
       const D = DECO[k];
+      if(restricted()&&!Object.hasOwn(roomPieces,k))return;
       if (D.si && !D.si()) return toast2(D.no);
       if (D.uno && muHas(k)) return edPick(hItems.find((q) => q.o.k === k));
       const o = D.p ? { k, x: 0, z: -4.4, r: 0, y: 2.2 } : { k, x: 0, z: 0.5, r: 0 },
-        own = S.inv[k] > 0 || D.$ === 0;
+        own = communal()||S.inv[k] > 0 || D.$ === 0;
       edClamp(o);
       // busca el primer hueco libre
       if (muBad(o))
@@ -19397,6 +19538,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         drop(e.g);
         return;
       }
+      if(communal()){
+        if(valid&&['x','z','r'].some(k=>e.o[k]!==e.q.o[k]))friends.refuge({op:'move',...e.o});
+        putMu(e.g,e.q.o);
+        return;
+      }
       if (valid) Object.assign(e.q.o, e.o);
       putMu(e.g, e.q.o);
       reSol();
@@ -19422,11 +19568,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!e || !e.nuevo) return;
       if (muBad(e.o)) return toast2('Ahí no cabe: muévelo hasta que se vea verde');
       const D = DECO[e.o.k];
+      if(communal()){
+        friends.refuge({op:'add',...e.o});drop(e.g);ed.sel=null;hl.visible=false;edUI();return;
+      }
+      if(furnishing().mu.length>=(wing?24:96))return toast2('Guarda un mueble antes de colocar otro');
       if (e.nuevo === 1) {
         if (S.coins < D.$) return toast2('Te faltan ' + (D.$ - S.coins) + ' monedas');
         S.coins -= D.$;
       } else if (D.$) S.inv[e.o.k]--;
-      S.mu.push(e.o);
+      furnishing().mu.push(e.o);
       drop(e.g);
       ed.sel = null;
       hl.visible = false;
@@ -19439,7 +19589,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function edStore() {
       const e = ed.sel;
       if (!e || e.nuevo) return;
-      S.mu = S.mu.filter((o) => o !== e.q.o);
+      if(communal()){
+        friends.refuge({op:'remove',id:e.o.id,rev:e.o.rev});putMu(e.g,e.q.o);
+        ed.sel=null;hl.visible=false;edUI();return;
+      }
+      furnishing().mu = furnishing().mu.filter((o) => o !== e.q.o);
       if (DECO[e.o.k].$) S.inv[e.o.k] = (S.inv[e.o.k] || 0) + 1;
       ed.sel = null;
       hl.visible = false;
@@ -19457,21 +19611,22 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function edUI(full) {
       const e = ed.sel,
         D = e && DECO[e.o.k];
-      $('edCoins').textContent = S.coins + ' monedas';
+      $('edCoins').textContent = communal()?'Refugio · '+furnishing().mu.length+'/48':(wing?wingDefs[wing].name+' · ':'')+S.coins+' monedas';
       $('edMsg').textContent = e
         ? `${D.n}${e.nuevo === 1 ? `, ${D.$} monedas` : ''}. ${D.p ? 'Arrástralo por la pared.' : 'Arrástralo para moverlo.'}`
         : 'Toca un mueble para moverlo, o escoge uno abajo para probarlo.';
       $('edActs').innerHTML = e
-        ? `<button data-ed="giro">${D.p ? 'Otra pared' : 'Girar'}</button>${e.nuevo ? `<button data-ed="ok" class="go">${e.nuevo === 1 ? 'Comprar: ' + D.$ : 'Colocar'}</button><button data-ed="no">Cancelar</button>` : '<button data-ed="guardar">Guardar</button><button data-ed="listo" class="go">Dejar aquí</button>'}`
+        ? `<button data-ed="giro">${D.p ? 'Otra pared' : 'Girar'}</button>${e.nuevo ? `<button data-ed="ok" class="go">${e.nuevo === 1 ? 'Comprar: ' + D.$ : 'Colocar'}</button><button data-ed="no">Cancelar</button>` : '<button data-ed="guardar">'+(communal()?'Retirar':'Guardar')+'</button><button data-ed="listo" class="go">Dejar aquí</button>'}`
         : `<button data-ed="piso">Piso</button><button data-ed="pared">Pared</button><button data-ed="salir" class="go">Terminar</button>`;
       if (full) {
         const y = $('edCat').scrollLeft;
         $('edCat').innerHTML = Object.entries(DECO)
+          .filter(([k])=>!restricted()||Object.hasOwn(roomPieces,k))
           .sort((a, b) => (S.inv[b[0]] || 0) - (S.inv[a[0]] || 0))
           .map(([k, o]) => {
             const lk = o.si && !o.si(),
               en = o.uno && muHas(k);
-            return `<button data-mu="${k}" class="${lk ? 'lk' : ''}"><img alt="" src="${thumb(k)}"><b>${o.n}</b><span>${lk ? o.no : en ? 'En casa' : S.inv[k] > 0 ? `Guardado: ${S.inv[k]}` : o.$ ? o.$ + ' monedas' : 'Gratis'}</span></button>`;
+            return `<button data-mu="${k}" class="${lk ? 'lk' : ''}"><img alt="" src="${thumb(k)}"><b>${o.n}</b><span>${lk ? o.no : en ? 'En casa' : communal()?'Compartido':S.inv[k] > 0 ? `Guardado: ${S.inv[k]}` : o.$ ? o.$ + ' monedas' : 'Gratis'}</span></button>`;
           })
           .join('');
         $('edCat').scrollLeft = y;
@@ -19686,12 +19841,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (k === 'guardar') edStore();
       if (k === 'salir') edEnd();
       if (k === 'piso') {
-        S.floor = nextK(FLOORS, S.floor);
+        const room=furnishing();
+        if(communal())return friends.refuge({op:'floor',before:room.floor,value:nextK(FLOORS,room.floor)});
+        room.floor = nextK(FLOORS, room.floor);
         buildShell();
         save();
       }
       if (k === 'pared') {
-        S.wall = nextK(WALLS, S.wall);
+        const room=furnishing();
+        if(communal())return friends.refuge({op:'wall',before:room.wall,value:nextK(WALLS,room.wall)});
+        room.wall = nextK(WALLS, room.wall);
         buildShell();
         save();
       }
@@ -21631,12 +21790,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function chairAction(){
       if(pl.v>=.3)return null;
-      const chair=furnishing().mu.find(o=>['sillon','butaca','silla'].includes(o.k)&&
+      const chair=furnishing().mu.find(o=>['sillon','butaca','silla','banco'].includes(o.k)&&
         Math.hypot(pl.x-o.x-Math.sin(o.r)*.9,pl.z-HZ-o.z-Math.cos(o.r)*.9)<1.05);
       if(!chair)return null;
       const x=chair.x+.13*Math.sin(chair.r),z=HZ+chair.z+.13*Math.cos(chair.r);
-      const offsets=chair.k==='sillon'?[-.48,.48]:[0];
-      const taken=friends.roster().filter(p=>p.area==='casa'&&p.act===6&&(p.inside||p.id)===(visiting()||friends.self()));
+      const offsets=['sillon','banco'].includes(chair.k)?[-.48,.48]:[0];
+      const taken=friends.roster().filter(p=>p.area==='casa'&&p.act===6&&(p.inside||p.id)===friends.locationId());
       const spots=offsets.map(d=>({x:x+Math.cos(chair.r)*d,z:z-Math.sin(chair.r)*d}));
       const spot=spots.find(q=>taken.every(p=>Math.hypot(q.x-p.x,q.z-p.z)>.68));
       if(spot)return {l:'Sentarse',f:()=>{seat={...spot,r:chair.r,y:chair.k==='silla'?.02:.13}}};
@@ -21677,6 +21836,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (area === 'casa') {
         A = B = null;
         if (panelOn || busy || mode !== 'play') return;
+        if(wing&&pl.z>HZ+3.1){A={l:'Sala principal',f:()=>changeRoom('')};B=visit?null:{l:'Decorar',f:decorar};return}
+        if(communal()){
+          A=chairAction()||{l:'Salir del refugio',f:exitVisit};B={l:'Decorar juntos',f:decorar};return;
+        }
         if (visit) {
           A = { l: 'Salir de visita', f: exitVisit };
           B=chairAction();
@@ -21686,8 +21849,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         else {
           const q=tanks.map(muHas).find(v=>v&&Math.hypot(pl.x-v.x-Math.sin(v.r)*1.2,pl.z-HZ-v.z-Math.cos(v.r)*1.2)<1.9);
           if(q)A={l:'Ver acuario',f:()=>acuario(q.k)};
-          else if (S.mu.some((o) => {
-            if (o.k !== 'cama') return false;
+          else if (furnishing().mu.some((o) => {
+            if (!['cama','litera'].includes(o.k)) return false;
             const dx = pl.x - o.x, dz = pl.z - HZ - o.z;
             return Math.abs(dx * Math.cos(o.r) - dz * Math.sin(o.r)) < 2.04 &&
               Math.abs(dx * Math.sin(o.r) + dz * Math.cos(o.r)) < 2.45;
@@ -21750,6 +21913,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               heart = 1.3;
               hrt.position.set(pet.x, pet.g.position.y + 1.15, pet.z);
               pet.affection = 1.6;
+              bondPet();
               petVoice(1);
               say(
                 PETS[pet.id].n,
@@ -22020,7 +22184,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let lakeB = null;
     function leaveArea() {
       if(passage)leavePassenger(true);
-      visit = null;
+      visit = null;wing='';waitingRefuge=null;
       seat=null;
       seatAnchor=null;
       localRig.sit=0;
@@ -22117,7 +22281,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           'Isla del Lago',
           'Isla Nevada',
           'Puerto Marea',
-          visit ? 'De visita · Solo puedes mirar' : 'Tu casa',
+          communal()?'Refugio · Decoren juntos con F':visit ? 'De visita · Solo puedes mirar' : 'Tu casa',
           'Cabaña en venta',
           '',
           'Mar Abierto, a bordo de La Brava',
@@ -22262,12 +22426,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const chartColors = ['#fdcc51', '#ff829e'];
     function samePlace(p) {
       return p.act !== 5 && p.area === area &&
-        (area !== 'casa' || (p.inside || p.id) === (visiting() || friends.self()));
+        (area !== 'casa' || (p.inside || p.id) === friends.locationId());
     }
     function chartPosition(p) {
       if (p.act === 5) return null;
       if (p.area !== 'casa') return p;
-      const owner = p.inside || p.id;
+      const owner = (p.inside || p.id).split('/')[0];
       const L = owner === friends.self() ? S.lot : neighborHouses.find(q => q.id === owner)?.L;
       return L && { area: L.a, x: L.x, z: L.z };
     }
@@ -22344,7 +22508,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (samePlace(p) || p.act === 5) close();
       else if (target) sail(target.k);
       else if (p.area === 'casa') {
-        const owner = p.inside || p.id;
+        const owner = (p.inside || p.id).split('/')[0];
+        if(owner==='refugio'){close();return toast('Entra al refugio desde Amigos')}
         if (owner === friends.self() && S.home) sail(3);
         else {
           close();
@@ -23586,6 +23751,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       questMarks();
       treasStep();
       petStep(dt);
+      if(pet?.until>U.time.value&&pet.g.visible&&!still){
+        const u=clamp(1-(pet.until-U.time.value)/1.6);
+        if(pet.trick==='spin')pet.g.rotation.y+=sm(u)*TAU;
+        pet.g.position.y+=.28*Math.abs(Math.sin(2*Math.PI*u));
+      }
       homeStep();
       obraStep(dt);
       garStep(dt);
@@ -23805,6 +23975,112 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             <small>Mejor marca · ${Number(r?.best)||0} ${unit}</small></div><strong>${Number(r?.wins)||0} 🏆</strong></article>`;
         }).join('')+'</details>';
     }
+    const skill=id=>Math.min(6,Math.max(0,Number(S.training?.[id]?.xp)||0));
+    function bondPet(){
+      if(!pet)return false;
+      const book=S.training??={},record=book[pet.id]??={xp:0},now=Date.now();
+      if(now-(record.at||0)<15000||skill(pet.id)>=6)return false;
+      record.at=now;record.xp=skill(pet.id)+1;save();return true;
+    }
+    const roomArt=(k)=>{
+      const colors={main:['#e9ab50','#28767d'],dormitorio:['#f8b6a3','#795693'],estudio:['#75c3d6','#955939'],invernadero:['#b4d76c','#286950']};
+      const [wall,roof]=colors[k];
+      const detail={
+        main:'<path fill="#fff1c8" d="M43 48h19v26H43z"/><path fill="#28767d" d="M24 45h12v13H24zm44 0h12v13H68z"/>',
+        dormitorio:'<path d="M24 69V43m56 26V48M24 60h56" fill="none" stroke="#753c4d" stroke-width="5"/><rect x="27" y="49" width="51" height="10" rx="4" fill="#fff7db"/><rect x="42" y="47" width="36" height="13" rx="4" fill="#795693"/>',
+        estudio:'<rect x="29" y="38" width="46" height="26" rx="2" fill="#fffae5"/><circle cx="62" cy="45" r="5" fill="#ed9a4b"/><path d="m32 61 13-16 10 11 7-6 10 11" fill="#318578"/><path d="M42 64l-4 10m24-10 4 10" stroke="#754536" stroke-width="4"/>',
+        invernadero:'<path fill="#2e7353" d="M50 58Q23 56 26 34Q49 33 50 58M52 59Q49 34 78 37Q79 58 52 59"/><path fill="#c86c42" d="M35 57h34l-5 16H40Z"/><circle cx="52" cy="35" r="8" fill="#ff6863"/>'
+      };
+      return `<svg viewBox="0 0 104 86" aria-hidden="true"><ellipse cx="52" cy="75" rx="48" ry="6" fill="#114747" opacity=".15"/><path d="M14 34 52 10 90 34V74H14Z" fill="${wall}"/><path d="M8 37 52 8 96 37" fill="none" stroke="${roof}" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>${detail[k]}</svg>`;
+    };
+    function life(tab='rooms',message=''){
+      view='life';
+      const rooms=residence(),read=!!visit;
+      const btn=(k,label,disabled=false)=>`<button data-life="${k}" ${disabled?'disabled':''}>${label}</button>`;
+      const guide={dormitorio:'Litera, mesita y cama para tu mascota.',estudio:'Escritorio, caballete, silla y globo.',invernadero:'Dos jardineras, banco y palmita.'};
+      let html='';
+      if(tab==='rooms'){
+        if(communal())html='<h3>Refugio de la sala</h3><p>Los muebles se guardan en la sala. Todos los miembros pueden colocar, mover y retirar objetos.</p>'+btn('decorate','Decorar juntos')+btn('leave','Salir del refugio');
+        else if(!read&&!S.home)html='<h3>Tu primera casa</h3><p>Elige un terreno y construye tu casa para añadir habitaciones. También puedes decorar el refugio gratuito en Amigos.</p>'+btn('map','Abrir mapa');
+        else{
+          html='<p>'+(read?'Puedes recorrer las habitaciones de esta casa. Solo su dueño puede decorarlas.':'Cada ampliación incluye sus muebles y admite hasta 24 piezas. Los objetos guardados se pueden usar en otras habitaciones.')+'</p>';
+          for(const k of ['main',...Object.keys(wingDefs)]){
+            const spec=wingDefs[k],available=k==='main'||rooms.wings?.[k],here=area==='casa'&&(wing||'main')===k;
+            if(read&&!available)continue;
+            const action=here?(read?'<strong>Estás aquí</strong>':btn('decorate','Decorar')):available?btn('go-'+k,'Entrar'):btn('buy-'+k,'Ampliar · '+spec.cost,S.coins<spec.cost);
+            html+=`<article>${roomArt(k)}<div><b>${spec?.name||'Sala principal'}</b><small>${available?(here?'Estás aquí · ':'')+(k==='main'?rooms.mu:rooms.wings[k].mu).length+' muebles':guide[k]}</small>${action}</div></article>`;
+          }
+          if(area==='casa')html+=btn('leave',read?'Salir de visita':'Salir de casa');
+        }
+      }else if(tab==='garden'){
+        const growing=S.gar.filter(o=>o.g<1);
+        html=`<h3>Jardín · ${S.gar.length}/${GMAX}</h3><p>${S.gar.length-growing.length} listas para recoger · ${growing.filter(o=>!o.w).length} necesitan agua</p>`;
+        html+=btn('seeds','Semillas de Jacinta');
+        if(!S.home)html+='<p>Construye tu casa para sembrar a su alrededor.</p>';
+        else{
+          html+='<p>El riego automático mantiene húmedas tus plantas mientras juegas. Se conserva al mudar la casa.</p>';
+          html+=S.irrigation?'<strong>Riego automático activo</strong>':btn('water','Instalar riego · 240',S.coins<240);
+          for(const [key,d] of Object.entries(SEM)){
+            const rows=S.gar.filter(o=>o.k===key);
+            if(!rows.length&&!S.seed[key])continue;
+            const growth=rows.length?Math.floor(100*rows.reduce((n,o)=>n+o.g,0)/rows.length):0;
+            html+=`<article><img alt="" src="${semIco(key)}"><div><b>${d.n}</b><small>${S.seed[key]||0} semillas · ${rows.length} plantas · ${rows.filter(o=>o.g>=1).length} listas</small>${rows.length?'<progress aria-label="Crecimiento medio" value="'+growth+'" max="100"></progress>':''}${S.seed[key]?btn('sow-'+key,S.ssel===key?'Seleccionada':'Elegir para sembrar',S.ssel===key):''}</div></article>`;
+          }
+        }
+      }else{
+        if(pet){
+          const xp=skill(pet.id),name=PETS[pet.id].n;
+          html=`<article>${petAvatar(pet.id,PETS[pet.id])}<div><b>${name} · Nivel ${xp>=6?3:xp>=2?2:1}</b><small>Confianza · ${xp}/6</small><progress aria-label="Confianza" max="6" value="${xp}"></progress></div></article>`;
+          html+='<p>Acaricia a tu mascota o juega con ella para ganar confianza cada 15 segundos. Con 2 puntos aprende a girar y con 6 encuentra semillas una vez al día.</p>';
+          html+=btn('play','Jugar')+btn('spin','Dar una vuelta',xp<2)+btn('find',S.seedDay===dstr()?'Semillas encontradas hoy':'Buscar semillas',xp<6||S.seedDay===dstr());
+        }
+        html+='<h3>Elige compañía</h3><div class="companions">'+Object.entries(PETS).map(([k,v])=>`<button data-life="pet-${k}" aria-pressed="${S.pet===k}">${petAvatar(k,v)}${v.n}</button>`).join('')+'</div>';
+        if(pet)html+=btn('pet-','Dejar en casa');
+      }
+      open(hd2('Hogar')+`<section id="living"><nav>${[['rooms','Casa'],['garden','Jardín'],['pets','Mascotas']].map(([k,v])=>`<button data-life="${k}" aria-pressed="${tab===k}">${v}</button>`).join('')}</nav><p role="status">${message||S.coins+' monedas'}</p>${html}</section>`);
+    }
+    $('bLife').onclick=()=>{if(free()&&!panelOn&&!drill&&!fer.g&&!fer.ride&&!pir.du)life()};
+    function lifeAction(key){
+      if(view!=='life')return;
+      if(['rooms','garden','pets'].includes(key))return life(key);
+      const [op,k]=key.split('-');
+      if(op==='map'){close();return mapa()}
+      if(op==='seeds')return semShop();
+      if(op==='water'&&S.home&&!S.irrigation&&S.coins>=240){
+        S.coins-=240;S.irrigation=true;
+        for(const o of S.gar)o.w=Math.max(o.w,60);
+        garSoil();save();return life('garden','Riego instalado');
+      }
+      if(op==='sow'&&S.seed[k]>0){S.ssel=k;save();return life('garden','Acércate a tu terreno y pulsa Sembrar')}
+      if(op==='pet'&&(!k||Object.hasOwn(PETS,k))){setPet(k);save();return life('pets')}
+      if(op==='find'&&pet&&skill(pet.id)>=6&&S.seedDay!==dstr()){
+        S.seedDay=dstr();
+        for(const seed of ['arandano','pimiento','hibisco'])S.seed[seed]=(S.seed[seed]||0)+1;
+        save();return life('pets','¡Encontraste una semilla de arándano, pimiento e hibisco!');
+      }
+      if(pet&&(op==='play'||op==='spin'&&skill(pet.id)>=2)){
+        if(nad.on||boatOn)return life('pets','Vuelve a tierra para jugar');
+        close();pet.affection=1.6;petVoice(1);
+        pet.trick=op==='spin'?'spin':'play';pet.until=U.time.value+1.6;
+        const gained=bondPet();
+        return toast(PETS[pet.id].n+(gained?' · +1 de confianza':' · ¡Qué alegría!'));
+      }
+      if(op==='leave'&&area==='casa'){close();return travel(5)}
+      if(op==='decorate'&&area==='casa'&&(!visit||communal())){close();return decorar()}
+      if(op==='buy'&&!visit&&S.home&&Object.hasOwn(wingDefs,k)&&!S.wings?.[k]){
+        const w=wingDefs[k];if(S.coins<w.cost)return;
+        S.coins-=w.cost;
+        (S.wings??={})[k]={floor:w.floor,wall:w.wall,mu:w.items.map(([k,x,z])=>({k,x,z,r:0}))};
+        save();return life('rooms',w.name+' disponible · '+S.coins+' monedas');
+      }
+      if(op==='go'&&!communal()&&(S.home||visit)&&(k==='main'||residence().wings?.[k])){
+        if(boatOn||nad.on||sailing||viaje||passage)return life('rooms','Vuelve a tierra para entrar');
+        close();const target=k==='main'?'':k;
+        if(area==='casa')changeRoom(target);
+        else travel(3,()=>changeRoom(target));
+      }
+    }
+
     function fishingGuide(){
       const added=FISH.filter(f=>f.bait),caught=added.filter(f=>S.album[f.id]).length;
       return `<details id="fishGuide"><summary>Guía de las mareas · ${caught}/12</summary>
@@ -24215,6 +24491,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if(d.life)return lifeAction(d.life);
       if ('duoCam' in d) {
         S.duoCam = !S.duoCam;
         b.setAttribute('aria-pressed', String(S.duoCam));
@@ -25245,6 +25522,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       spatial:()=>prefs.value('spatial'),hearing:prefs.speech,
       poleState:()=>[activeRod(),rod.visible?(rod.parent===aR?2:1):0,
         Math.round(clamp(bend,-1,3)*20),upgraded(2)?1:0],
+      wing:()=>wing,enterRefuge,syncRefuge,
       tours,roomIdentity:app.roomIdentity,photos:()=>FOTOS,
       myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,stopNet,netUpdate,
       canGesture,
@@ -25443,6 +25721,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     watchDensity();
     size();
     function tick(dt) {
+      flushRefuge();
       friends.follow(dt);
       U.time.value += dt;
       tours.landmark(area,U.time.value);

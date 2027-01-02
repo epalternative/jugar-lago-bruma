@@ -79,6 +79,9 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       <button type="button" data-section="challenges">Retos</button>
       <button type="button" data-section="shareRoom">Invitar</button>
     </nav><p id="roomHelp" hidden></p><ul id="roomList"></ul>
+    <section id="refugeAccess" hidden><b>Refugio de la sala</b>
+    <p>Todos los que entren con el código pueden decorar juntos. Los muebles son gratuitos y se quedan en esta sala.</p>
+    <button type="button" id="enterRefuge">Entrar al refugio</button></section>
     <section id="social" hidden>
       <div class="roomBar"><strong>Chat de la sala</strong><label><input id="silentRoom" type="checkbox"> Silenciar</label></div>
       <div id="roomChat" role="log" aria-label="Mensajes"></div>
@@ -232,6 +235,8 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     v.needsUpdate=true;
   }
   const participant=()=>match?.players.find(p=>p.id===me && !p.out);
+  const locationId=()=>(visiting()||me)+(world.wing()?'/'+world.wing():'');
+  $('enterRefuge').onclick=()=>{if(ready&&!visiting()&&playing())post({type:'refuge',op:'enter'})};
   const playing=()=>$('title').hidden;
   const kind=m=>names[m.kind];
   function scores(m) {
@@ -518,6 +523,12 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='refuge'){
+      if(m.enter&&dialog.open&&!visiting()&&playing()){
+        closeForDance(()=>{if(ready&&!world.enterRefuge(m.house))toast('Termina tu actividad para entrar al refugio')});
+      }else if(!m.enter)world.syncRefuge(m);
+      return;
+    }
     if(bonds.receive(m))return;
     if(m.type==='lanterns')return lights.receive(m);
     if(journal.receive(m))return;
@@ -674,6 +685,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       bonds.card(item,id);
       $('roomList').append(item);
     }
+    $('refugeAccess').hidden=!ready||!playing()||!!visiting();
     bonds.draw();
     $('leaveRoom').hidden = !code;
     $('roomAccess').hidden=!code;
@@ -973,7 +985,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       post({type:'clock'});
     }
     if(active && match.start<=now+offset)post({type:'input',key:active,...arenaInput()});
-    const text=JSON.stringify({type:'move',data,pole:world.poleState(),appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,house:hasHome()});
+    const text=JSON.stringify({type:'move',data,pole:world.poleState(),appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,wing:world.wing(),house:hasHome()});
     if(text!==last || now-sent>20000) {
       socket.send(text);
       last=text; sent=now;
@@ -981,7 +993,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   const point=new T.Vector3();
   function step(dt,area,mode) {
-    if(visiting() && !peers.has(visiting()) && !journal.house(visiting())) exitVisit();
+    if(visiting() && visiting()!=='refugio' && !peers.has(visiting()) && !journal.house(visiting())) exitVisit();
     if (!ready) return;
     if(match) {
       updateBoard();
@@ -998,7 +1010,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     journal.tick();
     if(performance.now()>=nextVoice){
       nextVoice=performance.now()+100;
-      voice.step([...peers].filter(([,p])=>p.social && p.g.visible && p.data[0]===area && (area!=='casa'||(visiting()||me)===(p.inside||p.id)))
+      voice.step([...peers].filter(([,p])=>p.social && p.g.visible && p.data[0]===area && (area!=='casa'||locationId()===(p.inside||p.id)))
         .map(([id,p])=>{
           const v=cam.matrixWorld.elements,here=loc(),distance=here.distanceTo(p.target);
           const pan=Math.max(-.86,Math.min(.86,((p.target.x-here.x)*v[0]+(p.target.z-here.z)*v[2])/Math.max(2,distance)));
@@ -1009,7 +1021,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     cam.updateMatrixWorld();
     for (const [id,p] of peers) {
       const {g,data,label}=p, act=data[5];
-      const visible=area===data[0] && (area!=='casa' || (visiting()||me)===(p.inside||id)) && mode!=='title' && mode!=='viaje' && act!==5;
+      const visible=area===data[0] && (area!=='casa' || locationId()===(p.inside||id)) && mode!=='title' && mode!=='viaje' && act!==5;
       g.visible=visible;
       p.boat.visible=visible && act===2 && !p.pass;
       if(!visible)world.poseFriend(g,id,p.appearance,dt,false,act);
@@ -1055,6 +1067,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
   return {step,sharePhoto:journal.share,action:arenaAction,quitArena,openPairs,pairSend:post,
+    locationId,refuge:msg=>post({type:'refuge',...msg}),
     now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),

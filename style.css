@@ -2444,3 +2444,18 @@ body:has(#bondStop:not([hidden])) #lightAction{display:none}
 #rooms #challenges .roomBar {flex-wrap:wrap}
 #rooms #challenges :is(#tallasRoom,#variedadRoom) {background:#f8d47e;color:#143c42}
 #rooms #challenges :is(#tallasRoom,#variedadRoom):disabled {opacity:.6}
+
+#living nav,#living .companions,#sheet .sw.av:has([data-pet]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#sheet .sw.av:has([data-pet]){grid-template-columns:repeat(5,minmax(0,1fr))}
+#living button,#refugeAccess button{border:0;border-radius:15px;background:#15525c;color:white;font-weight:750;padding:10px 12px;min-height:42px;margin:3px;max-width:100%}
+#living :is(nav,.companions) button{margin:0;padding:8px 2px;min-width:0;font-size:14px}
+#living button[aria-pressed=true],#refugeAccess button{background:#ffd166;color:#143e43}
+#living button:disabled{opacity:.58}
+#living article,#refugeAccess{border-radius:20px;margin:10px 0;padding:12px;background:#e0f2e9;color:#10494f}
+#living article{display:grid;grid-template-columns:clamp(64px,21vw,98px) minmax(0,1fr);align-items:center;gap:12px;text-align:left}
+#living article :is(img,svg){width:100%;height:auto}
+#living small,#living progress{display:block;margin:5px 0;max-width:100%;accent-color:#21796e}
+#living .companions :is(img,svg){display:block;margin:auto;width:52px;height:52px}
+#living [role=status]{font-weight:bold;margin:10px 0}
+#refugeAccess p{margin:6px 0;font-size:14px}
+@media(max-width:520px){#edCoins{font-size:12px;max-width:32vw}}
