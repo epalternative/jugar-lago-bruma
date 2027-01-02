@@ -1,12 +1,13 @@
 // Luz de Aurora. La galería usa las coordenadas compartidas de Nevada.
 globalThis.luzAurora=(()=>{
   const X=3000,Z=-850,pi=Math.PI,tau=2*pi,{sin,cos,hypot}=Math;
-  const inside=(x,z)=>Math.abs(x-X)<185&&Math.abs(z-Z)<185;
+  const inside=(x,z)=>nevada41.deep(x,z)||Math.abs(x-X)<185&&Math.abs(z-Z)<185;
   const shore=(x,z)=>hypot(x,z*.91)-29+sin(x*.26)*1.2+sin(z*.44)*.6;
   const radius=a=>74+4*sin(5*a)+3*cos(8*a);
   const floor=(x,z)=>8+Math.max(0,-z-33)*.2+Math.max(0,Math.abs(x)-31)*.14+
     Math.min(1,Math.abs(x)*.12)*(.32*sin(x*.25+z*.13)+.26*sin(z*.36));
   function walk(x,z){
+    if(nevada41.deep(x,z))return nevada41.walk(x,z);
     x-=X;z-=Z;
     return hypot(x,z)<radius(Math.atan2(z,x))-4&&(Math.abs(x)<2.23||shore(x,z)>1);
   }
@@ -14,7 +15,7 @@ globalThis.luzAurora=(()=>{
     [0,61,'Arco de salida'],[-48,6,'Jardín de escarcha'],[49,-7,'Cascada de las voces'],
     [0,-56,'Observatorio'],[-43,-42,'Bitácora perdida'],[41,39,'Nido de estrellas']
   ];
-  function create({T,scene,pl,solids,blocked,state,onP,iceH,ENTRY,save,tone,say,warp,cam,still,brush}){
+  function create({T,scene,pl,solids,blocked,state,onP,iceH,ENTRY,save,tone,say,warp,cam,still,brush,look,enterGuide}){
     const door=onP(-1.7,17),post={x:ENTRY.x-5,z:ENTRY.z-3};
     let seed=9123;
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -27,7 +28,7 @@ globalThis.luzAurora=(()=>{
     };
     // Las piezas estáticas se hornean en una geometría por conjunto.
     function batch(root,texture=false){
-      const positions=[],colors=[],uv=[],v=new T.Vector3(),n=new T.Vector3(),c=new T.Color();
+      const shards=[],tints=[],positions=[],colors=[],uv=[],v=new T.Vector3(),n=new T.Vector3(),c=new T.Color();
       const m=new T.Matrix4(),q=new T.Quaternion(),normal=new T.Matrix3();
       const dir=new T.Vector3(-.46,.79,.41).normalize();
       function add(g,color,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1){
@@ -39,6 +40,9 @@ globalThis.luzAurora=(()=>{
           v.fromBufferAttribute(a.position,j).applyMatrix4(m);
           n.fromBufferAttribute(a.normal,j).applyMatrix3(normal);
           const f=.61+.43*Math.max(-.65,n.dot(dir))+.08*n.y;
+          if(g===spike||g===tip){
+            shards.push(v.x,v.y,v.z);tints.push(c.r*f,c.g*f,c.b*f);continue;
+          }
           positions.push(v.x,v.y,v.z);colors.push(c.r*f,c.g*f,c.b*f);
           if(texture)uv.push((v.x+v.y*.4)*.15,(v.z+v.y)*.15);
         }
@@ -47,6 +51,13 @@ globalThis.luzAurora=(()=>{
       const box=(c,x,y,z,w,h,d,a=0,b=0,r=0)=>add(cube,c,x,y,z,a,b,r,w,h,d);
       const stone=(c,x,y,z,w,h,d)=>add(rock,c,x,y,z,rand()*.4,rand()*tau,0,w,h,d);
       function flush(){
+        if(shards.length){
+          const ice=new T.BufferGeometry();
+          ice.setAttribute('position',new T.Float32BufferAttribute(shards,3));
+          ice.setAttribute('color',new T.Float32BufferAttribute(tints,3));
+          ice.computeVertexNormals();
+          root.add(new T.Mesh(ice,nevada41.ice(T)));
+        }
         const g=new T.BufferGeometry();
         g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
         g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -72,14 +83,15 @@ globalThis.luzAurora=(()=>{
       b.box('#fff1a5',x,y+h+.31,z,.37,.55,.37);
       b.add(new T.ConeGeometry(.5,.38,5),'#3f4763',x,y+h+.75,z);
     }
-    const spike=new T.CylinderGeometry(.64,1,.8,5),tip=new T.ConeGeometry(.64,.24,5);
+    const spike=new T.CylinderGeometry(.73,1,.8,7,1,true),tip=new T.ConeGeometry(.73,.24,7,1,true);
     function gem(b,x,y,z,r,h,color,tilt=0){
       for(const [geo,f] of [[spike,.4],[tip,.92]])
         b.add(geo,color,x-sin(tilt)*h*f,y+cos(tilt)*h*f,z,0,0,tilt,r,h,r);
     }
+    const ridge=nevada41.create({T,onP,ENTRY,iceH,group,batch,lamp,glow,gem,solids,pl,state,say,save,tone,warp,brush,door,look});
     function exterior(){
       outer=group('Sendero de la Aurora',0,0,0);
-      const b=batch(outer),{x,z}=door,y=iceH(x,z);
+      const b=batch(outer,true),{x,z}=door,y=iceH(x,z);
       for(const off of [-5,0,5])solids.push({x:x+off,z:z-2,r:off?2.6:1.94});
       for(let i=0;i<15;i++){
         const a=i*pi/14;
@@ -110,7 +122,7 @@ globalThis.luzAurora=(()=>{
         lamp(b,p.x,h,p.z,1.2);
         gem(b,p.x+.42,h,p.z,.23,1.05,'#80f8e1',-.24);
       }
-      b.flush();
+      ridge.outside(b);b.flush();
     }
     function terrain(){
       const g=new T.PlaneGeometry(172,172,142,142);g.rotateX(-pi/2);
@@ -273,7 +285,7 @@ globalThis.luzAurora=(()=>{
         jewel.position.set(x,h+2.64,z);room.add(jewel);
         lit.push({jewel,halo:glow(room,x,h+2.6,z,'#ff9e49',6),h});
       }
-      b.flush();j.flush();
+      ridge.passage(b);b.flush();j.flush();
       const points=[];
       for(let i=0;i<580;i++)points.push(rand()*130-65,8+rand()*34,rand()*130-65);
       dust=new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(points,3)),
@@ -301,7 +313,7 @@ globalThis.luzAurora=(()=>{
     const dist=p=>hypot(p.x-pl.x,p.z-pl.z);
     const next=()=>!inCave()?-1:![1,2,3].every(k=>progress()[k])?[1,2,3].find(k=>!progress()[k]):0;
     function travel(enter){
-      target=null;
+      if(!enter||target!=='pass')target=null;
       warp(enter?{x:X,z:Z+55}:{x:door.x,z:door.z+5},enter?0:pi);
     }
     function read(i){
@@ -320,10 +332,13 @@ globalThis.luzAurora=(()=>{
         a[i]=true;s.coins+=reward;save();
         tone(523,0,.34,.07,'triangle');tone(i===3?1046:784,.22,.45,.06,'triangle');
       }
-      target=i>=3?null:next();
+      if(target!=='pass')target=i>=3?null:next();
       say(sites[i][2]+(reward?' · +'+reward+' monedas':''),lines[i],9);
     }
+    function track(id){target=id;fieldTarget=null}
     function action(){
+      const option=ridge.act(inCave(),()=>{target=null;enterGuide()},track);
+      if(option||ridge.under())return option;
       if(!inCave()){
         if(dist(door)<5.4)return {l:'Entrar a la Galería de la Aurora',f:()=>travel(true)};
         if(dist(post)<3.5)return {l:'Leer la carta de Nilo',f:()=>{
@@ -341,6 +356,8 @@ globalThis.luzAurora=(()=>{
     sign.title='Ocultar pista';sign.onclick=()=>{target=null;sign.hidden=true};
     document.getElementById('hud').append(sign);
     function panel(){
+      if(!inCave())return '<section id="auroraCard"><b>Casa guía de Nevada</b><small>Rutas, vecinos y secretos del glaciar</small><button data-aurora="home">Marcar la casa guía</button></section>';
+      if(ridge.under())return '<section id="auroraCard"><b>Paso de las Luciérnagas</b><small>Los faroles unen la galería y la cumbre.</small><button data-aurora="exit">Volver a Nevada</button></section>';
       const a=progress(),k=next();
       return '<section id="auroraCard"><b>✧ Luz de Aurora</b><small>'+
         (a[3]?'Observatorio encendido':('Reflejos · '+(+!!a[1]+ +!!a[2])+' de 2'))+
@@ -350,6 +367,7 @@ globalThis.luzAurora=(()=>{
     }
     function select(k){
       if(k==='exit'&&inCave())return travel(false);
+      if(k==='home'){if(dist(ridge.home)<3.3)return enterGuide();return track(k)}
       target=+k;
     }
     // Malla de dos metros. Calcular la ruta solo cuando cambia el destino.
@@ -385,7 +403,11 @@ globalThis.luzAurora=(()=>{
     }
     function step(active,time,show){
       if(outer)outer.visible=active&&!inCave();
-      if(room)room.visible=active&&inCave();
+      if(room)room.visible=active&&inCave()&&!ridge.under();
+      ridge.step(active&&ridge.under(),still()?0:time);
+      if(active&&ridge.under()){
+        sign.hidden=true;target=null;scene.fog.color.set('#285887');scene.fog.near=28;scene.fog.far=121;return;
+      }
       if(!active){if(!sign.hidden)sign.hidden=true;target=null;return}
       if(!outer)exterior();
       const t=still()?0:time;
@@ -417,17 +439,23 @@ globalThis.luzAurora=(()=>{
         scene.fog.color.set('#445992');scene.fog.near=26;scene.fog.far=161;
       }
       if(!show||target===null){if(!sign.hidden)sign.hidden=true;return}
-      let p=coords(target);
-      const d=dist(p);
+      const marked=typeof target==='string';
+      const dest=marked?(inCave()?ridge.gap:ridge.targets[target]):coords(target);
+      let p=marked&&!inCave()?ridge.mark(target):dest;
+      const d=dist(dest);
       if(inCave())p=waypoint(p);
-      if(d<3.5){sign.hidden=true;return}
+      if(d<3.5){
+        if(marked&&target!=='pass')target=null;
+        sign.hidden=true;return;
+      }
       const dx=p.x-pl.x,dz=p.z-pl.z,m=cam.matrixWorld.elements;
       if(sign.hidden)sign.hidden=false;
-      const label=(target===-1?'Galería':sites[target][2])+' · '+Math.round(d)+' m';
+      const label=(marked?({home:'Casa guía',peak:'Cumbre',pass:inCave()?'Paso oculto':'Galería',door:'Galería',fox:'Nilo',wreck:'Barco',ingrid:'Ingrid'})[target]:target===-1?'Galería':sites[target][2])+' · '+lakeDistance(state(),d);
       if(sign.lastChild.textContent!==label)sign.lastChild.textContent=label;
       sign.firstChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
     }
-    return {door,post,inCave,action,step,panel,select,coords};
+    return {door,post,inCave,action,step,panel,select,coords,ridge,track,
+      warpTarget:p=>{if(target!=='pass'||!inside(p.x,p.z))target=null}};
   }
-  return {inside,walk,height:(x,z)=>floor(x-X,z-Z),create};
+  return {inside,walk,height:(x,z)=>nevada41.deep(x,z)?nevada41.height(x,z):floor(x-X,z-Z),create};
 })();

@@ -124,11 +124,12 @@ function makeScenery({T, scene, P, mk, box, cyl, height, hash, PZ, IX, PX, PTZ, 
   const crystals=[];
   for(let i=0;i<25;i++){
     const x=ENTRY.x+(i%2?1:-1)*(6+hash(i,61)*6), z=ENTRY.z-4-hash(i,62)*14;
+    if(Math.hypot(x-ENTRY.x+11,z-ENTRY.z+7)<5.8)continue;
     const h=.35+hash(i,63)*1.5;
     crystals.push(P(cyl(.025,.31,h,5),i%2?'#73cedc':'#b6adf5',x,height(x,z)+h*.42,z,.13,0,.3*sin(i*4)));
   }
   const gems=batch(ice,crystals);
-  gems.material=new T.MeshPhongMaterial({vertexColors:true,shininess:55,emissive:0x144778});
+  gems.material=nevada41.ice(T);
   const plants=[];
   for(let i=0;i<58;i++){
     const x=(i%2?1:-1)*(9+hash(i,11)*32), z=PTZ+17+hash(i,7)*44, y=height(x,z);
@@ -312,7 +313,6 @@ function makeScenery({T, scene, P, mk, box, cyl, height, hash, PZ, IX, PX, PTZ, 
         ring(p.x,p.z,.55,1.85); wake=.83;
       }
     }
-    if(ice.visible) gems.material.emissiveIntensity=.19+night*(.9+.22*sin(t*1.7));
     if(port.visible) netMesh.position.y=-tide;
     if(sea.visible) pod.forEach((g,i)=>{
       const a=(t+1.5-i*.51)%14, x=16+i*2.1, z=MZ+7-a*7;

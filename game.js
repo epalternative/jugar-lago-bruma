@@ -819,7 +819,7 @@
     const m = sm((d - 42) / 115);
     if (m > 0) y += m * (12 + 84 * ridge(u * 0.0095 + 21, z * 0.0095 + 8));
     for (const p of [ENTRY, CABIN]) y = lerp(y, 1, sm(1.7 * (1 - Math.hypot(x - p.x, z - p.z) / 19)) * sm(d / 5));
-    return y;
+    return nevada41.slope(x,z,d,y);
   }
   // Puerto: el nivel del agua queda fijo y es la tierra la que sube o baja con la marea
   const PX = -3000,
@@ -4539,12 +4539,6 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     MT = 1;
     /* ───────── Lago helado ───────── */
     let area = 'lago';
-    const cryMat = new T.MeshToonMaterial({
-      vertexColors: true,
-      gradientMap: G3,
-      emissive: 0x3fb4e8,
-      emissiveIntensity: 0.15,
-    });
     const holes = [],
       iceShoal = [],
       IFIRE = V(CABIN.x + 4.6, 0, CABIN.z + 3.2);
@@ -4552,7 +4546,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const A = 300,
         rg = [];
       for (let d = -5; d < 46; d += 1.15 + Math.max(0, d) * 0.02) rg.push(d);
-      for (let d = 48; d < 330; d += 4.5 + (d - 48) * 0.025) rg.push(d);
+      for (let d = 48; d < 330; d += 3.6 + (d - 48) * 0.008) rg.push(d);
       const n = rg.length,
         pos = new Float32Array(n * (A + 1) * 3),
         col = new Float32Array(n * (A + 1) * 3),
@@ -4645,7 +4639,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         );
       });
       const portal=onP(-1.7,17);
-      const clearPortal=p=>Math.abs(p.x-portal.x)<8&&p.z>portal.z-6&&p.z<portal.z+19;
+      const clearPortal=p=>(p.x>IX&&iceD(p.x,p.z)>24&&nevada41.skiArea(p.x,p.z,iceD(p.x,p.z)))||Math.hypot(p.x-ENTRY.x+11,p.z-ENTRY.z+7)<8||Math.abs(p.x-portal.x)<8&&p.z>portal.z-6&&p.z<portal.z+19;
       const pines = [],
         rocks = [];
       for (let i = 0; i < 2600 && pines.length < 300; i++) {
@@ -4733,7 +4727,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const p = onP(a, d);
         cl(p.x, p.z, k);
       }
-      scene.add(mk(K, 0, cryMat));
+      scene.add(mk(K, 0, nevada41.ice(T)));
       // barco atrapado
       const sh = hull('#7a4f3a', '#d9c7a4');
       sh.scale.setScalar(5.2);
@@ -8870,6 +8864,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         ['lago', EVP.x, EVP.z, 5.5],
         ['lago', JF.x, JF.z, 6.8],
         ['hielo', ENTRY.x, ENTRY.z - 4, 8],
+        ['hielo',ENTRY.x-11,ENTRY.z-7,10],
         ['hielo',onP(-1.7,17).x,onP(-1.7,17).z,11],
         ['puerto', PARR.x, PARR.z, 7],
         ['puerto', PX - 20.5, 14, 5],
@@ -8878,7 +8873,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return '';
     }
     function startObra() {
-      if(aurora.inCave())return toast('Vuelve a la orilla para construir.');
+      if(aurora.inCave()||area==='hielo'&&iceD(pl.x,pl.z)>=29)return toast('Vuelve a la orilla para construir.');
       if (visiting()) return toast('Sal de la visita antes de construir');
       if(islandVisit===hereK()||!routes.owns(S,hereK())&&!routes.init(S).trial)return toast('Descubre esta ruta por tu cuenta antes de construir.');
       const go = () => {
@@ -21467,7 +21462,6 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         hemi.intensity *= 0.93;
         sun.intensity *= 0.86;
       }
-      cryMat.emissiveIntensity = lerp(0.1, 0.62, night);
       scene.fog.color.copy(skyU.hor.value);
       const morningMist = sm(clamp(1 - Math.abs(S.hour - 6.35) / 1.8)) * (1 - g);
       scene.fog.near = watU.fogN.value = lerp(4, 75 - morningMist * 52, wf);
@@ -21722,7 +21716,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if(island!==undefined&&!routes.owns(S,island)&&!routes.init(S).trial)
         $('goalHint').textContent='De visita · Tus capturas y premios se guardan.';
-      if(area==='hielo'&&aurora.inCave())$('goalHint').textContent=S.aurora40?.[3]?'Observatorio encendido · Mapa para salir':'Luz de Aurora · Pistas en el mapa';
+      if(area==='hielo'&&aurora.inCave())$('goalHint').textContent=aurora.ridge.under()?'Paso de las Luciérnagas · Sigue los faroles':S.aurora40?.[3]?'Observatorio encendido · Mapa para salir':'Luz de Aurora · Pistas en el mapa';
       $('goalList').innerHTML =
         `<small>Álbum de peces · ${n} de ${FISH.length}</small>` +
         (ev && area === 'lago' && S.gift !== dstr() ? `<small>${EV[ev].n}: ${EV[ev].g}, en la plaza</small>` : '') +
@@ -21797,7 +21791,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const u = x - PX;
         return onDeck(x, z) || (u > -66 && u < 54 && z < 37.5 && height(x, z) > -0.38);
       }
-      if (x > 1500) return luzAurora.inside(x,z)?luzAurora.walk(x,z):iceD(x, z) < 30;
+      if (x > 1500) return luzAurora.inside(x,z)?luzAurora.walk(x,z):nevada41.skiArea(x,z,iceD(x,z));
       if (onDeck(x, z)) return true;
       const y = height(x, z);
       return (y > -0.38 && ((y < 20 && landD(x, z) < 96) || (y < 16 && rioQ(x, z) < 34))) || puente(x, z) > 0;
@@ -21949,14 +21943,18 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let A = null,
       B = null;
     const aurora=luzAurora.create({T,scene,pl,solids,blocked,state:()=>S,onP,iceH,ENTRY,save:()=>{save();goal()},tone,say,cam,brush,still:()=>still,
+      look:()=>{if(!still){pl.yaw=-Math.PI/2;centerYaw=Math.PI/2;centerTime=.9;dragT=2}},
+      enterGuide:()=>{clearRoutes();aurora.track(null);(S.nevada41??={}).guide=true;save();cabin.enter(true)},
       warp:(p,yaw)=>{
         if(busy||area!=='hielo'||G||F||drill||obra)return;
         fade(()=>{
+          aurora.warpTarget(p);
           Object.assign(pl,p,{yaw:yaw+Math.PI,v:0});
           cy=yaw;cp=.17;tip=null;
           if(pet)Object.assign(pet,{x:p.x+.8,z:p.z+.4,y:undefined,first:undefined});
           snap();goal();
-          if(aurora.inCave()&&!S.aurora40?.[3])say('Galería de la Aurora','El jardín guarda la luz y la cascada, la voz. Recupera ambos reflejos para el observatorio al otro lado del puente.',8);
+          if(aurora.ridge.under())say('Paso de las Luciérnagas','Sigue los faroles. Hay tres ecos escondidos entre el hielo y el agua.',6);
+          else if(aurora.inCave()&&!S.aurora40?.[3])say('Galería de la Aurora','El jardín guarda la luz y la cascada, la voz. Recupera ambos reflejos para el observatorio al otro lado del puente.',8);
         });
       }
     });
@@ -22620,6 +22618,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           'Isla Feria',
           'Isla de los Ecos · Busca un compañero',
         ][k];
+        if(k===1&&!S.nevada41?.guide)aurora.track('home');
         if (n) toast(islandVisit?'De visita · '+n+' · Conservas tus capturas':n, islandVisit?5:3);
         if(ISLA(k))advanceRoute(k);
         arrival = still || k === 3 || k === 5 || onArrival ? 0 : 1;
@@ -22768,6 +22767,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return L && { area: L.a, x: L.x, z: L.z };
     }
     function chartLabel(p) {
+      if(p.area==='hielo'&&nevada41.deep(p.x,p.z))return 'Paso de las Luciérnagas';
+      if(p.area==='hielo'&&p.x>IX&&iceD(p.x,p.z)>30)return 'Montaña de Nevada';
       if(p.area==='hielo'&&luzAurora.inside(p.x,p.z))return 'Galería de la Aurora';
       if (p.act === 5) return 'Llegando…';
       const name = ISLAS.find(I => I.a === chartPosition(p)?.area)?.n;
@@ -22864,7 +22865,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!p) { following = ''; return; }
       if (friendGuide.hidden) return;
       const across=area==='hielo'&&p.area===area&&aurora.inCave()!==luzAurora.inside(p.x,p.z);
-      const dest=across?aurora.coords(aurora.inCave()?0:-1):p;
+      let dest=across?aurora.coords(aurora.inCave()?0:-1):p;
+      if(area==='hielo'&&p.area===area){
+        const r=aurora.ridge;
+        if(r.under()&&!nevada41.deep(p.x,p.z))dest=r.stops[p.x>IX+180?4:0];
+        else if(!r.under()&&nevada41.deep(p.x,p.z))dest=aurora.inCave()?r.gap:pl.x>IX+180?r.tunnel:aurora.door;
+      }
       const here = samePlace(p), dx = dest.x - pl.x, dz = dest.z - pl.z;
       const distance = Math.round(Math.hypot(dx, dz));
       const label = p.name + (across?' · Galería · ':' · ') + (here ? distance + ' m' : chartLabel(p));
@@ -25729,9 +25735,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const cabin=makeGuideCabin({T,scene,hero,rod,keys,stick,tone,still:()=>still,
       meters:()=>!S.softGuide,toggleMeters:()=>{S.softGuide=!S.softGuide;save()},
       walk:(dt,speed)=>{pl.v=speed*3;pl.ph+=speed*dt*10;pose0(dt);pl.v=0},
-      notes:id=>id==='routes'?journey.notes():id==='work'?lakeWork.notes():livingWorld.notes(id),
+      notes:id=>area==='hielo'?aurora.ridge.notes(id):id==='routes'?journey.notes():id==='work'?lakeWork.notes():livingWorld.notes(id),
       follow:item=>{
         clearRoutes();
+        if(area==='hielo'&&item.track)return aurora.track(item.track);
         if(item.wild!==undefined)livingWorld.action(item.wild);
         else if(item.route)journey.action(item.route);
         else lakeWork.action('track-'+item.place);
@@ -26414,7 +26421,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       friends.follow(dt);
       U.time.value += dt;
       if(cabin.active){
-        if(area!=='lago'||mode!=='play'||panelOn||busy||passage||boatOn||viaje)cabin.exit();
+        if((area!=='lago'&&area!=='hielo')||mode!=='play'||panelOn||busy||passage||boatOn||viaje)cabin.exit();
         else{cabin.step(dt);friends.step(dt,area,mode);hud(dt);music(dt);return}
       }
       if(mine.active){
