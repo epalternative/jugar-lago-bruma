@@ -87,6 +87,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       <button type="button" data-section="challenges">Retos</button>
       <button type="button" data-section="shareRoom">Invitar</button>
     </nav><p id="roomHelp" hidden></p><ul id="roomList"></ul>
+    <section id="district" hidden><button type="button" id="districtRoute"><b>Barrio del Lago</b><small></small></button></section>
     <section id="refugeAccess" hidden><b>Refugio de la sala</b>
     <p>Todos los que entren con el código pueden decorar juntos. Los muebles son gratuitos y se quedan en esta sala.</p>
     <button type="button" id="enterRefuge">Entrar al refugio</button></section>
@@ -244,6 +245,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   const participant=()=>match?.players.find(p=>p.id===me && !p.out);
   const locationId=()=>(visiting()||me)+(world.wing()?'/'+world.wing():'');
+  $('districtRoute').onclick=()=>closeForDance(()=>world.findDistrict());
   $('enterRefuge').onclick=()=>{if(ready&&!visiting()&&playing())post({type:'refuge',op:'enter'})};
   const playing=()=>$('title').hidden;
   const kind=m=>names[m.kind];
@@ -737,6 +739,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       bonds.card(item,id);
       $('roomList').append(item);
     }
+    $('district').hidden=!ready||!playing()||snapshot()[0]!=='lago'||!districtReady;
     $('refugeAccess').hidden=!ready||!playing()||!!visiting();
     bonds.draw();
     $('leaveRoom').hidden = !code;
@@ -860,6 +863,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const old=socket;
     socket=null;
     old?.close();
+    districtReady=false;world.village.sync(null);
     ready=false;proof='';journal.clear();lights.reset();bonds.clear();
     danceOffer=null;
     world.endDance();
@@ -909,6 +913,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     refresh();
   };
   const roomURL=key=>'wss://lago-bruma-salas.epenalba0.workers.dev/sala/'+key+'?v=2';
+  let districtReady=false;
   let proof='',entering=false;
   const available=()=>!entering && (!socket||ready) && (!playing()||dialog.open||canOpen());
   function enterInvitation(key,name,feedback){
@@ -983,6 +988,11 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
           if(ws===socket&&ready)post({type:'contact',contact});
         }).catch(()=>toast('No se pudo abrir la lista de amistades'));
       } else if(type==='journal'){
+        if(msg.village){
+          districtReady=true;world.village.sync(msg.village,msg.answer);
+          $('districtRoute').lastElementChild.textContent=world.village.status()+' · Marcar camino';
+          $('district').hidden=!playing()||snapshot()[0]!=='lago';
+        }
         if(msg.name){world.worldName(msg.name);drawWorlds()}
         socialEvent(msg);
       } else if(left) {

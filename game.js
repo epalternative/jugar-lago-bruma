@@ -8779,7 +8779,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     scene.add(obDisc);
     const canBuild = (a) => ['lago', 'hielo', 'puerto'].includes(a);
     const buildHint = 'Construye en la Isla del Lago, Isla Nevada o Puerto Marea';
-    function lotBad(L, checkingNeighbor = false) {
+    function lotBad(L, checkingNeighbor = false, fromSign = false) {
+      if(!checkingNeighbor&&!fromSign){
+        const message=village.reserved(L);
+        if(message)return message;
+      }
       if (!canBuild(L.a)) return buildHint;
       if (!checkingNeighbor && (sharedParcels.some((p) => parcelsOverlap(L, p.lot)) ||
           neighborHouses.some((p) => parcelsOverlap(L, p.L)))) return 'Deja libre el terreno de tu vecino';
@@ -8905,18 +8909,23 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!obra || !obra.L) return;
       obra.bad = lotBad(obra.L);
       if (obra.bad) return toast(obra.bad);
+      settleHouse(obra.L);
+    }
+    function settleHouse(site) {
       const nu = !S.home;
       if (nu) {
         if (S.coins < 300) return toast('Te faltan ' + (300 - S.coins) + ' monedas');
         S.coins -= 300;
         S.home = 1;
       }
-      S.lot = { ...obra.L };
+      S.lot = { ...site };
+      village.moved();
       S.wideHome=false;
       migrateHome();
       const L = S.lot,
         gn = garMove();
-      endObra();
+      if(obra)endObra();
+      else showCasa();
       for (let i = 0; i < 3; i++)
         setTimeout(() => {
           splashDust(L.x + Math.sin(i * 2.1) * 3, height(L.x, L.z), L.z + Math.cos(i * 2.1) * 3);
@@ -21898,6 +21907,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const clue=journey.act();
         if(clue){context1();B=A||B;A=clue;return}
       }
+      if(area==='lago'&&free()&&!panelOn&&!tut&&!boatOn&&!task&&!drill&&!passage&&!sailing&&!nad.on){
+        const option=village.action();
+        if(option){[A,B]=option;return}
+      }
       const job=area==='lago'&&!panelOn&&free()&&!tut&&!boatOn&&!task&&!drill&&!passage&&!sailing&&lakeWork.actions();
       if(job){
         [A,B]=job;
@@ -25998,7 +26011,20 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       saveWorld();
     }
+    const districtLot=({a,x,z,r})=>({a,x,z,r,w:S.lot?.w||0,t:S.lot?.t||0});
+    const village=makeVillage({T,scene,P,mk,box,cyl,ball,cone,ground,pl,save,toast,tone,
+      state:()=>S,still:()=>still,roster:()=>friends.roster(),sit:q=>{seat=q},
+      send:m=>friends.pairSend({type:'journal',op:'district',...m}),
+      check:p=>!free()||area!=='lago'||panelOn||boatOn||sailing?'Termina tu actividad primero.':lotBad(districtLot(p),false,true),
+      place:p=>settleHouse(districtLot(p)),dust:p=>splashDust(p.x,ground(p.x,p.z),p.z),
+      guide:lakeWork.mark,clearGuide:lakeWork.clearMark,
+      track:k=>{clearRoutes();lakeWork.action('track-'+k)}
+    });
     const crewWorld={
+      village,findDistrict(){
+        if(area!=='lago'||boatOn||!free())return toast('Busca el barrio a pie desde el Lago.');
+        clearRoutes();village.mark();toast('Sigue el sendero al oeste de la plaza del muelle.');
+      },
       switchWorld,
       worlds:()=>S.worlds37?.rooms||[],
       worldName(name){
@@ -26265,6 +26291,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if($('bWorld').hidden!==(area==='lago'))$('bWorld').hidden=area==='lago';
       if($('bLake').hidden!==(area!=='lago'))$('bLake').hidden=area!=='lago';
       journey.step(area==='lago'&&mode==='play',!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!seat&&!sailing&&!drill&&!passage&&$('wildGuide').hidden&&friendGuide.hidden,boatOn,U.time.value);
+      village.step(area==='lago'&&mode!=='title'&&!cabin.active&&!mine.active);
       lakeSites.step(area==='lago'&&mode!=='title',U.time.value);
       lakeWork.step($('journeyGuide').hidden&&area==='lago'&&mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!passage&&!boatOn&&!seat&&!sailing&&$('wildGuide').hidden&&friendGuide.hidden,panelOn&&view==='lake',U.time.value);
       if (mode !== 'title' && mode !== 'foto' && mode !== 'edit') hud(dt);

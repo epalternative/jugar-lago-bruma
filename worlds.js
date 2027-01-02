@@ -36,7 +36,7 @@ globalThis.lagoWorlds=(()=>{
     if(id!=='solo'){
       if(!hashId(id)||!valid(info?.code))throw Error('Mundo inválido');
       const prior=w.rooms.find(r=>r.id===id);
-      w.rooms=[{id,code:info.code,nick:info.nick,name:prior?.name||''},...w.rooms.filter(r=>r.id!==id)];
+      w.rooms=[{...prior,id,code:info.code,nick:info.nick,name:prior?.name||''},...w.rooms.filter(r=>r.id!==id)];
     }
     if(w.active===id)return false;
     const old=Object.fromEntries(fields.map(k=>[k,s[k]]));
@@ -71,5 +71,15 @@ globalThis.lagoWorlds=(()=>{
     const {legacyCode,...safe}=w;
     return {...s,worlds37:{...safe,rooms:w.rooms.map(({code,...r})=>r)}};
   }
-  return {key,boot,switchTo,portable,valid,compatible};
+  // Las unidades colocadas en otra parcela se pueden decorar de nuevo,
+  // pero no vender ni regalar hasta recogerlas allí.
+  function transferable(s,k){
+    const free=s.inv[k]||0,plots=Object.values(s.worlds37?.plots||{});
+    if(!free||!plots.length)return free;
+    const placed=h=>count(h,id=>id===k).get(k)||0;
+    let reserved=0;
+    for(const home of plots)reserved=Math.max(reserved,placed(home));
+    return Math.min(free,Math.max(0,free+placed(s)-reserved));
+  }
+  return {key,boot,switchTo,portable,valid,compatible,transferable};
 })();

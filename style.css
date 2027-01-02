@@ -2659,3 +2659,6 @@ body #hud #menu.open{
 #rooms #nameWorld input{min-width:0}
 #rooms #nameVillage{width:auto;min-height:44px}
 #rooms #roomsTitle{overflow-wrap:anywhere;min-width:0}
+#rooms #districtRoute{display:grid;text-align:left;gap:3px;background:#185a53;border:2px solid #d3a057;margin:8px 0;padding:10px 14px;color:#fff5d8;border-radius:16px}
+#districtRoute b{font:700 21px Almendra,Georgia,serif}
+#districtRoute small{color:#fff1b7;font-size:15px}

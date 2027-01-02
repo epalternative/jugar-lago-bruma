@@ -25,11 +25,11 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   };
   const $=id=>document.getElementById(id);
   const guide=$('lakeGuide');
-  let selected='',page='',owner;
+  let selected='',page='',owner,marker;
   const record=()=>get().lake29??={animals:{},trees:{},stock:{},xp:{},found:{},tasks:{}};
   const bin=k=>goods[k][2]?get()[goods[k][2]]:record().stock;
-  const amount=k=>bin(k)[k]||0;
-  const change=(k,n)=>bin(k)[k]=amount(k)+n;
+  const amount=k=>goods[k][2]==='inv'&&get().worlds37?lagoWorlds.transferable(get(),k):bin(k)[k]||0;
+  const change=(k,n)=>bin(k)[k]=(bin(k)[k]||0)+n;
   const dist=k=>Math.hypot(pl.x-sites[k].x,pl.z-sites[k].z);
   const owned=k=>record().animals[producers[k][4]];
   const level=k=>Math.min(5,1+Math.floor((record().xp[k]||0)/4));
@@ -154,7 +154,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   function market(){
     const day=Math.floor((now()-18000000)/86400000),k=['batido','tarta','tortilla','ensalada'][day%4];
     let h=commissions(true)+card('Pedido del día',goods[k][0]+' · 110 monedas',btn('order-'+k,record().order===day?'Entregado':'Entregar',!amount(k)||record().order===day));
-    h+=btn('trade','Intercambiar con amigos')+'<h3>Tu puesto</h3><p>Vendes una unidad por toque. Las ventas incluyen una bonificación por nivel de mercado.</p>';
+    h+=btn('trade','Intercambiar con amigos')+'<h3>Tu puesto</h3><p>Vendes una unidad por toque. Los muebles en uso en otras casas se reservan. Las ventas incluyen una bonificación por nivel de mercado.</p>';
     for(const [id,[name]] of Object.entries(goods))if(amount(id)>0)h+=card(name,'Disponibles · '+amount(id),btn('sell-'+id,'Vender · '+price(id)));
     if(!Object.keys(goods).some(amount))h+='<small>Aún no hay productos. Consigue madera o minerales gratis en los minijuegos.</small>';
     return h;
@@ -289,6 +289,16 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     }
     near='';
     if(!active){guide.hidden=true;return}
+    if(selected==='plaza'&&marker){
+      const dx=marker.x-pl.x,dz=marker.z-pl.z,d=Math.hypot(dx,dz),m=cam.matrixWorld.elements;
+      guide.hidden=d<2.4;guide.dataset.place='plaza';
+      if(guide.hidden){selected='';return}
+      const label=marker.title+' · '+lakeDistance(get(),d);
+      if(guide.lastElementChild.textContent!==label)guide.lastElementChild.textContent=label;
+      guide.firstElementChild.hidden=false;
+      guide.firstElementChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
+      return;
+    }
     let k=selected||(sites.cabin&&dist('cabin')<3.25?'cabin':Object.keys(places).find(id=>dist(id)<3.6));
     if(k&&dist(k)<3.6){
       near=k;selected='';guide.hidden=true;
@@ -304,8 +314,9 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     guide.firstElementChild.hidden=d<=3.6;
     guide.firstElementChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
   }
-  guide.onclick=()=>{if(!guide.hidden){const k=guide.dataset.place;if(dist(k)<=3.6)enter(k);else{selected='';toast('Ruta desactivada')}}};
-  return {notes,step,render,action,actions,grow,stop:()=>{near=selected='';guide.hidden=true},
+  guide.onclick=()=>{if(!guide.hidden){const k=guide.dataset.place;if(k!=='plaza'&&dist(k)<=3.6)enter(k);else{selected='';toast('Ruta desactivada')}}};
+  return {notes,step,render,action,actions,grow,mark:(title,pos)=>{marker={title,...pos};selected='plaza'},
+    clearMark:()=>{if(selected==='plaza'){selected='';guide.hidden=true}},stop:()=>{near=selected='';guide.hidden=true},
     catalog:()=>Object.keys(goods).map(k=>['goods',k,1]),
     inventory:()=>Object.keys(goods).filter(k=>amount(k)>0).map(k=>['goods',k,1]),change};
 }
