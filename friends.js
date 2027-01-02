@@ -227,7 +227,22 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   radio.innerHTML='<button id="walkieToggle" type="button"></button><div id="radioRoster"></div><div id="radioAlerts" aria-live="polite"></div>';
   document.body.append(radio);
   const toggle=$('walkieToggle'), roster=$('radioRoster'), alerts=$('radioAlerts');
-  let expanded=false, dismissed='', nextRadio=0, radioKey='', danceOffer=null;
+  let expanded=false, dismissed='', nextRadio=0, radioKey='', danceOffer=null,pairOffer=null;
+  function openPairs(){
+    if(!ready || !peers.size)return toast('Entra en Amigos e invita a alguien a tu sala.',4);
+    expanded=true;
+    updateRadio();
+    if(![...peers.values()].some(p=>p.data[0]===snapshot()[0]))toast('Tienen que estar en la misma isla.');
+  }
+  function answerPair(yes){
+    const offer=pairOffer;
+    if(!offer)return;
+    pairOffer=null;
+    const reply=()=>post({type:'pairReply',key:offer.key,to:offer.id,yes:yes && world.canGesture() && canOpen()});
+    if(yes)closeForDance(reply);
+    else reply();
+    updateRadio();
+  }
   function closeForDance(fn){
     if(!dialog.open)return fn();
     dialog.addEventListener('close',fn,{once:true});
@@ -275,13 +290,15 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   function updateRadio(){
     const t=now(), inRoom=dialog.open;
+    if(world.tours.active()){radio.hidden=true;return}
+    if(pairOffer && (pairOffer.until<=t || !peers.has(pairOffer.id)||$('silentRoom').checked))pairOffer=null;
     if(danceOffer && (danceOffer.until<=t || !peers.has(danceOffer.id) || $('silentRoom').checked))danceOffer=null;
     for(const [id,msg] of signals)if(msg.until<=t || !peers.has(id) || $('silentRoom').checked)signals.delete(id);
     const deadline=match?.start||match?.end;
     const invite=match && deadline>t && !participant() && dismissed!==match.key &&
       match.players.length<(['duelo','ecos'].includes(match.kind)?2:3) ? match : null;
     const busy=!inRoom && !canOpen();
-    if(!ready || !playing() || (!peers.size && !invite) || (busy && !invite && !signals.size && !danceOffer)){
+    if(!ready || !playing() || (!peers.size && !invite) || (busy && !invite && !signals.size && !danceOffer && !pairOffer)){
       radio.hidden=true;
       if(!peers.size)expanded=false;
       return;
@@ -293,7 +310,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const people=[...peers].map(([id,p])=>[id,p.data[6],p.data[5]===5?'Llegando…':areas[p.data[0]]]);
     const blocked=invite && ((arenas(invite.kind)&&!canArena(invite.kind)) || (invite.kind==='regata'&&!canRace()));
     const canDance=world.canGesture() && !busy;
-    const key=JSON.stringify([people,expanded,area,invite?.key,blocked,busy,danceOffer?.key,canDance,...signals.values()]);
+    const key=JSON.stringify([people,expanded,area,invite?.key,blocked,busy,pairOffer?.key,danceOffer?.key,canDance,...signals.values()]);
     if(key!==radioKey){
       radioKey=key;
       toggle.hidden=busy || !people.length;
@@ -306,12 +323,21 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         action(row,'Avisar · '+areas[area],()=>signal(id));
         action(row,'Ir',()=>goTo(id)).disabled=place==='Llegando…';
         if(canDance && peers.get(id).data[0]===area && place!=='Llegando…'){
+          if(islandGames[area])action(row,islandGames[area][0],()=>closeForDance(()=>{
+            expanded=false;post({type:'pairInvite',to:id});updateRadio();
+          })).className='pairInvite';
           action(row,'Invitar a bailar',()=>closeForDance(()=>{
             expanded=false;
             post({type:'danceInvite',to:id});
             updateRadio();
           }));
         }
+      }
+      if(pairOffer){
+        const row=radioRow(alerts,peers.get(pairOffer.id).data[6]+' te invita · '+islandGames[pairOffer.area][0]);
+        row.id='pairAlert';
+        action(row,canDance&&area===pairOffer.area?'Jugar juntos':'Reúnanse a pie',()=>answerPair(true)).disabled=!canDance||area!==pairOffer.area;
+        action(row,'Ahora no',()=>answerPair(false));
       }
       if(danceOffer){
         const row=radioRow(alerts,peers.get(danceOffer.id).data[6]+' te invita a bailar');
@@ -451,6 +477,19 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='pairHint')return toast(m.text,4);
+    if(m.type==='pairInvite'){
+      if(!peers.has(m.id)||$('silentRoom').checked||world.tours.active())return;
+      pairOffer=m;expanded=false;radioBeep();updateRadio();
+      if(dialog.open)dialog.scrollTop=0;
+      return;
+    }
+    if(m.type==='pair'){
+      if(!m.result && !world.tours.active() && (!world.canGesture()||!canOpen()||snapshot()[0]!==m.pair.area))
+        return post({type:'pairLeave',key:m.pair.key});
+      pairOffer=null;expanded=false;
+      return world.tours.receive(m);
+    }
     if(m.type==='trawl')return world.netUpdate(m);
     if(m.type==='netHint')return toast(m.text);
     if(m.type==='danceNotice'){
@@ -688,6 +727,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     danceOffer=null;
     world.endDance();
     world.stopNet();
+    pairOffer=null;world.tours.end();
     signals.clear();
     expanded=false;
     radio.hidden=true;
@@ -892,7 +932,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
-  return {step,action,quitArena,
+  return {step,action,quitArena,openPairs,pairSend:post,
     now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),

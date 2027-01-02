@@ -22072,6 +22072,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return;
       }
       context1();
+      if(!B && !panelOn && canGesture() && tours.near(area,pl.x,pl.z)){
+        B={l:islandGames[area][3]+' en pareja',f:()=>friends.openPairs()};
+      }
       if (!G && !panelOn && mode === 'play' && !busy && !(A && !A.h)) garCtx();
       else garC = null;
       if(area==='lago' && !B && !F && !G && !busy && !tut && !panelOn && !boatOn && !obra && !dig && mode==='play') {
@@ -22858,7 +22861,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           me = I.k === h && !cs;
         return `<article class="portCard ${me?'current':''}" data-port="${I.k}">
           <div><b>${I.n}</b><small data-info="islands">${I.d}${I.w?'':' Tesoros '+t+' de 3.'}</small>
-          <small data-info="duo" hidden>${duo[I.a]}</small>
+          <small data-info="duo" hidden><b>${islandGames[I.a][0]}</b>${duo[I.a]} · Invita desde 📻</small>
           <small data-info="fish" hidden>${F.filter(f=>!S.album[f.id]).length?'Por descubrir: '+(F.length-got):'Álbum completo'} · ${F.filter(f=>S.album[f.id]).map(f=>f.n).join(', ')||'Prueba tu primera captura'}</small></div>
           <div class="portCatch"><progress aria-label="Especies de ${I.n}" value="${got}" max="${F.length}"></progress> ${got}/${F.length} peces</div>
           ${me?'<strong>Estás aquí</strong>':`<button data-go="${I.k}" aria-label="Viajar a ${I.n}">Viajar</button>`}</article>`;
@@ -25598,7 +25601,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       omen.rotation.z=.28*Math.cos(2*a);
       if(omen.position.y>.35)wake(omen.position.x,omen.position.z,-a,3,omen.userData,U.time.value);
     }
+    const tours=makeIslandGames({T,scene,ground,still,toast,now:()=>friends.now(),
+      spots:{lago:[-3.5,PZ+3],hielo:[ENTRY.x+3.6,ENTRY.z-8],puerto:[PARR.x+3.6,PARR.z-2],
+        pirata:[3.5,PTZ+63],feria:[-3.5,FZ+94],mar:[-2.4,MZ+3]},
+      post:m=>friends.pairSend(m),
+      pause:on=>{
+        panelOn=on;
+        for(const k in keys)keys[k]=0;
+        stick.x=stick.y=0;hold=false;
+        $('menu').classList.remove('open');
+        $('bMenu').setAttribute('aria-expanded','false');
+      },
+      award:()=>{S.coins+=40;goal();save();toast('¡Equipo ganador! 40 monedas para cada uno.',6)}
+    });
     const crewWorld={
+      tours,
       myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,stopNet,netUpdate,
       canGesture,
       dance(partner,at,x,z){
@@ -25763,6 +25780,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function tick(dt) {
       friends.follow(dt);
       U.time.value += dt;
+      tours.landmark(area,U.time.value);
       if (!panelOn) {
         if (mode !== 'title') skyStep(mode === 'show' || mode === 'foto' || mode === 'edit' ? 0 : dt);
         else skyStep(0);
@@ -25794,6 +25812,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       music(dt);
     }
     function draw() {
+      if(tours.draw(rend))return;
       sky.position.copy(cam.position);
       cam.updateMatrixWorld();
       rend.render(scene, cam);
@@ -25925,7 +25944,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       last = n;
       const dt = clamp(raw / 1000, 0, 0.05);
       tick(dt);
-      updateMirror(n);
+      if(!tours.active())updateMirror(n);
       draw();
       if (shoot) {
         shoot = 0;

@@ -1,9 +1,9 @@
 // No almacenar enlaces privados de sala, datos de voz ni respuestas de otros sitios.
-const cacheName='lago-bruma-app-17';
+const cacheName='lago-bruma-app-18';
 const files=['./','./privacidad.html','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
-  './style.css?v=rueda17','./crest.svg','./vendor/three.min.js','./persistence.js?v=app9',
+  './style.css?v=islas18','./crest.svg','./vendor/three.min.js','./persistence.js?v=app9',
   './cloud.js?v=acceso14','./app.js?v=acceso14','./scenery.js?v=equipo5','./voice.js?v=app9','./micro.js?v=app9','./crew.js?v=rueda17',
-  './friends.js?v=rueda17','./pack.js?v=mochila7','./wheel.js?v=rueda17','./game.js?v=rueda17'];
+  './islands.js?v=islas18','./friends.js?v=islas18','./pack.js?v=mochila7','./wheel.js?v=rueda17','./game.js?v=islas18'];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(cacheName).then(c=>c.addAll(files.map(f=>new Request(f,{cache:'reload'})))));
