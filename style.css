@@ -2490,13 +2490,13 @@ body:has(#bondStop:not([hidden])) #lightAction{display:none}
 @media(max-width:540px){#roomDoors button{font-size:13px;padding:7px}}
 
 #wildBook{color:#153f47;line-height:1.35}
-#wildBook header,#wildBook article{border-radius:18px;padding:14px;margin:10px 0;background:#e4f1e8}
+#wildBook > section,#wildBook article{border-radius:18px;padding:14px;margin:10px 0;background:#e4f1e8}
 #wildBook .season0{background:linear-gradient(125deg,#ffe5ed,#fff2cd)}
 #wildBook .season1{background:linear-gradient(125deg,#ffdf89,#ceefe4)}
 #wildBook .season2{background:linear-gradient(125deg,#ffd4ac,#ffedc9)}
 #wildBook .season3{background:linear-gradient(125deg,#c0ecfe,#f4ecff)}
 #wildBook small,#wildBook b{display:block;margin:4px 0}
-#wildBook p,#wildBook header h3{margin:6px 0}
+#wildBook p,#wildBook section h3{margin:6px 0}
 #wildBook button,#wildMap{display:block;background:#11545b;color:#fff7d7;font-size:16px;line-height:1.2;font-weight:bold;border-radius:16px;min-height:44px;padding:10px 15px;margin:8px 0}
 #wildMap{width:100%}
 #wildBook article strong{color:#186142}
@@ -2551,7 +2551,7 @@ body #hud #menu.open{
 #hud #menu.open #bMenu{order:-1;background:#fcd680;color:#103942}
 #menu.open #bMenu svg{display:none}
 #menu.open #bMenu:before{content:'×';font-size:24px;line-height:22px}
-#hud #menu.open:not(:has(#bUpdate:not([hidden]))) #bApp{grid-column:1/-1;flex-direction:row;min-height:44px}
+#hud #menu.open #bUpdate:not([hidden]){grid-column:1/-1;flex-direction:row;min-height:44px;background:#ffd166;color:#153d42}
 #hud #menu.open button:is(:focus-visible,:hover){background:#29767a;outline:2px solid #fbd684}
 #hud:has(#menu.open) :is(#acts,#goal,#stick,#stat),body:has(#menu.open) #voiceLive{visibility:hidden}
 @media(max-height:490px) and (min-width:540px){
@@ -2585,3 +2585,35 @@ body #hud #menu.open{
 #hud:has(#menu.open) #journeyGuide{display:none}
 @media(pointer:coarse){#hud #journeyGuide{bottom:202px}}
 @media(max-height:519px){#hud #journeyGuide{bottom:90px;font-size:13px}}
+/* Lectura en la cabaña */
+#sheet #wildBook > section{color:#163e40;border:1px solid #be844755;line-height:1.42}
+#sheet #wildBook > section :is(p,small,strong,b){color:inherit}
+#sheet #wildBook > section h3{font-size:clamp(22px,5vw,29px);color:#73351e}
+#sheet #findCabin{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:13px 16px;background:#165657;color:#fff6db;border:2px solid #cf9654;border-radius:17px;text-align:left;white-space:normal}
+#findCabin b{font:700 23px Almendra,Georgia,serif}
+#sheet #findCabin small{color:#ffe8ab;max-width:54%;font-size:14px}
+#lakeShortcuts summary{cursor:pointer;padding:11px 6px;color:#20585b;font-weight:700;min-height:44px}
+#hud.inGuide>:not(#guideRoom,#stick,#acts),#hud.readingNote :is(#acts,#stick),body:has(#hud.inGuide) :is(.friendLabel,#walkie,#voiceLive){display:none!important}
+#guideRoom{position:absolute;inset:0;pointer-events:none;color:#183f45}
+.guideSign,.guidePins button,.guideNote{position:absolute;left:50%;box-shadow:0 5px 16px #271e193d;transform:translate(-50%,-50%)}
+.guideSign{background:#113e42ef;color:#ffe8b2;border:1px solid #f4bf70;border-radius:20px;padding:8px 16px;min-width:max-content;text-align:center;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);font:700 23px Almendra,Georgia,serif}
+.guideSign small{display:block;color:#fff6dd;font:600 14px 'Alegreya Sans',sans-serif}
+#guideRoom .guidePins button{background:#163f40ec;border:2px solid #ffd99a;border-radius:22px;color:#fff2bf;font-size:16px;min-height:44px;white-space:nowrap;pointer-events:auto;padding:0 15px}
+#guideRoom .guidePins button::before{content:"";position:absolute;inset:calc(-1 * var(--reach)) 0 0}
+#guideRoom .guidePins button:is(:hover,:focus-visible,.nearby){background:#ffe7a7;color:#153f47}
+#guideRoom .guideNote{top:50%;width:min(390px,92vw);max-height:85dvh;overflow:auto;pointer-events:auto;box-sizing:border-box;padding:17px 20px;background:linear-gradient(135deg,#fff1ce,#fff9e9);border:4px solid #a6603e;border-radius:20px;box-shadow:0 0 0 100vmax #061e2a85,0 12px 40px #1b191765;line-height:1.35}
+.guideNote .noteRow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#guideRoom .noteRow button{background:#19575b;color:#fff5d8;border-radius:14px;pointer-events:auto;min-height:44px;min-width:44px;padding:6px 10px;font-size:16px}
+#guideRoom .noteRow button:not([data-follow]){background:#eeddb7;color:#3e493a;font-size:25px}
+#guideRoom .noteRow [data-follow]{flex:1;white-space:normal}
+.noteText{margin:10px 0 18px;font-size:18px;overflow-wrap:anywhere}
+.noteText :is(b,strong,small){display:block;margin:6px 0}
+.noteText :is(h3,b:first-child,small+b){font:700 26px Almendra,Georgia,serif;color:#823d26;margin:6px 0}
+.noteText p{margin:7px 0}
+@media(max-height:510px){
+ .guideSign{font-size:19px;top:6px;padding:7px 13px}
+ .guideSign small{display:none}
+ #guideRoom .guideNote{max-height:96dvh;padding:8px 12px;width:min(540px,92vw)}
+ .noteText{margin:5px 0;font-size:16px}
+ #guideRoom .guidePins button{font-size:14px;padding:0 10px}
+}

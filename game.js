@@ -21890,6 +21890,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let A = null,
       B = null;
     function context() {
+      if(cabin.active){[A,B]=cabin.actions();return}
       if(mine.active){[A,B]=mine.actions();return}
       if(area==='lago'&&free()&&!panelOn&&!tut&&!task&&!passage&&!sailing){
         const clue=journey.act();
@@ -22752,8 +22753,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       };
       open(
         hd2('Mapa', 'map') +
-        (area==='lago'?'<div class="lakeDoors"><button id="lakeMap" data-lake="open">Oficios del Lago</button><button data-route="diary">La carta del farero</button></div>':'') +
-        '<button id="wildMap" data-wild="open">Mundo vivo · '+livingWorld.season()+' · Ver encargos y fiestas</button>' +
+        (area==='lago'?'<button id="findCabin" data-lake="cabin"><b>Cabaña guía</b><small>Marcar el camino · Vecinos, fiestas y rutas</small></button><details id="lakeShortcuts"><summary>Consultar desde aquí</summary><div class="lakeDoors"><button id="lakeMap" data-lake="open">Oficios del Lago</button><button data-route="diary">La carta del farero</button></div>':'') +
+        '<button id="wildMap" data-wild="open">Mundo vivo · '+livingWorld.season()+' · Ver encargos y fiestas</button>' +(area==='lago'?'</details>':'') +
           '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
           `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Por 300 monedas puedes construir en Isla del Lago, Isla Nevada o Puerto Marea.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
           `<svg id="map" viewBox="0 0 900 710" role="group" aria-label="Mapa de las islas">
@@ -24792,6 +24793,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
         return journey.action(d.route);
       }
+      if(d.lake==='cabin')return findCabin();
       if(d.lake==='open')return openLake();
       if(view==='lake'&&d.lake)return lakeWork.action(d.lake);
       if(d.wild==='open')return openWorld();
@@ -25192,7 +25194,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     $('panel').addEventListener('pointerdown', (e) => {
       if (e.target.id === 'panel' && !sailing) close();
     });
-    const free = () => !mine.active && !campaign.active() && !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
+    const free = () => !cabin.active && !mine.active && !campaign.active() && !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
     $('bAlbum').onclick = () => free() && album();
     $('bHelp').onclick = () => free() && help();
     $('bApp').onclick = app.show;
@@ -25280,8 +25282,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if (mode === 'title') return;
       if(k==='escape'&&$('menu').classList.contains('open'))return $('bMenu').click();
-      if(mine.active){
-        if(k==='escape'||k==='f')return mine.exit();
+      if(cabin.active||mine.active){
+        if(k==='escape'||k==='f')return cabin.active?cabin.cancel():mine.exit();
         if(k.startsWith('arrow')||k===' ')e.preventDefault();
         keys[k]=1;
         if(!e.repeat&&(k==='e'||k===' '))press();
@@ -25497,7 +25499,28 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     assignPath(locals[1],roads.mill.slice(2,-2));
     const mine=makeLakeMine({post:m=>friends.pairSend(m),reinforced:()=>S.farero?.kit.axe,T,hero,scene,rod,keys,stick,tone,still:()=>still,
       walk:(dt,speed)=>{pl.v=speed*4;pl.ph+=speed*dt*11;pose0(dt);pl.v=0}});
-    const lakeWork=makeLakeWork({field:lakeSites,mine,cook:(...args)=>tours.localDish(...args),
+    function clearRoutes(){
+      journey.stop();lakeWork.stop();livingWorld.action('stop');following='';friendGuide.hidden=true;
+    }
+    function findCabin(){
+      if(area!=='lago'||tut||!free()||task||passage||drill||sailing)return toast('Termina la actividad para seguir el camino.');
+      clearRoutes();
+      if(boatOn){if(panelOn)close();return toast('Desembarca y busca la cabaña desde el mapa.')}
+      const q=lakeSites.sites.cabin;
+      if(Math.hypot(pl.x-q.x,pl.z-q.z)<3.25){if(panelOn)close();return cabin.enter()}
+      lakeWork.action('track-cabin');toast('Sigue la flecha hasta la puerta con el símbolo de información.');
+    }
+    const cabin=makeGuideCabin({T,scene,hero,rod,keys,stick,tone,still:()=>still,
+      walk:(dt,speed)=>{pl.v=speed*3;pl.ph+=speed*dt*10;pose0(dt);pl.v=0},
+      notes:id=>id==='routes'?journey.notes():id==='work'?lakeWork.notes():livingWorld.notes(id),
+      follow:item=>{
+        clearRoutes();
+        if(item.wild!==undefined)livingWorld.action(item.wild);
+        else if(item.route)journey.action(item.route);
+        else lakeWork.action('track-'+item.place);
+      }
+    });
+    const lakeWork=makeLakeWork({field:lakeSites,mine,enterCabin:()=>{clearRoutes();cabin.enter()},cook:(...args)=>tours.localDish(...args),
       pair:()=>friends.openPairs(),focus:k=>{
       if(still)return;
       centerTime=.5;centerYaw=lakeSites.sites[k].g.rotation.y;dragT=2;
@@ -25522,7 +25545,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       following='';friendGuide.hidden=true;livingWorld.action('stop');lakeWork.stop();lakeWork.render();
     }
-    $('bLake').onclick=()=>{if(!panelOn)openLake()};
+    $('bLake').onclick=()=>{if(!panelOn){$('menu').classList.remove('open');$('bMenu').setAttribute('aria-expanded','false');findCabin()}};
     const scenery = makeScenery({T,scene,P,mk,box,cyl,height,hash,PZ,IX,PX,PTZ,FZ,MZ,HZ,
       CABIN,ENTRY,lampAt,shoreR,still,ring,phone,marY});
     // Las fichas de la expedición se pueden volver a buscar incluso con el álbum completo.
@@ -26125,6 +26148,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       flushRefuge();
       friends.follow(dt);
       U.time.value += dt;
+      if(cabin.active){
+        if(area!=='lago'||mode!=='play'||panelOn||busy||passage||boatOn||viaje)cabin.exit();
+        else{cabin.step(dt);friends.step(dt,area,mode);hud(dt);music(dt);return}
+      }
       if(mine.active){
         if(area!=='lago'||mode!=='play'||panelOn||busy||passage||boatOn||viaje)mine.exit();
         else{
@@ -26162,6 +26189,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       friends.step(dt,area,mode);
       guideStep();
       livingWorld.step(area,mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!drill&&!fer.g&&!fer.ride&&!pir.du&&!dig&&!passage&&!boatOn&&!seat&&!sailing,U.time.value);
+      if($('bWorld').hidden!==(area==='lago'))$('bWorld').hidden=area==='lago';
       if($('bLake').hidden!==(area!=='lago'))$('bLake').hidden=area!=='lago';
       journey.step(area==='lago'&&mode==='play',!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!seat&&!sailing&&!drill&&!passage&&$('wildGuide').hidden&&friendGuide.hidden,boatOn,U.time.value);
       lakeSites.step(area==='lago'&&mode!=='title',U.time.value);
@@ -26170,6 +26198,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       music(dt);
     }
     function draw() {
+      if(cabin.active)return cabin.draw(rend);
       if(mine.active)return mine.draw(rend);
       if(tours.draw(rend))return;
       sky.position.copy(cam.position);
@@ -26307,7 +26336,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       last = n;
       const dt = clamp(raw / 1000, 0, 0.05);
       tick(dt);
-      if(!mine.active && area!=='ecos' && !tours.active())updateMirror(n);
+      if(!cabin.active&&!mine.active && area!=='ecos' && !tours.active())updateMirror(n);
       draw();
       if (shoot) {
         shoot = 0;
@@ -26409,7 +26438,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
       point(){
         const room=friends.updateRoom();
-        if(mine.active||room===null||panelOn||busy||sailing||visiting()||tut||trawl||socialPose||
+        if(cabin.active||mine.active||room===null||panelOn||busy||sailing||visiting()||tut||trawl||socialPose||
           !canGesture()||tours.active()||$('menu').classList.contains('open'))return null;
         return {room,k:area==='casa'?3:hereK(),x:pl.x,z:pl.z,yaw:pl.yaw,cy};
       },

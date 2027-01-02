@@ -92,6 +92,35 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
       trees.push({m,trunk,drops,key:s<0?'manzana':'pera'});
     }
   }
+  function cabin(){
+    shed('#b36a40');
+    B(0,1.1,.7,1.12,2.16,.17,dark);
+    B(0,1.04,.8,.94,2.04,.14,blue);
+    for(let j=-2;j<=2;j++)B(.17*j,.94,.878,.018,1.72,.02,'#216369');
+    O(.31,1,.94,.078,gold);
+    for(const s of [-1,1]){
+      B(s*1.14,1.51,.65,.84,.94,.15,dark);
+      B(s*1.14,1.51,.744,.68,.79,.08,'#ffe789');
+      B(s*1.14,1.51,.81,.06,.86,.05,oak);
+      B(s*1.14,1.51,.81,.74,.06,.05,oak);
+      B(s*1.14,.95,.875,1,.25,.48,wood);
+      for(let j=-2;j<=2;j++){
+        O(s*1.14+j*.17,1.1,.96,.14,'#559653');
+        O(s*1.14+j*.17,1.2,.98,.083,j%2?cream:red);
+      }
+      B(0,.13,1.18+s*.33,2.14,.23,.63,oak);
+      C(s*1.68,1,1.6,.07,.09,2,wood);
+      C(s*1.68,2.09,1.6,.14,.14,.29,gold);
+      C(s*1.68,2.29,1.6,.07,.21,.14,iron);
+    }
+    B(0,2.24,1.26,3.82,.13,1.06,blue,.16);
+    B(0,2.13,1.79,3.84,.15,.12,cream);
+    C(0,2.79,1.08,.45,.45,.12,gold,pi/2);
+    C(0,2.79,1.16,.36,.36,.12,blue,pi/2);
+    B(0,2.7,1.25,.105,.33,.09,cream);O(0,2.99,1.25,.077,cream);
+    B(-1.39,3.14,-1.24,.47,1.78,.48,red);B(-1.39,4.04,-1.24,.62,.18,.63,cream);
+    flush();
+  }
   function ranch(){
     shed(red);
     B(0,1.04,.69,1.78,2.1,.14,dark);
@@ -189,7 +218,7 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
   }
   for(const [key,x,z,build] of [
     ['orchard',-29,38,orchard],['ranch',-14,43,ranch],['market',-12,14,market],
-    ['kitchen',12,20,kitchen],['mill',28,28,mill],['mine',43,41,mine]
+    ['kitchen',12,20,kitchen],['mill',28,28,mill],['mine',43,41,mine],['cabin',9,8,cabin]
   ]){
     const p=position(x,z);
     if(!p)throw Error('No hay terreno accesible para '+key);
@@ -223,7 +252,7 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
   const roads=new T.Group();roads.name='Paseo del Lago';scene.add(roads);root=roads;
   const routes={};
   const hub={x:0,z:PZ+10};
-  for(const [a,b] of [['orchard','ranch'],['ranch','market'],['market','hub'],['hub','kitchen'],['kitchen','mill'],['mill','mine']]){
+  for(const [a,b] of [['orchard','ranch'],['ranch','market'],['market','hub'],['hub','kitchen'],['kitchen','mill'],['mill','mine'],['cabin','hub']]){
     const route=routes[a]=trail(sites[a]||hub,sites[b]||hub);
     for(let j=1;j<route.length;j++){
       const [x,z]=route[j],[u,v]=route[j-1],yaw=Math.atan2(x-u,z-v);

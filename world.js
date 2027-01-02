@@ -211,18 +211,21 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
   }
   const button=(id,text)=>'<button data-wild="'+id+'">'+text+'</button>';
   const title=i=>i===4?currentSeason()[1]:i===5?'Bóveda de ámbar':i===6?'Estrella fugaz':jobs[i][4];
-  function panel(){
+  function panel(filter=''){
     const s=currentSeason(),season=index(seasonsDay()),hour=state().hour;
     const stamp=Math.floor(hour)+':'+String(Math.floor(hour%1*60)).padStart(2,'0');
     const art=['🌸','☀️','🍂','❄️'][season];
     const count=stageOf(4);
-    let html='<section id="wildBook"><header class="season'+season+'"><strong>'+art+' '+s[0]+' · '+stamp+'</strong><h3>'+s[1]+'</h3><p>Recoge cuatro '+s[2]+' en la Isla del Lago. Pasa junto a cada una en el orden de la guía. Premio de 120 monedas y tres semillas.</p>'+
+    let html='<section id="wildBook"><section class="season'+season+'"><strong>'+art+' '+s[0]+' · '+stamp+'</strong><h3>'+s[1]+'</h3><p>Recoge cuatro '+s[2]+' en la Isla del Lago. Pasa junto a cada una en el orden de la guía. Premio de 120 monedas y tres semillas.</p>'+
       (count===4?'<b>Fiesta completada</b>':button(4,(count?'Continuar':'Ir a la fiesta')+' · '+count+'/4'))+
-      '<b>'+perks[season]+'</b><small>La estación cambia cada medianoche de Panamá. Mañana llega '+seasons[(season+1)%4][0].toLowerCase()+'.</small></header>';
+      '<b>'+perks[season]+'</b><small>La estación cambia cada medianoche de Panamá. Mañana llega '+seasons[(season+1)%4][0].toLowerCase()+'.</small></section>';
     html+='<article><b>Estrella fugaz · 18:00 a 06:00</b><p>En la noche del juego cae una estrella cerca de la plaza del lago. Recógela una vez al día por 80 monedas.</p>'+(stageOf(6)?'<strong>Estrella recogida</strong>':button(6,night()?'Buscar estrella':'Marcar para esta noche'))+'</article>';
+    if(filter==='events')return html+'</section>';
+    if(filter==='neighbors')html='<section id="wildBook">';
     if(tracking>=0)html+=button('stop','Ocultar guía de '+title(tracking));
     html+='<h3>Encargos de los vecinos</h3><p>Busca a cada vecino para empezar. Puedes volver en cualquier horario para cobrar el premio.</p>';
     jobs.forEach(([name,start,from,to,label,desc,prize],i)=>{
+      if(filter==='neighbors'&&island(i)!=='lago')return;
       const k=stageOf(i),near=ownersNear(i),progress=schedule(hour,start);
       const where=progress.walking?'en camino':progress.progress?to:from;
       html+='<article><small>'+names[island(i)]+' · '+name+' · '+where+'</small><b>'+label+'</b><p>'+desc+'</p><small>'+start+':00 sale de '+from+' · '+(start+2)+':00 llega a '+to+' · '+(start+9)+':00 regresa</small>';
@@ -230,6 +233,7 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
       else html+=button(i,k===0?(near?'Aceptar encargo':'Buscar a '+name):k===4?(near?'Cobrar '+prize+' monedas':'Volver con '+name):'Continuar · '+(k-1)+'/3');
       html+='</article>';
     });
+    if(filter==='neighbors')return html+'</section>';
     html+='<h3>Exploración submarina</h3><p>En Puerto Marea entra al agua desde el muelle. Mantén Bucear para bajar, suelta para subir. Sigue la flecha y ajusta tu profundidad. Puedes tomar aire entre aros.</p>';
     html+=stageOf(3)!==5?'<small>Entrega el encargo de Meche para abrir la Bóveda de ámbar.</small>':stageOf(5)===3?'<strong>Bóveda de ámbar explorada · 350 monedas</strong>':button(5,'Bóveda de ámbar · '+stageOf(5)+'/3');
     return html+'</section>';
@@ -342,5 +346,14 @@ function makeLivingWorld({T,scene,P,mk,box,cyl,ball,cone,ground,height,canStand,
     }
     return false;
   }
-  return {locate,step,panel,action,quick,season:()=>currentSeason()[0],isSeason:n=>lastSeason===n};
+  function notes(filter){
+    const source=document.createElement('div');
+    source.innerHTML=panel(filter);
+    return [...source.querySelectorAll('#wildBook > article,#wildBook > section')].map(node=>{
+      const b=node.querySelector('button'),label=b?.textContent,wild=b?.dataset.wild;
+      b?.remove();
+      return {html:node.innerHTML,label,wild};
+    });
+  }
+  return {notes,locate,step,panel,action,quick,season:()=>currentSeason()[0],isSeason:n=>lastSeason===n};
 }

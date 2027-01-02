@@ -268,5 +268,12 @@ function makeLakeJourney({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked
     if(hand.lastElementChild.textContent!==label)hand.lastElementChild.textContent=label;
     hand.firstElementChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
   }
-  return {step,panel,action,act,stop};
+  function notes(){
+    const s=story();
+    return [...places].sort((a,b)=>Number(!!s.done[a.id])-Number(!!s.done[b.id])).map(q=>({
+      html:'<small>La carta del farero</small><h3>'+q.name+'</h3><p>'+(s.done[q.id]?q.note:q.task+'.')+'</p><b>'+(s.done[q.id]?'Descubierto':Math.ceil(distance(q))+' m · '+(q.wet?'En bote o kayak':'A pie'))+'</b>',
+      route:q.id,label:s.done[q.id]?'Volver al lugar':'Marcar camino'
+    }));
+  }
+  return {notes,step,panel,action,act,stop};
 }
