@@ -1,5 +1,5 @@
 // Villa Canela. No se construye hasta que el jugador se acerca por la orilla norte.
-function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toast,tone,still}){
+function makePueblo({T,lookout,kit,ground,pl,state,save,roster,self,online,send,sit,toast,tone,still}){
   const {X,Z,H,houses,fires,snow,spa,region,empty,apply}=plaza43;
   const {batch,group,lamp,glow}=kit,{sin,cos,PI,hypot,abs}=Math;
   const snowWhite='#f3fbff',cedar='#965336',honey='#cc8050',dark='#4d3641',gold='#ffc463';
@@ -412,15 +412,77 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
   }
   // El chocolate se comparte durante la visita. No ocupa inventario.
   let served=false,previousCup;
+  const infusion='Tomar infusión con vistas';
+  let terrace,tea,steamCup;
+  function buildTerrace(){
+    terrace=group('Café del Mirador',lookout.x,87,lookout.z);
+    const b=batch(terrace,true,true),spruce='#245653',cream='#ffebbf',wine='#a43c35';
+    for(let i=-7;i<=7;i++)
+      b.box(i%3?cedar:honey,i*.72,-.064,0,.7,.23,10.45);
+    // Barra bajo un tejado a dos aguas, abierta hacia la estación.
+    for(let j=0;j<11;j++){
+      b.box(j%2?cedar:honey,0,.23+j*.365,5.14,7.97,.38,.34);
+      for(const s of [-1,1])b.box(j%2?honey:cedar,s*3.84,.23+j*.365,3.74,.31,.38,3.16);
+    }
+    for(const s of [-1,1]){
+      b.box(spruce,s*2.19,4.49,3.2,4.95,.33,5.59,0,0,-s*.38);
+      b.box(snowWhite,s*2.19,4.75,3.2,5.04,.31,5.74,0,0,-s*.38);
+      b.box(dark,s*3.68,1.9,1.49,.31,3.78,.31);
+      b.box(cream,s*3.68,2.88,1.49,.36,.13,.36);
+      b.box('#ffdc8b',s*2.41,2.33,4.88,1.88,2.14,.11);
+      b.box(spruce,s*2.41,2.33,4.79,.096,2.23,.08);
+      b.box(spruce,s*2.41,2.33,4.79,1.96,.093,.08);
+      lamp(b,s*4.65,0,-4.62,2.36);
+      kit.alpine.pool(lookout.x+s*4.65,lookout.z-4.62,4,4,true);
+      for(let j=0;j<5;j++)b.box(cedar,s*5,.57,j*2.5-5,.18,1.2,.18);
+      b.box(cedar,s*5,1.12,0,.22,.16,10.1);
+      b.box(snowWhite,s*5,1.24,0,.25,.11,10.2);
+    }
+    b.box(spruce,0,.68,2.72,7.58,1.34,1.14);
+    b.box(honey,0,1.39,2.64,7.79,.17,1.43);
+    b.box(dark,0,3.85,1.29,7.64,.29,.29);
+    for(let j=-5;j<=5;j++){
+      b.box(j%2?wine:cream,j*.65,3.57,1.1,.65,.15,1.37,.2);
+      ell(b,gold,j*.65,3.29,.55,.092);
+    }
+    b.box(spruce,0,4.45,.24,2.46,1.37,.18);
+    b.box(cream,0,4.41,.1,.93,.54,.16);
+    b.add(new T.TorusGeometry(.19,.052,5,12),cream,.52,4.46,.11);
+    b.box(cream,0,4.04,.1,1.4,.084,.15);
+    for(let k=-1;k<=1;k++){
+      cyl(b,[wine,spruce,gold][k+1],k*.55,1.68,2.34,.2,.4);
+      cyl(b,'#792546',k*.55,1.89,2.34,.17,.025);
+      b.add(new T.TorusGeometry(.12,.03,4,10),cream,k*.55+.21,1.7,2.34);
+    }
+    // Banco corrido. Los dos sitios tienen el mismo arbitraje de sala que la villa.
+    for(const s of [-1,1]){
+      b.box(dark,.3,.33,-2.16+s*1.48,1,.63,.19);
+      b.box(wine,.25,.62,-2.16+s*.84,1,.17,1.58);
+      seats.push({site:lookout,l:infusion,x:lookout.x+.22,y:87.29,z:lookout.z-2.16+s*.84,r:-PI/2});
+    }
+    b.box(cedar,.79,.93,-2.16,.2,.81,3.4);
+    b.box(honey,.26,.49,-2.16,1.13,.18,3.46);
+    for(let j=0;j<5;j++)b.box(honey,-1,.04,-5.6-j*.8,2.82,.13,.74);
+    b.flush();
+    tea=new T.Group();
+    const m=batch(tea);
+    cyl(m,wine,0,.21,0,.25,.43);cyl(m,'#7c2440',0,.44,0,.219,.021);
+    m.add(new T.TorusGeometry(.14,.039,5,12),cream,.25,.23,0);
+    m.flush();
+    steamCup=glow(terrace,0,2.14,2.34,cream,.53);
+  }
   function sip(rig,at,t,seated){
     const arm=rig.a1;
     let mug=arm.userData.cocoa;
-    if(!served||!seated||!cups.length||hypot(at.x-houses[0].x,at.z-houses[0].z)>5.25){
+    const atTop=tea&&hypot(at.x-lookout.x,at.z-lookout.z)<5;
+    if(!seated||!atTop&&(!served||!cups.length||hypot(at.x-houses[0].x,at.z-houses[0].z)>5.25)){
       if(mug)mug.visible=false;
       return;
     }
-    if(!mug){
-      mug=cups[2].clone();mug.name='Chocolate de Canela';
+    const name=atTop?'Infusión de arándanos':'Chocolate de Canela';
+    if(mug?.name!==name){
+      if(mug)mug.removeFromParent();
+      mug=(atTop?tea:cups[2]).clone();mug.name=name;
       mug.scale.setScalar(.405);arm.add(mug);arm.userData.cocoa=mug;
     }
     const lift=still()?0:Math.max(0,sin(t*1.12+at.z*.32))**4;
@@ -463,6 +525,7 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
     }};
   }
   function actions(){
+    if(terrace?.visible&&dist(lookout)<4.65)return [rest(infusion),null];
     if(!root||!here())return;
     const data=record();
     if(rolling){
@@ -500,6 +563,14 @@ function makePueblo({T,kit,ground,pl,state,save,roster,self,online,send,sit,toas
     }
   }
   function step(active,t){
+    const nearTop=active&&dist(lookout)<112;
+    if(nearTop&&!terrace)buildTerrace();
+    if(terrace)terrace.visible=nearTop;
+    if(nearTop){
+      const u=still()?.38:(t*.63)%1;
+      steamCup.position.y=1.96+u*.77;steamCup.position.x=.13*sin(u*3);
+      steamCup.material.opacity=.36*sin(u*PI);
+    }
     if(!active||distTo(X,Z)>154){
       if(root)root.visible=false;
       rolling=null;served=false;previousCup=undefined;return;

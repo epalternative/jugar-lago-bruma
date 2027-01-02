@@ -3,7 +3,9 @@ globalThis.nevada41=(()=>{
   const {sin,cos,hypot,abs,PI}=Math,clamp=x=>Math.max(0,Math.min(1,x));
   const smooth=x=>clamp(x)**2*(3-2*clamp(x));
   const paint=['#27bc96','#388aff','#e45762'];
-  const bearing=(i,t)=>sin(PI*t)*((i-1)*.37+.092*sin(t*PI*(3+i)+i*.38));
+  const bearing=(i,t)=>sin(PI*t)*((i-1)*.37+[.048,.092,.114][i]*sin(t*PI*(3+i)+i*.38));
+  const summitX=3000+66+8*sin(1)+6*sin(2.2)+268;
+  const terrace=(x,z)=>abs(x-summitX-3)<8&&z>11&&z<27;
   const line=(onP,i,t)=>onP(bearing(i,t),24+244*t);
   function slope(x,z,d,base){
     if(x<3000||d<=20||d>319)return base;
@@ -13,10 +15,12 @@ globalThis.nevada41=(()=>{
     const margin=Math.min(...[0,1,2].map(i=>abs(a-bearing(i,t))))*(65+d);
     const relief=smooth((margin-10)/19)*smooth(t*9)*smooth((1-t)*9);
     const h=3+84*(.68*t+.32*smooth(t))+relief*(6+4*cos(z*.13)+2*sin(x*.21));
-    return base+(h-base)*k;
+    const y=base+(h-base)*k;
+    const platform=smooth((13-abs(x-summitX-3))/5)*smooth((14-abs(z-20))/6);
+    return y+(87-y)*platform;
   }
   function skiArea(x,z,d){
-    if(d<30)return true;
+    if(d<30||terrace(x,z))return true;
     if(d>278||x<3000)return false;
     const t=clamp((d-24)/244),a=Math.atan2(z,x-3000);
     return [0,1,2].some(i=>abs(a-bearing(i,t))*(65+d)<(t>.93?24:14));
@@ -36,6 +40,7 @@ globalThis.nevada41=(()=>{
   const names=['Galería de la Aurora','Campanas de hielo','Manantial de luciérnagas','Corazón del glaciar','Cumbre'];
   function create({T,onP,ENTRY,iceH,group,batch,lamp,glow,gem,solids,pl,state,say,save,tone,warp,brush,door,look}){
     const home={x:ENTRY.x-11,z:ENTRY.z-2},base=line(onP,1,0),peak=line(onP,1,1);
+    const lookout={x:peak.x+3,z:peak.z+20};
     const tunnel={x:peak.x+1,z:peak.z-12},fox=onP(2.35,6);
     let root,water,lights,seed=2041;
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -91,6 +96,7 @@ globalThis.nevada41=(()=>{
         const t=rand()*.97,d=24+244*t,a=(rand()-.5)*1.36;
         if([0,1,2].some(k=>abs(a-bearing(k,t))*(65+d)<13))continue;
         const p=onP(a,d),h=iceH(p.x,p.z),r=1.5+rand()*1.4;
+        if(hypot(p.x-lookout.x,p.z-lookout.z)<12)continue;
         b.box('#65444a',p.x,h,p.z,.55,4,.55);
         alpine.pine(b,p.x,h-.42,p.z,r*3.37,i*.85);
       }
@@ -271,6 +277,7 @@ globalThis.nevada41=(()=>{
       const data={
         neighbors:[['Pueblo nevado','Cruza el lago hacia el norte. El camino de faroles une el hielo con el pueblo.','town'],
           ['Bosque de las Huellas','Al oeste de Villa Canela, busca las pisadas junto al farol. Vera recorre el sendero por la mañana y Omar al atardecer.','forest'],
+          ['Café del Mirador','Sube en teleférico y sigue los faroles junto al andén superior. Hay infusión de arándanos y un banco para dos con vistas al valle.','lookout'],
           ['Café Canela','Prepara el chocolate junto a la barra y descansa con tus amigos.','cafe'],
           ['Cabañas alpinas','Entra a pie, elige los textiles de la sala y siéntate junto a la estufa.','lodges']],
         events:[['Aguas termales','Sigue el vapor entre las rocas. Hay sitio para compartir el baño.','spring'],
@@ -283,7 +290,7 @@ globalThis.nevada41=(()=>{
           ['Ingrid','En la llegada, junto al hielo, te espera una carrera de once aros.','ingrid']],
         events:[['La Reina del hielo','De noche, abre un agujero a menos de 21 m del barco atrapado y usa una caña de montaña o superior.','wreck'],
           ['Luz de Aurora','Encuentra dos reflejos y enciende el observatorio. Las luces se avivan al caer la noche.','door']],
-        routes:[['Deportes de invierno','Ve a la estación al este del lago. Sube en teleférico para elegir esquí, tabla o trineo. Para competir, reúnanse bajo el arco de la cumbre.','base'],['Cumbre de Nevada','Cruza el lago al este. Desde el arco de madera, las banderas azules te llevan al mirador. También puedes subir por las verdes o las rojas.','peak'],
+        routes:[['Deportes de invierno','Ve a la estación al este del lago. Sube en teleférico para elegir esquí, tabla o trineo. Reúnanse junto al mirador para competir o compartir trineo. Verde para practicar, azul para cruzar la galería y roja para saltar entre túneles.','base'],['Cumbre de Nevada','Cruza el lago al este. Desde el arco de madera, las banderas azules te llevan al mirador. También puedes subir por las verdes o las rojas.','peak'],
           ['Galería de la Aurora','Busca el arco de la orilla del prisma azul. La laguna separa el jardín de la cascada.','door'],
           ['Paso de las Luciérnagas','Entra en la galería y sigue la orilla del jardín hasta el arco de faroles junto a la bitácora. El túnel cruza la montaña.','pass']],
         work:[['Cuaderno de cumbre',tag.cumbre?'Ya dejaste tu marca en el mirador.':'Registra tu llegada entre los faroles de la cima para ganar 80 monedas.','peak'],
@@ -291,13 +298,14 @@ globalThis.nevada41=(()=>{
       };
       return [...(data[id]||[]),...original[id]].map(([title,text,track])=>({html:'<small>Isla Nevada</small><h3>'+title+'</h3><p>'+text+'</p>',label:'Marcar camino',track}));
     }
-    const targets={...senda46.targets,...plaza43.targets,home,base,peak,fox,door,pass:door,ingrid:{x:ENTRY.x-5.5,z:ENTRY.z-7},wreck:{x:2990,z:-24}};
+    const targets={...senda46.targets,...plaza43.targets,home,base,peak,lookout,fox,door,pass:door,ingrid:{x:ENTRY.x-5.5,z:ENTRY.z-7},wreck:{x:2990,z:-24}};
     function mark(id){
       if(senda46.targets[id]){
         if(pl.z>plaza43.Z+32)return plaza43.targets.town;
         if(pl.x>3005)return {x:3001,z:plaza43.Z};
       }
       if(plaza43.targets[id]&&pl.z>plaza43.Z+32)return plaza43.targets.town;
+      if(id==='lookout'&&dist(peak)>38)return targets.base;
       if(id==='peak'){
         let t=0,min=Infinity;
         for(let i=0;i<=48;i++){
@@ -308,7 +316,7 @@ globalThis.nevada41=(()=>{
       }
       return targets[id];
     }
-    return {home,base,peak,gap,tunnel,stops,targets,under,act,step,outside,passage,notes,mark};
+    return {home,base,peak,lookout,gap,tunnel,stops,targets,under,act,step,outside,passage,notes,mark};
   }
   // Una sola textura de inclusiones y microfracturas para todos los cristales.
   let crystal;
@@ -356,5 +364,6 @@ globalThis.nevada41=(()=>{
     };
     return crystal;
   }
-  return {deep,walk,height,slope,skiArea,line,create,ice};
+  const cafeWall=(x,z)=>abs(x-summitX-3)<4.25&&z>22.12&&z<26.9;
+  return {deep,walk,height,slope,skiArea,line,create,ice,cafeWall};
 })();

@@ -13,7 +13,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
   const hud=document.getElementById('hud');
   let run=null,finish=null,world,cable,chair,ghost,aim,route=0,kind=0,tint=0,top=false;
   let selected='',offered='',seenOffer='';
-  const courses=[],models=new Map(),items=new WeakMap();
+  const galleries=[],courses=[],models=new Map(),items=new WeakMap();
   const object=()=>new T.Group();
   const point=(i,t)=>nevada41.line(onP,i,clamp(1-t));
   function makeCourse(i){
@@ -36,11 +36,12 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     const gates=[];
     for(let j=0;j<9;j++){
       const d=length*(.15+j*.085),p=sample(d);
-      const type=j===2||j===6?'jump':j===4||i>0&&j===7?'log':'gate';
-      const offset=type==='gate'?sin(i+j*2)*3.25:0;
+      const type=j===2||i>0&&j===6||i===2&&j===0?'jump':i>0&&(j===4||j===7)?'log':'gate';
+      const offset=type==='gate'?sin(i+j*2)*[1.44,2.86,3.6][i]:0;
       gates.push({...p,d,type,offset});
     }
-    return {length,sample,gates};
+    const tunnels=[[],[.435],[.242,.595]][i].map(v=>({mid:length*v,half:i===1?15:12}));
+    return {length,sample,gates,tunnels};
   }
   const cube=new T.BoxGeometry(),materials=new Map();
   function box(g,c,x,y,z,w,h,d,rx=0,ry=0,rz=0){
@@ -132,6 +133,22 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     for(const j of [-1,1])box(q,ink,j*.22,3.42,-4.32,.36,.21,.04);
     for(const j of [-1,1])for(let k=0;k<2;k++)
       box(q,cream,j*1.2+(k?1:-1)*.14,3.31,-4.24,.065,.49,.04,0,0,k?.66:-.66);
+    // Esquís encerados y bastones en el costado del andén.
+    const rack=object();q.add(rack);rack.position.set(-4.25,.12,-4.8);
+    for(const x of [-.83,.83])box(rack,oak,x,.58,0,.14,1.86,.29);
+    for(const y of [.13,1.13])box(rack,trim,0,y,0,1.97,.16,.19);
+    for(let i=0;i<6;i++){
+      const x=(i-2.5)*.245,c=['#b93b3e','#247479','#de8438'][i>>1];
+      box(rack,c,x,1.22,-.16,.194,2.32,.09,-.09);
+      box(rack,cream,x,1.89,-.275,.196,.132,.055,-.09);
+      box(rack,ink,x,.94,-.224,.168,.23,.14);
+      oval(rack,c,x,2.38,-.27,.098,.19,.088);
+    }
+    for(let i=-4;i<=4;i++){
+      const y=3.08+.034*i*i;
+      tube(q,ink,.023,[[i*.58,y,-4.41],[(i+1)*.58,3.08+.034*(i+1)**2,-4.41]],1);
+      oval(q,i%2?'#ffbc59':'#fff0bd',i*.58,y-.066,-4.41,.074,.118,.074);
+    }
     // Contrapeso y poleas al otro lado de la línea.
     tube(q,ink,.22,[[s*3.75,-.8,0],[s*3.75,5.68,0],[s*2.87,5.87,0]],5);
     for(const x of [3.68,4.18]){
@@ -241,14 +258,75 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     }
     models.set(key,mesh);return mesh;
   }
+  function boardingAt(elapsed){
+    return still()?1:clamp(min(elapsed,25-elapsed)/1.35);
+  }
   function liftAt(t){
     const x=mix(low.x,high.x,t),z=mix(low.z,high.z,t);
     return {x,z,y:mix(ground(low.x,low.z),ground(high.x,high.z),t)+1.15+16*sin(t*PI)};
+  }
+  // Secciones perpendiculares al recorrido, con bocas y nervios de hielo.
+  function gallery(course,zone,i){
+    const g=object(),segments=10,arches=14,rows=[];
+    const tint=i===1?'#56899f':'#6c83a7';
+    for(let j=0;j<=segments;j++){
+      const d=zone.mid+zone.half*(2*j/segments-1),p=course.sample(d);
+      const floor=ground(p.x,p.z),row=[];
+      for(let k=0;k<=arches;k++){
+        const a=k*PI/arches,outer=k===0||k===arches;
+        const radius=9.5+.38*sin(j*4+k*1.7),side=cos(a)*radius;
+        const y=outer?-2:2.42+sin(a)*(7.8+.41*cos(k*4+j));
+        row.push([p.x+side*cos(p.yaw),floor+y,p.z-side*sin(p.yaw)]);
+      }
+      rows.push(row);
+      if(j%5===0){
+        tube(g,j===5?tint:'#d5f3ff',j===5?.27:.58,row,22);
+        for(const s of [-1,1]){
+          const side=7.54*s,x=p.x+side*cos(p.yaw),z=p.z-side*sin(p.yaw);
+          const y=ground(x,z);
+          tube(g,'#43435a',.145,[[x,y-1,z],[x,y+2.4,z]],1);
+          box(g,'#ffda76',x,y+2.67,z,.54,.68,.54,0,p.yaw);
+          box(g,'#6d4541',x,y+3.09,z,.78,.19,.78,0,p.yaw);
+          box(g,'#ebf9ff',x,y+3.22,z,.79,.108,.79,0,p.yaw);
+          if(j===5)continue;
+          for(let m=0;m<6;m++){
+            const pos=row[7+s*m],h=.6+1.55*sin(2*m+j+s)**2;
+            const ice=box(g,'#d4edfc',pos[0],pos[1]-h*.5,pos[2],.26,h,.28,PI);
+            ice.geometry=new T.ConeGeometry(1,1,5);
+          }
+        }
+      }
+    }
+    for(let k=0;k<arches;k++){
+      const pos=[],idx=[];
+      for(let j=0;j<=segments;j++){
+        pos.push(...rows[j][k],...rows[j][k+1]);
+        const n=2*j;if(j)idx.push(n-2,n-1,n,n-1,n+1,n);
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      geo.setIndex(idx);geo.computeVertexNormals();
+      const m=box(g,'#94c6db',0,0,0,1,1,1);m.geometry=geo;
+    }
+    const mesh=merge(g);mesh.material.side=T.DoubleSide;
+    const {position,color}=mesh.geometry.attributes;
+    const shade=new T.Color(),frost=new T.Color('#cef3ff'),deep=new T.Color(tint);
+    const start=position.count-arches*segments*6;
+    for(let k=start;k<position.count;k++){
+      const x=position.getX(k),y=position.getY(k),z=position.getZ(k);
+      const wave=.48+.19*sin(.82*x+.4*z)+.16*sin(1.7*y+cos(z))+.13*sin(.5*x-z);
+      shade.copy(deep).lerp(frost,wave);
+      color.setXYZ(k,shade.r,shade.g,shade.b);
+    }
+    mesh.material.emissive.set('#304864');mesh.material.emissiveIntensity=.49;
+    mesh.name='Galería · '+routes[i];world.add(mesh);
+    galleries.push({mesh,...course.sample(zone.mid)});
   }
   function build(){
     const g=object();world=object();world.name='Deportes de Nevada';scene.add(world);
     for(let i=0;i<3;i++){
       const c=makeCourse(i);courses.push(c);
+      for(const zone of c.tunnels)gallery(c,zone,i);
       for(const p of c.gates){
         const q=object();q.rotation.y=p.yaw;
         const y=ground(p.x,p.z);q.position.set(p.x,y,p.z);g.add(q);
@@ -263,6 +341,10 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
           for(const s of [-1,1])oval(q,'#eeb779',1.84*s,.26,0,.027,.296,.296);
           cushion(q,'#f1faff',0,.57,0,1.81,.139,.29);
         }else{
+          for(const side of [-1,1]){
+            box(q,'#914d34',side*1.68,.44,0,.17,.76,2.95);
+            for(let j=0;j<2;j++)box(q,'#fff8cd',side*.53,.45+j*.29,j-1,1.23,.087,.18,-.29,side*.51);
+          }
           for(let n=0;n<7;n++)box(q,n%2?'#bd7746':'#d99555',0,.14+n*.136,(n-3)*.45,4,.17,.48,-.29);
           for(const s of [-1,1])box(q,'#ffe9ac',s*1.86,.59,0,.13,.12,3.35,-.29);
         }
@@ -310,7 +392,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
         g.position.x+=sin(pl.yaw)*d*cos(run.w.pitch);g.position.z+=cos(pl.yaw)*d*cos(run.w.pitch);g.position.y-=d*sin(run.w.pitch);
       }
     }
-    const boarding=w.kind===3&&!still()?clamp((now()-w.start)/1350):1;
+    const boarding=w.kind===3?boardingAt((now()-w.start)/1000):1;
     const approach=1-boarding*boarding*(3-2*boarding);
     if(draw){
       const m=model(w.kind,w.tint,w.kind===2&&(!w.partner||w.race));
@@ -348,6 +430,16 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     if(joints)for(let i=0;i<4;i++)joints[i].value=i<2?(w.kind===2?.57:w.kind===3?1.21:.68):-.28;
     if(approach>0){
       const stride=sin(PI*boarding*6)*.58,walk=clamp(approach*5);
+      if(now()-w.start>23600){
+        const turn=PI*clamp(approach*3);
+        g.rotation.y=turn;
+        if(draw){
+          gear.rotation.y=-turn;
+          const z=approach*3.95,x=w.partner?.63:0;
+          gear.position.x=(x*cos(turn)-z*sin(turn))/g.scale.x;
+          gear.position.z=(z*cos(turn)+x*sin(turn))/g.scale.z;
+        }
+      }
       l1.rotation.x=mix(-1.38,stride,walk);l2.rotation.x=mix(-1.38,-stride,walk);
       a1.rotation.x=mix(-.75,-stride,walk);a2.rotation.x=mix(-.75,stride,walk);
       if(joints)joints[0].value=joints[1].value=1.21-walk;
@@ -368,10 +460,10 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       (top?
       '<h3>Elige tu equipo</h3><div>'+buttons(names.slice(0,3),kind,'k')+'</div>'+
       '<h3>Descenso</h3><div>'+buttons(routes,route,'r')+'</div>'+
-      '<small>'+Math.round(courses[route].length)+' m · '+['Verde · curvas amplias','Azul · dos troncos','Roja · curvas cerradas'][route]+
+      '<small>'+Math.round(courses[route].length)+' m · '+['Verde · 1 rampa, sin troncos','Azul · galería de hielo y 2 rampas','Roja · 2 túneles y 3 rampas'][route]+
       (record?' · Récord '+(record/1000).toFixed(1)+' s':'')+'</small>'+
       '<div>'+buttons(['Coral','Turquesa','Violeta','Miel'],tint,'t')+'</div>'+
-      '<p>Gira con la palanca o A/D. Atrás para frenar, adelante para acelerar. '+(kind!==0?'El equipo sigue la pista. Dirige la punta entre las banderas y salta los troncos.':'Salta los troncos y gira en el aire.')+' Pasar entre los banderines da un impulso.</p>'+
+      '<p>Gira con la palanca o A/D. Atrás frena. Las banderas dan impulso y las rampas te lanzan al pasar por el centro.'+(route?' Salta los troncos o esquívalos.':'')+'</p>'+
       '<button data-snow="solo">Bajar · '+names[kind]+'</button>'+
       (friend?'<button data-snow="race">Invitar a '+friend.name+' a competir</button>'+
       (kind===2?'<button data-snow="duo">Compartir trineo</button>':''):'<small>Acérquense a la salida para competir o compartir un trineo.</small>'):'')+
@@ -496,11 +588,14 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       const a=clamp((elapsed-1.6)/22),s=a*a*(3-2*a),u=w.down?1-s:s;
       r.transit=a;
       const q=liftAt(u);
-      pl.x=q.x+(w.partner?(w.seat?.63:-.63):0);const enter=still()?1:clamp(elapsed/1.35);
+      pl.x=q.x+(w.partner?(w.seat?.63:-.63):0);const enter=boardingAt(elapsed);
       r.walk=1-enter*enter*(3-2*enter);
       pl.z=q.z-3.95*r.walk;pl.yaw=0;r.y=q.y-.93*r.walk;
-      if(elapsed>=25)return stop(w.down?'Estación del valle':'Estación de la cumbre',{x:q.x,z:q.z-4.85});
-      return message(elapsed<0?'Salida en '+Math.ceil(-elapsed):a===0?'Embarcando…':a===1?'Llegada a la estación':!r.manual&&a<.35?'Arrastra para mirar alrededor':'Teleférico · '+Math.round(100*s)+' %');
+      if(elapsed>=25){
+        chair.userData.arrival={time:t,high:!w.down};
+        return stop(w.down?'Estación del valle':'Cumbre · sigue las tablas hasta el café',{x:pl.x,z:q.z-4.05});
+      }
+      return message(elapsed<0?'Salida en '+Math.ceil(-elapsed):a===0?'Embarcando…':a===1?'Desembarcando…':!r.manual&&a<.35?'Arrastra para mirar alrededor':'Teleférico · '+Math.round(100*s)+' %');
     }
     if(pass){
       if(!p||!p.snow)return;
@@ -511,7 +606,8 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       pl.x=mix(pl.x,p.x-1.18*sin(p.yaw)*cos(p.snow.pitch),k);
       pl.z=mix(pl.z,p.z-1.18*cos(p.yaw)*cos(p.snow.pitch),k);
       r.y=mix(r.y,p.y+1.18*sin(p.snow.pitch),k);r.follow=true;
-      return message('Trineo con '+p.name+' · Salta los troncos');
+      const danger=courses[w.route].gates.find(g=>g.type==='log'&&hypot(g.x-pl.x,g.z-pl.z)<16);
+      return message(danger?'Tronco cerca · salta con tu pareja':'Trineo con '+p.name+' · '+(w.route?'Vigila los troncos':'Puedes saltar en pareja'));
     }
     if(w.kind===2&&!w.race&&p?.snow?.seat&&(p.snow.hops||0)!==(r.hops||0)){
       r.hops=p.snow.hops||0;jump();
@@ -543,7 +639,9 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       const gate=c.gates[r.taken];
       if(gate&&r.d>=gate.d){
         r.taken++;
-        if(gate.type==='jump'&&abs(r.x)<2){r.vy=8.8;r.jump=1}
+        if(gate.type==='jump'&&abs(r.x)<2&&!r.jump){
+          r.vy=[6.9,8.2,9.2][w.route];r.jump=.9;sound(565,0,.19,.05,'triangle');
+        }
         if(gate.type==='log'&&abs(r.x)<2.1&&r.jump<.55){r.fall=.95;r.v=2;sound(110,0,.18,.05,'triangle')}
         if(gate.type==='gate'&&abs(r.x+gate.offset)<2.1){r.gates++;r.v+=1.7;sound(660,0,.11,.05,'triangle')}
       }
@@ -557,7 +655,9 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       pl.yaw-=steer;
       r.heading=q.yaw-steer*.32;
     }
-    r.y=ground(pl.x,pl.z)+r.jump+(sled?.32:board?.13:.09);
+    const next=c.gates[r.taken];
+    const ramp=next?.type==='jump'&&abs(r.x)<2&&!r.jump?clamp((r.d-next.d+2.1)/2.1):0;
+    r.y=ground(pl.x,pl.z)+.89*ramp+r.jump+(sled?.32:board?.13:.09);
     if(!sled&&!board){
       w.pitch=Math.round(Math.asin(clamp(q.grade,-.5,.5))*100)/100;
       r.heading=ahead.yaw;
@@ -567,7 +667,13 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       const grade=(ground(pl.x-x,pl.z-z)-ground(pl.x+x,pl.z+z))*.5;
       w.pitch=clamp(Math.atan(grade),-.69,.69);
     }
-    message(elapsed<0?'Salida en '+Math.ceil(-elapsed)+' · '+routes[w.route]:r.fall?'¡A la nieve!':Math.round(r.v*3.6)+' km/h · '+Math.ceil(c.length-r.d)+' m · '+r.gates+' puertas');
+    if(ramp)w.pitch-=.24*ramp;
+    if(r.jump>0)w.pitch=clamp(w.pitch-.027*r.vy,-.7,.7);
+    const alert=next&&next.d-r.d<max(10,r.v*1.45)&&next.type!=='gate';
+    const hint=alert?(next.type==='jump'?'Rampa · centra el equipo':'Tronco · salta o esquiva'):
+      c.tunnels.some(z=>abs(r.d-z.mid)<z.half)?'Galería de hielo':r.gates+' puertas';
+    message(elapsed<0?'Salida en '+Math.ceil(-elapsed)+' · '+routes[w.route]:r.fall?'¡A la nieve!':
+      Math.round(r.v*3.6)+' km/h · '+Math.ceil(c.length-r.d)+' m · '+hint);
   }
 
   function update(active){
@@ -575,10 +681,13 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     if(world){world.visible=active;cable.visible=!run?.panorama}
     if(!active){if(run)stop();finish=null;return}
     const t=now();
+    for(const arch of galleries)arch.mesh.visible=distance(arch)<135;
     const isLift=w=>w?.kind===3&&w.phase==='go';
     chair.visible=!isLift(run?.w)&&!peers().some(p=>isLift(p.snow));
     if(chair.visible){
-      const p=liftAt(.5-.5*cos(t*PI/25000));
+      const arrival=chair.userData.arrival;
+      const phase=arrival?max(0,t-arrival.time-3100)/25000+(arrival.high?1:0):t/25000;
+      const p=liftAt(.5-.5*cos(phase*PI));
       chair.position.set(p.x,p.y,p.z);
     }
     if(finish){
@@ -615,7 +724,8 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       const dx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0)+stick.x;
       const dy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0)+stick.y;
       if(abs(dx)+abs(dy)>.06)orbit(dx*dt*220,dy*dt*135);
-      if(!r.manual&&!still())r.az=(r.panorama?.094:.53)*sin(PI*(r.transit||0));
+      if(!r.manual&&!still())r.az=(r.panorama?.094:.53)*sin(PI*(r.transit||0))+
+        (r.panorama?0:(r.w.down?-1:1)*1.09*clamp(((r.transit||0)-.87)/.13));
     }
     const yaw=ride?(r.w.down?2.23:4.05)+(r.az||0):(r.heading??pl.yaw)+(r.w.kind===2?.075:0);
     const narrow=cam.aspect<.84;
@@ -637,9 +747,11 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       }
       return true;
     }
-    const d=duo?(narrow?10:8.4):r.w.kind===2?(narrow?9:7.4):7.8;
+    let tunnel=0;
+    for(const arch of galleries)tunnel=max(tunnel,clamp((31-distance(arch))/10));
+    const d=mix(duo?(narrow?10:8.4):r.w.kind===2?(narrow?9:7.4):7.8,duo?6.3:5.8,tunnel);
     const x=cx-sin(yaw)*d,z=cz-cos(yaw)*d;
-    const y=max(ground(x,z)+2.9,cy+(ride?2.62:duo?5.95:r.w.kind===2?5.18:4.4));
+    const y=max(ground(x,z)+mix(2.9,2.2,tunnel),cy+mix(duo?5.95:r.w.kind===2?5.18:4.4,2.92,tunnel));
     const k=r.age&&!ride?1-Math.exp(-dt*9):1;
     if(r.age&&!ride){
       const dx=cx-r.px,dz=cz-r.pz;

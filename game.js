@@ -21918,7 +21918,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const y = height(x, z);
       return (y > -0.38 && ((y < 20 && landD(x, z) < 96) || (y < 16 && rioQ(x, z) < 34))) || puente(x, z) > 0;
     };
-    const blocked = (x, z) => plaza43.blocked(x,z)||(x>2918&&x<2962&&z< -154&&z> -166)||
+    const blocked = (x, z) => plaza43.blocked(x,z)||
+      nevada41.cafeWall(x,z)||(x>2918&&x<2962&&z< -154&&z> -166)||
       (x > 1500 && holes.some((h) => (x - h.x) ** 2 + (z - h.z) ** 2 < 1.1)) ||
       nearbySolids(x, z).some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < (s.r + 0.32) ** 2);
     const wet = (x, z) =>
@@ -22088,9 +22089,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       snap:()=>{cy=pl.yaw+Math.PI;snap()},open:html=>{view='winter';open(hd2('Estación de Nevada','map')+html)}
     });
     const forest=senda46.create({T,traces,kit:aurora.kit,pl,ground:snowSurface,state:()=>S,save:()=>save(),say,still:()=>still});
-    const pueblo=makePueblo({T,self:()=>friends.self(),kit:aurora.kit,ground,pl,state:()=>S,save:()=>save(),roster:()=>friends.roster(),
+    const pueblo=makePueblo({T,lookout:aurora.ridge.lookout,self:()=>friends.self(),kit:aurora.kit,ground,pl,state:()=>S,save:()=>save(),roster:()=>friends.roster(),
       online:()=>!!sharedNow,send:m=>friends.pairSend({type:'journal',op:'pueblo',...m}),
-      sit:q=>{pl.v=0;seat=q},toast,tone,still:()=>still});
+      sit:q=>{pl.v=0;seat=q;if(q?.site===aurora.ridge.lookout){cy=Math.PI/2+.32;cp=.32;dragT=2}},toast,tone,still:()=>still});
     function context() {
       if(winter.active){[A,B]=winter.actions();return}
       if(area==='hielo'&&free()&&!panelOn&&!task&&!drill&&!sailing&&!tut){
@@ -24167,6 +24168,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         d*=.85;
       }
       if(area==='hielo'&&mode==='play'){
+        if(seat?.site===aurora.ridge.lookout){
+          tx-=1.3;ty=seat.y+1.82;d=cam.aspect<.8?5.4:6.5;
+          if(dragT<=0){p=.32;y=cy=Math.PI/2+.32}
+        }else if(Math.hypot(pl.x-aurora.ridge.lookout.x,pl.z-aurora.ridge.lookout.z)<7&&Math.cos(y)<-.48){
+          d=Math.min(d,Math.max(3.4,pl.z-11.95));p=Math.max(p,.16)
+        }
         const room=pueblo.indoors();
         if(room){
           const portrait=cam.aspect<.78;
