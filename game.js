@@ -165,6 +165,9 @@
         negro: { n: 'Negro noche', c: '#2b3140', c2: '#ff6a4d', $: 140 },
         dorado: { n: 'Escamas del Abuelo', c: '#f7c948', c2: '#1f5a4e', g: '#2f8f6f', $: 250, need: 'abuelo' },
         aurora: { n: 'Aurora de la Reina', c: '#57f0b4', c2: '#eafaff', g: '#8a5cf0', $: 400, need: 'reina' },
+        arrecife: { n: 'Chaqueta arrecife', c:'#f16c63', c2:'#ffe391', g:'#9e3f65', $:110 },
+        bosque: { n:'Poncho de niebla', c:'#164856', c2:'#ffc968', g:'#69ceaa', $:125 },
+        eclipse: { n:'Abrigo eclipse', c:'#352963', c2:'#a8edee', g:'#8562d0', $:140 },
         marino: { n: 'Lomo de Marlín', c: '#1f4f9c', c2: '#ffd166', g: '#8fdcf5', $: 600, need: 'marlin' },
       },
     },
@@ -1951,7 +1954,7 @@
     const canvas = $('c'),
       rend = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     const phone = matchMedia('(pointer:coarse)').matches;
-    const filtering=Math.min(8,rend.capabilities.getMaxAnisotropy());
+    const filtering=Math.min(phone&&Math.min(innerWidth,innerHeight)<600?8:16,rend.capabilities.getMaxAnisotropy());
     let renderScale=1;
     function pixelRatio(){
       const compact=phone && Math.min(innerWidth,innerHeight)<600;
@@ -1976,12 +1979,13 @@
       t.needsUpdate = true;
       return t;
     };
-    const G3 = grad([0.3, 0.36, 0.5, 0.68, 0.86, 0.97, 1, 1], 1),
+    const G3 = grad([0.34, 0.41, 0.53, 0.68, 0.84, 0.94, 0.985, 1], 1),
       GL = grad([0.2, 0.3, 0.5, 0.62, 0.86, 0.96, 1, 1], 1);
     const brush = (() => {
       const c = document.createElement('canvas');
-      c.width = c.height = 512;
+      c.width = c.height = filtering>8 ? 1024 : 512;
       const g = c.getContext('2d');
+      g.scale(c.width/512,c.height/512);
       g.fillStyle = '#ececec';
       g.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 1500; i++) {
@@ -3808,19 +3812,28 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       weights[3] = wink;
     }
     /* Cabeza según el personaje: piel, peinado y rasgos */
-    const hairDyes = [null, '#c4522b', '#f1bd64', '#6c51a0'];
-    function headOf(q, hair = 0, cut = 0) {
+    const hairDyes = [null, '#c4522b', '#f1bd64', '#6c51a0','#236771','#eab7ac','#dedde6','#231f34'];
+    const detailIndex=(key,i)=>Number.isInteger(i)&&i>=0&&i<(['cut','hair'].includes(key)?8:4)?i:0;
+    const boots=[['#6e4226','#a76d41','#493330'],['#b5363b','#ffe299','#482936'],['#1b696a','#7de4bf','#123945'],['#fbefdd','#9771cc','#412c65']];
+    function headOf(q, hair = 0, cut = 0, marks=0, accessory=0) {
       const g = new T.Group(),
         H = hairDyes[hair] || q.h,
         sh = C(q.sk).multiplyScalar(0.8).getStyle(),
         ck = C(q.sk).lerp(C('#ff6a5a'), 0.38).getStyle(),
-        st = [q.st, 'fleco', 'rodete', 'trenzas'][cut],
+        st = [q.st, 'fleco', 'rodete', 'trenzas','afro','largo','colitas','ola'][cut],
         X = [P(ball(0.27, 18), q.sk, 0, 0, 0, 0, 0, 0, 1, 0.95, 0.95), P(ball(0.275, 16), H, 0, 0.04, -0.045)],
         Y = [];
       const lock = C(H).lerp(C('#e5ad7a'), 0.075).getStyle();
       for (const s of [-1, 1]) {
         X.push(P(ball(0.054, 8), q.sk, s * 0.257, -0.033, 0.018, 0, 0, -s * 0.2, 0.72, 1.13, 0.79));
         Y.push(P(ball(0.029, 7), ck, s * 0.274, -0.034, 0.054, 0, 0, 0, 0.63, 1.2, 0.5));
+      }
+      if(st==='ola'){
+        for(let i=0;i<7;i++){
+          const x=(i-3)*.065;
+          X.push(P(ball(.097,10),i%3?H:lock,x,.192+.042*Math.sin(i*.7),.155-x*x*2,.3,0,-.8,.72,1.55,.95));
+        }
+        X.push(P(ball(.17,12),H,0,-.045,-.29,0,0,0,.77,1.2,1));
       }
       if (st === 'fleco') {
         for (let i = 0; i < 5; i++) {
@@ -3946,13 +3959,29 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           [0.17, 0],
         ])
           Y.push(P(ball(0.009, 4), '#c0703f', x, y, 0.225));
-      if (st === 'mono')
+      for(const s of [-1,1]){
+        if(marks===1)for(let i=0;i<5;i++){
+          const x=.096+.022*i,y=-.057+.016*(i%2);
+          Y.push(P(ball(.009,6),'#904a38',s*x,y,Math.sqrt(.27**2-x*x-y*y)*.95+.004));
+        }
+        if(marks===2)Y.push(P(ball(.047,9),'#f68a82',s*.149,-.065,.212,0,s*.56,0,1,.53,.18));
+        if(marks===3)for(let j=0;j<2;j++)Y.push(P(box(.077,.015,.012),j?'#ffe295':'#37bfa4',s*.158,-.064-j*.025,.204-j*.011,0,s*.65,s*.18));
+        if(accessory===1){
+          Y.push(P(new T.TorusGeometry(.078,.011,6,20),'#243849',s*.107,.017,.279),
+            P(box(.08,.015,.19),'#243849',s*.222,.025,.177,0,-s*.46,0,.22,1,1));
+        }
+        if(accessory===2)Y.push(P(new T.TorusGeometry(.048,.012,5,14),'#ffd25a',s*.282,-.126,.062,0,s*.46));
+        if(accessory===3)Y.push(P(ball(.078,10),'#194454',s*.295,-.034,.02,0,0,0,.86,1.33,1),
+          P(ball(.055,9),'#49dec8',s*.352,-.034,.02,0,0,0,.33,1.34,1));
+      }
+      if(accessory===1)Y.push(P(box(.064,.014,.016),'#243849',0,.032,.279));
+      if (st === 'mono'&&!accessory)
         for (const k of [-1, 1])
           Y.push(
             P(new T.TorusGeometry(0.066, 0.011, 5, 14), '#22505c', k * 0.1, 0.02, 0.268),
             P(box(0.05, 0.012, 0.012), '#22505c', k * 0.02, 0.03, 0.27),
           );
-      Object.assign(g.userData, { base: q, hair, cut, expression: faceMesh({ ...q, h: H }) });
+      Object.assign(g.userData, { base: q, hair, cut, marks, accessory, expression: faceMesh({ ...q, h: H }) });
       g.add(mk(X, OUT), mk(Y), g.userData.expression);
       g.userData.locks = [];
       if (st === 'largo' || st === 'colitas') {
@@ -3965,12 +3994,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       return g;
     }
-    function styleHead(model, hair, cut) {
+    function styleHead(model, hair, cut, marks=0, accessory=0) {
       const before = model.userData;
-      hair = styleIndex(hair);
-      cut = styleIndex(cut);
-      if (before.hair === hair && before.cut === cut) return before.expression;
-      const updated = headOf(before.base, hair, cut);
+      hair = detailIndex('hair',hair);
+      cut = detailIndex('cut',cut);
+      marks=styleIndex(marks);accessory=styleIndex(accessory);
+      if (before.hair === hair && before.cut === cut&&before.marks===marks&&before.accessory===accessory) return before.expression;
+      const updated = headOf(before.base, hair, cut,marks,accessory);
       // Los ojos y la boca usan el caché de caras compartido.
       for (const mesh of model.children) if (mesh !== before.expression) mesh.geometry.dispose();
       model.clear();
@@ -4379,6 +4409,24 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       m,
       g: regs(m.geometry),
     }));
+    const bootRegions=boots[0].map(hex=>{
+      const c=C(hex),a=lL.children[0].geometry.attributes.color,ids=[];
+      for(let i=0;i<a.count;i++)if(Math.abs(a.getX(i)-c.r)+Math.abs(a.getY(i)-c.g)+Math.abs(a.getZ(i)-c.b)<.003)ids.push(i);
+      return ids;
+    });
+    function footwear(left,right,index){
+      index=styleIndex(index);
+      if(left.userData.boot===index)return;
+      left.userData.boot=index;
+      for(const leg of [left,right]){
+        const a=leg.children[0].geometry.attributes.color;
+        boots[index].forEach((hex,k)=>{
+          const c=C(hex);
+          for(const i of bootRegions[k])a.setXYZ(i,c.r,c.g,c.b);
+        });
+        a.needsUpdate=true;
+      }
+    }
     function dress(f = S.fit) {
       equipPack(torso, S.pack);
       const it = (k) => ROPA[k].o[f[k]] || ROPA[k].o[ROPA[k].base],
@@ -4397,7 +4445,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       tinta.forEach((m) => (m.visible = !!ink));
       for (const k in hatM) hatM[k].visible = k === (ROPA.hat.o[f.hat] ? f.hat : 'paja');
       for (const k in heads) heads[k].visible = k === w;
-      styleHead(heads[w], S.hair, S.cut);
+      styleHead(heads[w], S.hair, S.cut,S.marks,S.accessory);
+      footwear(lL,lR,S.boot);
       const b = CHARS[w].b;
       hero.scale.set(1.12 * b[0], 1.12 * b[1], 1.12 * b[2]);
       if (cola[0]) {
@@ -21078,6 +21127,39 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
 
     const localRig = { to: torso, hd: head, a1: aL, a2: aR, l1: lL, l2: lR, joints: jL };
     let socialPose = null;
+    // La persona que acepta puede soltar la mano moviéndose. Nunca se atraviesan obstáculos.
+    function approachPartner(dt){
+      const p=socialPose;
+      if(!p?.peer||p.kind==='dance')return;
+      const d=p.peer();
+      if(!canGesture()||!d||d[0]!==area||d[5]>1||Math.hypot(pl.x-d[1],pl.z-d[3])>4){socialPose=null;return}
+      const walking=p.kind==='walk';
+      if(walking&&p.lead)return;
+      if(pl.v>.5){socialPose=null;return}
+      const yaw=walking?d[4]:p.yaw;
+      const x=walking?d[1]+.94*Math.cos(yaw):p.x;
+      const z=walking?d[3]-.94*Math.sin(yaw):p.z;
+      const distance=Math.hypot(x-pl.x,z-pl.z);
+      if(distance>.012){
+        const step=Math.min(distance,dt*(walking?10:4.6),.22);
+        const nx=lerp(pl.x,x,step/distance),nz=lerp(pl.z,z,step/distance);
+        if(!canStand(nx,nz)||blocked(nx,nz)||Math.abs(ground(nx,nz)-ground(pl.x,pl.z))>.38){
+          socialPose=null;toast('Busquen un espacio libre para los dos');return;
+        }
+        pl.x=nx;pl.z=nz;pl.ph+=step*1.8;
+      }
+      pl.yaw=yaw;
+      p.stepping=distance>.1;
+    }
+    function picnic(arm,show){
+      if(show&&!arm.userData.snack){
+        const bun=mk([P(ball(.089,10),'#e69139',0,-.48,.069,0,0,0,1.18,.81,1),
+          P(cyl(.094,.09,.024,12),'#83ac42',0,-.485,.07),
+          P(cyl(.088,.083,.022,12),'#fff0ab',0,-.507,.07)]);
+        bun.name='picnic';arm.add(bun);arm.userData.snack=bun;
+      }
+      if(arm.userData.snack)arm.userData.snack.visible=show;
+    }
     function canGesture() {
       return free() && !boatOn && !passage && !nad.on && !pat.on && !drill && !ward && !fer.g && !fer.ride &&
         !pir.du && !pir.can && !pir.tir && !pir.nido && !pir.pala && !brv.tim;
@@ -21100,7 +21182,27 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         swing = Math.cos(t * 5);
       const wink = !still && id === 1 ? sm(clamp(1 - Math.abs(phase - 0.39) / 0.105)) : 0;
       express(face, U.time.value, w * (id === 3 ? 0.62 : 0.28), w, wink);
-      if(id===4){
+      if(id===7){
+        const tap=still?1:sm(clamp((phase-.14)*5))*sm(clamp((.78-phase)*5));
+        a1.rotation.set(-(.6+1.53*tap)*w,0,-.48*w);
+        joints[2].value=-.16*w;
+        hd.rotation.z=.13*w;
+      }else if(id===8||id===9){
+        const inner=id===8?a1:a2;
+        inner.rotation.set(-.23*w,0,(id===8?1:-1)*.44*w);
+        joints[id===8?2:3].value=-.16*w;
+        hd.rotation.z=(id===8?1:-1)*.11*w;
+      }else if(id===10||id===11){
+        to.position.y-=.34*w;
+        l1.rotation.set(-1.49*w,0,.18*w);l2.rotation.set(-1.49*w,0,-.18*w);
+        joints[0].value=joints[1].value=.28*w;
+        a1.rotation.set(-.88*w,0,.13*w);a2.rotation.set(-.86*w,0,-.13*w);
+        if(id===11){
+          const bite=still?.7:.5-.5*Math.cos(t*3);
+          a1.rotation.set((-1.24-bite*.93)*w,0,-.5*w);
+          joints[2].value=-.76*w;hd.rotation.x=.21*w*bite;
+        }
+      }else if(id===4){
         const clap=still?.9:Math.pow(.5-.5*swing,2);
         a1.rotation.set(-1.42*w,0,(.32-.92*clap)*w);
         a2.rotation.set(-1.42*w,0,-(.32-.92*clap)*w);
@@ -21158,11 +21260,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           Math.round((socialPose?.progress || 0) * 100), motion,
           Math.round(clamp(nad.on ? nad.pi : skating ? pat.lean : 0, -0.5, 2) * 100),
           sq(nad.on ? nad.sp : skating ? pat.sp : pl.v)];
-      const hair = styleIndex(S.hair), cut = styleIndex(S.cut);
-      if (!hasPet) return look.concat(0, 0, 0, 0, 0, 0, hair, cut);
+      const details=[detailIndex('hair',S.hair),detailIndex('cut',S.cut),styleIndex(S.marks),styleIndex(S.accessory),styleIndex(S.boot)];
+      if (!hasPet) return look.concat(0, 0, 0, 0, 0, 0, ...details);
       const pos = pet.g.position, round = (v) => Math.round(v * 100) / 100;
       return look.concat(round(pos.x), round(pos.y), round(pos.z), round(adiff(pet.g.rotation.y, 0)),
-        sq(pet.sp), pet.affection > 0 ? 2 : pet.sleeping ? 3 : pet.sit > 0.5 || pet.pc > 0.5 ? 1 : 0, hair, cut);
+        sq(pet.sp), pet.affection > 0 ? 2 : pet.sleeping ? 3 : pet.sit > 0.5 || pet.pc > 0.5 ? 1 : 0, ...details);
     }
     const remoteLooks = new Map();
     function clearFriend(id) {
@@ -21247,7 +21349,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function poseFriend(g, id, look, dt, visible, act, mounted) {
       let p = remoteLooks.get(id);
-      if (!visible || !Array.isArray(look) || (look.length !== 16 && look.length !== 14) ||
+      if (!visible || !Array.isArray(look) || ![14,16,19].includes(look.length) ||
           typeof look[0] !== 'string' || !look.every((v, i) => !i || (Number.isFinite(v) && Math.abs(v) <= 20000))) {
         if (p?.animal) p.animal.visible = false;
         if (p) p.avatar = null;
@@ -21262,9 +21364,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         remoteLooks.set(id, p);
       }
       equipPack(to, pack);
+      picnic(a1,action===11);
       p.avatar = g;
       const face = hd.children[0];
-      u.expression = styleHead(face, look[14], look[15]);
+      u.expression = styleHead(face,look[14],look[15],look[16],look[17]);
+      footwear(l1,l2,look[18]);
       for (const { mesh, s } of face.userData.locks) {
         mesh.rotation.x = still ? 0 : Math.sin(t * 2.7 + s) * 0.037 + clamp(speed / 65) * 0.19;
         mesh.rotation.z = still ? 0 : (act === 1 ? l1.rotation.x * 0.14 : 0) + Math.sin(t * 1.7) * 0.04;
@@ -21590,6 +21694,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       mix(hemi.color, 5);
       mix(hemi.groundColor, 6);
       hemi.intensity = lerp(a[7], b[7], t) * (1 - 0.12 * g);
+      // Luz de rebote cálida durante el día, más fría con lluvia.
+      const bounce=(1-night)*(1-g)*Math.max(0,1-Math.abs(S.hour-12)/8);
+      hemi.groundColor.lerp(C('#ffc894'),.12*bounce);
+      hemi.color.lerp(C('#c9e0ed'),.10*g);
       skyU.night.value = night;
       skyU.cloud.value = wc;
       skyU.sunC.value.copy(sun.color).multiplyScalar(Math.min(1, sun.intensity / 2.4));
@@ -23621,12 +23729,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       poseFer();
       if (viaje) viajePose();
       if (mode === 'foto') photoPose();
+      picnic(aL,false);
       if (socialPose) {
         const p = socialPose;
         p.progress = p.partner ? clamp(((sharedNow?.()??0)-p.at)/(1000*p.duration)) : clamp((U.time.value - p.start) / p.duration);
-        if (p.progress >= 1 || !canGesture() || pl.v > 0.5) socialPose = null;
+        if (p.progress >= 1 || !canGesture() || (pl.v > 0.5&&!(p.kind==='walk'&&p.lead))) socialPose = null;
         else {
           rod.visible = false;
+          picnic(aL,p.id===11);
+          if(p.stepping&&p.kind==='walk'){
+            lL.rotation.x=.54*Math.sin(pl.ph);lR.rotation.x=-lL.rotation.x;
+          }
           animateGesture(localRig, (heads[S.who] || heads.nico).userData.expression, p.id, p.progress);
         }
       }
@@ -24203,7 +24316,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       rain.visible = U.rain.value > 0.03 && area !== 'hielo' && area !== 'casa';
       rain.material.uniforms.c.value.copy(cam.position);
       const p = mode === 'title' ? V(4, 0, PZ - 4) : V(pl.x, pl.y, pl.z),
-        q = 84 / sun.shadow.mapSize.x;
+        q = 2*sun.shadow.camera.right / sun.shadow.mapSize.x;
       p.x = Math.round(p.x / q) * q;
       p.z = Math.round(p.z / q) * q;
       sun.target.position.copy(p);
@@ -24594,22 +24707,29 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               : S.album[n];
     function wardrobeOptions() {
       function row(key, title, names, icon) {
-        const index = styleIndex(S[key]);
+        const index = detailIndex(key,S[key]);
         return `<div class="slot"><p><span><b>${title}</b><br>${names[index]}</span></p><div class="sw av">${names.map((name, i) =>
           `<button data-trim="${key}:${i}" class="${i === index ? 'on' : ''}" aria-label="${name}" aria-pressed="${i === index}" title="${name}"><svg viewBox="0 0 44 44" aria-hidden="true">${icon(i)}</svg></button>`).join('')}</div></div>`;
       }
       const baseHair = (CHARS[S.who] || CHARS.nico).h;
-      return row('cut', 'Peinado', ['Original', 'Flequillo', 'Dos moños', 'Trenzas'], (i) => {
-        const hair = hairDyes[styleIndex(S.hair)] || baseHair;
+      return row('cut', 'Peinado', ['Original', 'Flequillo', 'Dos moños', 'Trenzas','Rizos','Melena','Coletas','Ola'], (i) => {
+        const hair = hairDyes[detailIndex('hair',S.hair)] || baseHair;
         const styles = [
           '<path d="M8 22Q4 3 22 4Q39 3 36 23L26 12Q22 18 8 22"/>',
           '<path d="M8 24Q4 3 22 4Q39 3 36 24L28 16L29 22L20 15L21 21L13 16Z"/>',
           '<circle cx="8" cy="13" r="7"/><circle cx="36" cy="13" r="7"/><path d="M8 22Q4 3 22 4Q39 3 36 23L22 12Z"/>',
           '<path d="M8 22Q4 3 22 4Q39 3 36 23L22 12Z"/><path d="M9 19v17M35 19v17" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 5"/><path d="M6 35h6M32 35h6" stroke="#ee6b55" stroke-width="3"/>',
         ];
-        return `<circle cx="22" cy="22" r="22" fill="#d2eddf"/><circle cx="22" cy="23" r="14" fill="#ffcc94"/><g fill="${hair}" color="${hair}">${styles[i]}</g><g fill="#33292a"><circle cx="16" cy="24" r="2"/><circle cx="28" cy="24" r="2"/></g>`;
-      }) + row('hair', 'Color de pelo', ['Original', 'Cobre', 'Miel', 'Violeta'], (i) =>
+        return `<circle cx="22" cy="22" r="22" fill="#d2eddf"/><circle cx="22" cy="23" r="14" fill="#ffcc94"/><g fill="${hair}" color="${hair}">${styles[i]||['<path d="M7 22Q-1 13 9 10Q9 1 19 5Q27 0 31 8Q43 10 36 23L22 13Z"/>','<path d="M6 38V17Q22-10 38 17V38H32V21L18 12L12 21V38Z"/>','<circle cx="7" cy="23" r="7"/><circle cx="37" cy="23" r="7"/>'+styles[0],'<path d="M8 20Q6 4 32 2L28 7Q41 7 35 20L23 12Z"/>'][i-4]}</g><g fill="#33292a"><circle cx="16" cy="24" r="2"/><circle cx="28" cy="24" r="2"/></g>`;
+      }) + row('hair', 'Color de pelo', ['Original', 'Cobre', 'Miel', 'Violeta','Laguna','Rosa','Plata','Medianoche'], (i) =>
         `<circle cx="22" cy="22" r="22" fill="${hairDyes[i] || baseHair}"/><path d="M5 21Q9 8 21 6M8 26Q12 13 28 8" fill="none" stroke="#fff" stroke-opacity=".36" stroke-width="3" stroke-linecap="round"/>`
+      ) + row('marks','Rostro',['Natural','Pecas','Rubor','Pintura marina'],i=>
+        '<circle cx="22" cy="22" r="21" fill="#ffce99"/><path stroke="#392535" stroke-width="4" stroke-linecap="round" d="M15 18v2M29 18v2"/>'+
+        ['<path d="M17 28q5 5 10 0" stroke="#743324" fill="none"/>','<path d="M7 25h10m10 0h10" stroke="#883d2c" stroke-width="3" stroke-dasharray="2 2"/>','<ellipse cx="12" cy="26" rx="6" ry="3" fill="#ef807d"/><ellipse cx="32" cy="26" rx="6" ry="3" fill="#ef807d"/>','<path stroke="#18968a" stroke-width="4" d="M6 25l10 3m12 0 10-3"/>'][i]
+      ) + row('accessory','Accesorios',['Sin accesorio','Gafas redondas','Aros dorados','Auriculares'],i=>
+        '<circle cx="22" cy="22" r="21" fill="#d5ece6"/><g fill="none" stroke-width="3.5" stroke="#164554">'+['<path d="M12 12l20 20M12 32l20-20"/>','<circle cx="12" cy="22" r="8"/><circle cx="32" cy="22" r="8"/><path d="M20 21h4"/>','<path stroke="#b3761e" d="M12 10a7 11 0 1 0 1 0M31 10a7 11 0 1 0 1 0"/>','<path d="M8 28V19a14 14 0 0 1 28 0v9"/><path stroke-width="9" stroke-linecap="round" d="M9 23v8m26-8v8"/>'][i]+'</g>'
+      ) + row('boot','Botas',['Cuero','Coral','Menta','Nieve'],i=>
+        `<circle cx="22" cy="22" r="21" fill="#c9dfdd"/><path fill="${boots[i][0]}" d="M10 9h16v14q10 0 10 11H10Z"/><path stroke="${boots[i][1]}" stroke-width="5" d="M8 10h20"/><path stroke="${boots[i][2]}" stroke-width="4" d="M10 34h26"/>`
       ) + row('pack', 'Mochila', packStyles.map((style) => style[0]), (i) => {
         const [, edge, bag, flap, roll] = packStyles[i];
         return `<circle cx="22" cy="22" r="22" fill="#e4f1e2"/><g stroke="${edge}" stroke-width="2"><rect x="10" y="12" width="24" height="25" rx="7" fill="${bag}"/><rect x="10" y="12" width="24" height="13" rx="6" fill="${flap}"/><rect x="8" y="6" width="28" height="8" rx="4" fill="${roll}"/><path d="M15 6v8M29 6v8M15 23v7M29 23v7"/></g><circle cx="22" cy="24" r="4" fill="#fff3b3" stroke="${edge}"/>`;
@@ -24933,10 +25053,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if (d.trim && ward) {
         const [key, v] = d.trim.split(':');
-        if (!['pack', 'mood', 'hair', 'cut'].includes(key)) return;
-        S[key] = styleIndex(+v);
+        if (!['pack', 'mood', 'hair', 'cut','accessory','marks','boot'].includes(key)) return;
+        S[key] = detailIndex(key,+v);
         ward.backUntil = key === 'pack' ? U.time.value + 2.4 : 0;
-        ward.hairUntil = key === 'hair' || key === 'cut' ? U.time.value + 3 : 0;
+        ward.hairUntil = ['hair','cut','marks','accessory'].includes(key) ? U.time.value + 3 : 0;
         dress(ward.fit);
         save();
         ropa();
@@ -25041,7 +25161,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           pack: S.pack,
           mood: S.mood,
           hair: S.hair,
-          cut: S.cut,
+          friendBook:S.friendBook,friendPrizes:S.friendPrizes,
+          cut: S.cut, marks:S.marks,accessory:S.accessory,boot:S.boot,
           pet: S.pet,
           gift: S.gift,
           nov: 11,
@@ -25729,10 +25850,27 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       tours,roomIdentity:app.roomIdentity,photos:()=>FOTOS,
       myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,stopNet,netUpdate,
       canGesture,
-      dance(partner,at,x,z){
+      contacts:()=>S.friendBook||{},
+      recordContact(key,row,level){
+        if(!/^[a-f0-9]{64}$/.test(key))return false;
+        const book=S.friendBook??={};
+        if(row)book[key]=row;else delete book[key];
+        const prizes=S.friendPrizes??={};
+        const grant=level>1&&level<=4&&level>(prizes[key]||1);
+        if(grant){prizes[key]=level;S.coins+=30}
+        save();return grant;
+      },
+      bondProgress:key=>socialPose?.key===key?socialPose?.progress??null:null,
+      dance(partner,at,x,z,m,peer){
         if(!sharedNow || !gesture('baile'))return false;
+        const {kind='dance',lead,key}=m;
+        const [id,duration]={dance:[3,7.2],hug:[2,4],five:[7,3],walk:[lead?8:9,24],sit:[10,15],snack:[11,9]}[kind];
+        const side=kind==='sit'||kind==='snack';
+        const gap=lead?0:kind==='hug'?.57:kind==='five'?.89:1;
         if(Math.hypot(x-pl.x,z-pl.z)>.1)pl.yaw=Math.atan2(x-pl.x,z-pl.z);
-        Object.assign(socialPose,{partner,at,duration:7.2});
+        Object.assign(socialPose,{id,partner,at,duration,kind,key,peer,lead,
+          x:m.x+gap*Math.sin(m.yaw),z:m.z+gap*Math.cos(m.yaw),
+          yaw:m.yaw+(side?-Math.PI/2:lead?0:Math.PI)});
         return true;
       },
       endDance(id){if(socialPose?.partner && (!id || socialPose.partner===id))socialPose=null},
@@ -25870,7 +26008,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
       snapshot() {
         const q = n => Math.round(n*100)/100;
-        const action = mode==='title' || viaje ? 5 : seat ? 6 : nad.on ? 4 : boatOn ? 2 : F ? 3 : pl.v>.25 ? 1 : 0;
+        const action = mode==='title' || viaje ? 5 : seat ? 6 : nad.on ? 4 : boatOn ? 2 : F ? 3 : pl.v>.25||socialPose?.stepping ? 1 : 0;
         const {x,y,z}=hero.position;
         return [area,q(x),q(y),q(z),q(adiff(hero.rotation.y,0)),action,'',S.who||'nico',
           S.fit.coat,S.fit.pant,S.fit.hat,S.fit.scarf];
@@ -25903,6 +26041,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if (mode !== 'title') skyStep(mode === 'show' || mode === 'foto' || mode === 'edit' ? 0 : dt);
         else skyStep(0);
         move(dt);
+        approachPartner(dt);
         fishStep(dt);
         pose(dt);
       } else {
@@ -26007,6 +26146,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       renderScale = S.q === 'auto' ? [1,1,.86,.72][l] : q;
       refl.setSize(rf, rf);
       sun.castShadow = sh > 0;
+      const radius=sh>=2048?36:sh>=1536?34:30;
+      Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius});
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.normalBias=sh>=1536?.043:.058;
       if (!sh || sun.shadow.mapSize.x !== sh) {
         if(sh)sun.shadow.mapSize.set(sh, sh);
         if (sun.shadow.map) {

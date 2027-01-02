@@ -2407,3 +2407,20 @@ body:has(#hud:not([hidden])) #gameUpdate:not([hidden]) { bottom:auto; top:calc(8
 body :is(button,input,summary):focus-visible { outline:3px solid #087d90; outline-offset:2px; box-shadow:0 0 0 6px white }
 .lago-calm * { transition-duration:0s!important; animation-duration:.01ms!important; animation-iteration-count:1!important }
 .lago-calm #flash { visibility:hidden }
+
+#sheet .sw.av:has([data-trim]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;justify-items:center}
+#sheet .sw.av [data-trim]{width:min(100%,52px);padding:2px;border-radius:50%;background:#f9efcd}
+#sheet .sw.av [data-trim].on{outline:3px solid #15525c;outline-offset:-2px;background:#ffd166}
+
+#rooms .bondActions,#rooms #bondBook{width:100%;flex-basis:100%;background:#fffbed;border:1px solid #c9ad7a;border-radius:14px;padding:0 10px}
+#rooms #bondBook{margin:8px 0}
+.bondActions summary,#bondBook summary{cursor:pointer;padding:12px 0;color:#164554;font-weight:900}
+#rooms .bondActions>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr));gap:6px;padding:0 0 10px}
+#rooms #roomList .bondActions button{width:100%;padding:8px 5px;font-size:15px;line-height:1.25}
+#rooms #roomList .bondActions [data-bond=friend]{grid-column:1/-1;background:#ffd166;color:#153d42}
+#rooms #roomList .bondActions button:last-child{grid-column:1/-1;background:#d8ead7;color:#153d42}
+#bondBook article{border-top:1px solid #ccba91;padding:12px 0}
+#bondBook small{display:block;margin-top:5px}
+#rooms #bondBook button{background:#efe3c5;color:#66342e}
+#bondStop{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:#123e46;color:#fff6dc;border:2px solid #ffdc85;padding:10px 16px;min-height:44px;z-index:14;max-width:54vw}
+body:has(#bondStop:not([hidden])) #lightAction{display:none}
