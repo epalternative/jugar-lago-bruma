@@ -122,7 +122,7 @@ globalThis.luzAurora=(()=>{
         lamp(b,p.x,h,p.z,1.2);
         gem(b,p.x+.42,h,p.z,.23,1.05,'#80f8e1',-.24);
       }
-      ridge.outside(b);b.flush();
+      const mountain=batch(outer,true);ridge.outside(b,mountain);b.flush();mountain.flush();
     }
     function terrain(){
       const g=new T.PlaneGeometry(172,172,142,142);g.rotateX(-pi/2);

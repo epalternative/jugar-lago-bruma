@@ -4582,9 +4582,23 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       g.setAttribute('uv', new T.BufferAttribute(uv, 2));
       g.setIndex(ix);
       g.computeVertexNormals();
-      const m = new T.Mesh(g, tierraMat(1));
-      m.receiveShadow = true;
-      scene.add(m);
+      // Conserva normales y texturas continuas en las juntas. Cada sector se descarta
+      // por separado cuando queda fuera del campo de visión.
+      const snowMaterial=tierraMat(1),point=new T.Vector3();
+      for(let start=0;start<A;start+=30){
+        const sector=new T.BufferGeometry(),bounds=new T.Box3(),indices=[];
+        for(const name of Object.keys(g.attributes))sector.setAttribute(name,g.attributes[name]);
+        for(let i=0;i<n;i++){
+          for(let j=start;j<=start+30;j++)bounds.expandByPoint(point.fromBufferAttribute(g.attributes.position,i*(A+1)+j));
+          if(i<n-1){
+            const offset=(i*A+start)*6;
+            indices.push(...ix.slice(offset,offset+180));
+          }
+        }
+        sector.setIndex(indices);sector.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
+        const m=new T.Mesh(sector,snowMaterial);
+        m.receiveShadow=true;scene.add(m);
+      }
     }
     const ice = new T.Mesh(
       new T.CircleGeometry(84, 72).rotateX(-Math.PI / 2),
@@ -5073,7 +5087,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         t = U.time.value;
       blob.visible = on && iceD(pl.x, pl.z) < 0;
       blob.position.set(pl.x, 0.022, pl.z);
-      snow.visible = on;
+      snow.visible = on && !pueblo.indoors();
       if (!on) return;
       snow.material.uniforms.c.value.copy(cam.position);
       snow.material.uniforms.o.value = U.rain.value;
@@ -21147,6 +21161,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(act!==4){p.pi=undefined;p.stroke=null;p.depthBlend=0}
       if(!mounted && (act===6 || (act<=1 && !action && !skating && u.sit)))sitPose(u,act===6,dt);
       else u.sit=0;
+      pueblo.sip(u,g.position,t,act===6&&area==='hielo'&&!mounted);
       p.action = action;
       if (!petId || !Object.hasOwn(PETS, petId)) return;
       if (!p.animal) {
@@ -21205,7 +21220,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const walking = free && !greet && !seat && !socialPose && !passage && !viaje && !pir.pala && !arenaSession;
       if (walking) onFoot(localRig, hero, pl.v, dt, pl.ph, rodHand || rodSw > 0);
       else stopGait(localRig);
-      const exposed = idle && !greet && area !== 'casa';
+      const exposed = idle && !greet && area !== 'casa' && !(area==='hielo'&&pueblo.indoors());
       reaction.rain += ((exposed && area !== 'hielo' ? U.rain.value : 0) - reaction.rain) * ease;
       reaction.cold += ((exposed && area === 'hielo' ? 1 : 0) - reaction.cold) * ease;
       let gaze = 0;
@@ -21461,6 +21476,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         hemi.groundColor.lerp(C('#9fc0e4').multiplyScalar(lerp(1, 0.45, night)), 0.75);
         hemi.intensity *= 0.93;
         sun.intensity *= 0.86;
+        // La luz interior se desvanece junto a la puerta sin añadir luces ni sombras dinámicas.
+        const room=pueblo.indoors();
+        if(room){
+          const warm=sm(clamp((room.z+4.34-pl.z)/1.7));
+          hemi.color.lerp(C('#fff0d5'),warm);
+          hemi.groundColor.lerp(C('#cb956a'),warm);
+          hemi.intensity=lerp(hemi.intensity,1.8-night*.26,warm);
+          sun.color.lerp(C('#ffe5b4'),warm);
+          sun.intensity=lerp(sun.intensity,1.29-night*.21,warm);
+          lightD.lerp(V(-.41,.72,.54),warm).normalize();
+        }
       }
       scene.fog.color.copy(skyU.hor.value);
       const morningMist = sm(clamp(1 - Math.abs(S.hour - 6.35) / 1.8)) * (1 - g);
@@ -23602,7 +23628,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           const wx = -Math.sin(cy) * iy + Math.cos(cy) * ix,
             wz = -Math.cos(cy) * iy - Math.sin(cy) * ix;
           pl.yaw += adiff(Math.atan2(wx, wz), pl.yaw) * (1 - Math.exp(-dt * (onIce ? 4.2 : 12)));
-          if (dragT <= 0 && iy > -0.2) cy += adiff(pl.yaw + Math.PI, cy) * (1 - Math.exp(-dt * (iy > 0.3 ? 1.1 : 1.7)));
+          if (dragT <= 0 && iy > -0.2 && !(area==='hielo'&&pueblo.indoors())) cy += adiff(pl.yaw + Math.PI, cy) * (1 - Math.exp(-dt * (iy > 0.3 ? 1.1 : 1.7)));
         }
         if (pl.v > 0.05) {
           const sx = Math.sin(pl.yaw) * pl.v * dt,
@@ -23652,6 +23678,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (viaje) viajePose();
       if (mode === 'foto') photoPose();
       picnic(aL,false);
+      if(area==='hielo'&&mode==='play'&&pueblo.indoors())rod.visible=false;
       if (socialPose) {
         const p = socialPose;
         p.progress = p.partner ? clamp(((sharedNow?.()??0)-p.at)/(1000*p.duration)) : clamp((U.time.value - p.start) / p.duration);
@@ -23679,6 +23706,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           if(!t && !seat)seatAnchor=null;
         }
       }
+      pueblo.sip(localRig,hero.position,U.time.value,area==='hielo'&&!!seat&&localRig.sit>.85);
     }
     let rodHand = false,
       rodWant = false,
@@ -24036,7 +24064,21 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         tz=lerp(tz,sayP.z,.42);
         d*=.85;
       }
-      if(area==='hielo'&&mode==='play'&&pueblo.indoors()){d=7;p=.81}
+      if(area==='hielo'&&mode==='play'){
+        const room=pueblo.indoors();
+        if(room){
+          const portrait=cam.aspect<.78;
+          tx=lerp(tx,room.x,portrait?.27:.64);
+          tz=lerp(tz,room.z,portrait?.36:.67);
+          ty=lerp(ty,8.31,.83);
+          d=portrait?10.1:cam.aspect<1.2?9.3:8.12;
+          p=dragT>0?Math.max(.76,cp):.59;
+          if(dragT<=0){
+            cy+=adiff(0,cy)*(1-Math.exp(-dt*6));
+            y=cy;
+          }
+        }
+      }
       if(area==='casa' && mode==='play' && !ward && !seat && dragT<=0){
         // Mirar por encima de los muebles sin anular el zoom manual.
         p=Math.max(p,.35);

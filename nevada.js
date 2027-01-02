@@ -41,7 +41,7 @@ globalThis.nevada41=(()=>{
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
     const dist=p=>hypot(pl.x-p.x,pl.z-p.z);
     const under=()=>deep(pl.x,pl.z);
-    function outside(b){
+    function outside(b,mountain){
       const {x,z}=home,y=iceH(x,z);
       // Refugio de troncos, emblema de libro abierto en la fachada.
       const log=new T.CylinderGeometry(.22,.22,7.2,7);
@@ -74,6 +74,7 @@ globalThis.nevada41=(()=>{
         const xx=x+2+i*1.35,zz=z-.22*i;
         b.box('#b58d6b',xx,iceH(xx,zz)+.02,zz,1.1,.1,1.42,0,.15);
       }
+      b=mountain;
       // Las franjas de descenso quedan libres de vegetación y obstáculos.
       for(let i=0;i<3;i++)for(let n=1;n<20;n++){
         const t=n/20;
