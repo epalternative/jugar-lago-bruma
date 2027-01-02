@@ -160,7 +160,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     if(active && match?.start<=now())post({type:'input',key:active,action});
   }
   function lots(){
-    syncLots([...peers].map(([id,p])=>({id,name:p.data[6],lot:p.lot})));
+    syncLots([...peers].map(([id,p])=>({id,name:p.data[6],lot:p.lot})).concat(journal.neighbors(peers)));
   }
   function equip(p){
     const {pole,float,string,sword}=p.tools=toolsForPeer();
@@ -464,7 +464,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   for (const k of Object.keys(names)) $(k+'Room').onclick=()=>post({type:'join',kind:k});
   $('quitRoomGame').onclick=()=>post({type:'quit'});
   function visit(id){
-    if(pending || visiting())return;
+    if(pending || visiting()||journal.visit(id))return;
     pending=id;
     $('roomStatus').textContent='Llamando a la puerta…';
     post({type:'ask',to:id});
@@ -495,6 +495,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(journal.receive(m))return;
     if(m.type==='echoProgress')return world.campaign.checkpoint(m.chapter);
     if(m.type==='pairHint')return toast(m.text,4);
     if(m.type==='pairInvite'){
@@ -675,6 +676,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     field.setCustomValidity('');
     refresh();
     dialog.showModal();
+    journal.draw();
     dialog.scrollTop=0;
     $('roomChat').scrollTop=$('roomChat').scrollHeight;
     if (!ready) field.select();
@@ -763,7 +765,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const old=socket;
     socket=null;
     old?.close();
-    ready=false;proof='';
+    ready=false;proof='';journal.clear();
     danceOffer=null;
     world.endDance();
     world.stopNet();
@@ -836,6 +838,8 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       toast('Ya estás en la sala · Micrófono apagado',4);
     };
   }
+  const journal=makeJournal({dialog,post,toast,identity:world.roomIdentity,playing,photos:world.photos,myHome,myLot,
+    visitHome,visiting,exitVisit,updateVisit:world.updateVisit,lots,names});
   const invites=roomInvites({dialog,field,beep:radioBeep,toast,join:enterInvitation,available,
     profile:()=>({name:ready?nick:field.value||nick||saved?.nick||'',saved:lagoRoom.last()?.code,
       room:ready?code:'',proof,full:count()>=3})});
@@ -868,8 +872,9 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         refresh();
         send(performance.now());
         post({type:'sync'});
+        journal.start(code);
       } else if(left) {
-        if(visiting()===id){exitVisit(); toast('El anfitrión salió de la sala');}
+        if(visiting()===id&&!journal.keepVisit(id)){exitVisit(); toast('El anfitrión salió de la sala');}
         world.endDance(id);world.stopNet(id);remove(id); crew.gone(id);lots(); refresh();
       } else if(data) receive(id,data,msg.inside,msg.house,msg);
       else socialEvent(msg);
@@ -939,7 +944,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   const point=new T.Vector3();
   function step(dt,area,mode) {
-    if(visiting() && !peers.has(visiting())) exitVisit();
+    if(visiting() && !peers.has(visiting()) && !journal.house(visiting())) exitVisit();
     if (!ready) return;
     if(match) {
       updateBoard();
@@ -951,6 +956,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       updateRadio();
     }
     crew.tick(dt);
+    journal.tick();
     if(performance.now()>=nextVoice){
       nextVoice=performance.now()+100;
       voice.step([...peers].filter(([,p])=>p.social && p.g.visible && p.data[0]===area && (area!=='casa'||(visiting()||me)===(p.inside||p.id)))
@@ -1005,7 +1011,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
-  return {step,action:arenaAction,quitArena,openPairs,pairSend:post,
+  return {step,sharePhoto:journal.share,action:arenaAction,quitArena,openPairs,pairSend:post,
     now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),

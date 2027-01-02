@@ -353,5 +353,15 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
     clearTimeout(timer);
     return (await sync('save'))===true;
   }
-  return {changed,open,idle,flush};
+  async function roomIdentity(code){
+    // Capacidad privada distinta por sala. El servidor nunca recibe la clave de la nube.
+    let secret=user?.secret;
+    if(!secret){
+      const key='lago-bruma-autor';
+      secret=localStorage.getItem(key);
+      if(!secret){secret=hex(crypto.getRandomValues(new Uint8Array(16)));localStorage.setItem(key,secret)}
+    }
+    return hash('lago/journal/'+code+'/'+secret);
+  }
+  return {changed,open,idle,flush,roomIdentity};
 }

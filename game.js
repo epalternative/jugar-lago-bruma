@@ -8833,7 +8833,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (panelOn && !$('panel').hidden) close();
       travel(visit.back, null, null, visit.atDoor ? visit.id : '');
     }
-    function updateVisit(id, snapshot) {
+    function updateVisit(id, snapshot, nextId) {
       const guest = pendingVisit || visit;
       if (!guest || id !== guest.id) return false;
       if (snapshot === null) {
@@ -8842,6 +8842,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       const next = readVisit(snapshot);
       if (!next) return false;
+      if(nextId)guest.id=nextId;
       if (JSON.stringify(next) === JSON.stringify(guest.house)) return true;
       if(guest===visit)seat=null;
       guest.house = next;
@@ -20870,7 +20871,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const v = enFoto(),
         nu = v.filter((q) => !S.ret[q[0]]),
         h = S.hour | 0,
-        lug = { lago: 'Isla del Lago', hielo: 'Isla Nevada', puerto: 'Puerto Marea' }[area] || 'Tu casa',
+        lug = ISLAS.find(q=>q.a===area)?.n || (visiting()?'De visita':'Tu casa'),
         cap =
           (v.length
             ? v
@@ -20928,6 +20929,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const f = FOTOS[i];
         return open(
           hd2(f.c.replace(/[<>&]/g, '')) +
+            (friends.count()? `<button class="big" data-sharephoto="${i}">Compartir en mi sala</button>` : '') +
             `<button class="big" data-memory="${i}">${f.framed?'En el marco de casa':'Poner en el marco de casa'}</button>
              <p>En tu casa, abre Decorar y coloca el Marco de fotos gratuito.</p>` +
             `<img class="fg" src="${f.u}" alt="${f.c.replace(/[<>&"]/g, '')}"><p>${phone ? 'Deja el dedo sobre la foto para guardarla en tu equipo.' : 'Clic derecho sobre la foto para guardarla en tu equipo.'}</p><div class="fb"><button data-fot="">Todas las fotos</button><button data-fdel="${i}">Borrar</button></div>`,
@@ -24803,6 +24805,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         fotos(d.fot === '' ? undefined : +d.fot);
         return;
       }
+      if ('sharephoto' in d) return friends.sharePhoto(FOTOS[+d.sharephoto]);
       if ('memory' in d) {
         const before=FOTOS.find(f=>f.framed);
         const selected=FOTOS[+d.memory];
@@ -25643,7 +25646,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       award:()=>{S.coins+=200;goal();save()}});
     const crewWorld={
       campaign,
-      tours,
+      tours,roomIdentity:app.roomIdentity,photos:()=>FOTOS,
       myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,stopNet,netUpdate,
       canGesture,
       dance(partner,at,x,z){

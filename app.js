@@ -208,7 +208,7 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
     setTimeout(show,0);
   }
   const updates=hooks=>watchLagoUpdates({cloud,store,warnings,playing,freeze,...hooks});
-  return {show,recover,changed:cloud.changed,updates};
+  return {show,recover,changed:cloud.changed,updates,roomIdentity:cloud.roomIdentity};
 }
 
 // El servicio prepara los archivos. Cada pestaña decide cuándo cambiar de partida.
