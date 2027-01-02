@@ -36,7 +36,7 @@ const roomCodes = (() => {
 // Una sala es opcional. No se envían partidas al servidor.
 function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, myLot,syncLots,canArena,enterArena,leaveArena,arenaInput,updateArena,remotePose,loc,fishing,toolsForPeer,trophy, T, scene, cam, boat, person, characters, clothes, snapshot, canOpen, pause, toast, myHome, visiting, visitHome, exitVisit, hasHome, setClock, canRace, race, stopRace }) {
   const $ = id => document.getElementById(id);
-  const areas = {lago:'Lago', hielo:'Nevada', puerto:'Puerto', feria:'Feria', pirata:'Pirata', mar:'Mar', casa:'En casa'};
+  const areas = {ecos:'Isla de los Ecos',lago:'Lago', hielo:'Nevada', puerto:'Puerto', feria:'Feria', pirata:'Pirata', mar:'Mar', casa:'En casa'};
   const url = new URL(location.href);
   const invite = url.searchParams.get('sala') || '';
   let code = /^[a-f0-9]{24}$/.test(invite) ? invite : '';
@@ -60,19 +60,25 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   dialog.id = 'rooms';
   dialog.setAttribute('aria-labelledby', 'roomsTitle');
   dialog.innerHTML = `<header><h2 id="roomsTitle">Jugar con amigos</h2><button id="roomClose">Cerrar</button></header>
-    <p id="roomText">Hasta tres personas. Quien tenga el código o enlace puede entrar, chatear y visitar tu casa. Tu partida y tus fotos son privadas.</p>
+    <p id="roomText">Hasta 3 personas. Comparte el código solo con gente de confianza. Cada quien conserva su partida y sus fotos.</p>
     <div id="roomAccess" hidden><label for="roomCode">Código de sala</label>
       <input id="roomCode" readonly><button type="button" id="copyCode">Copiar código</button>
-      <p>Guárdalo para volver desde otro dispositivo. Para llevar tu partida, usa Mis partidas en la portada.</p>
+      <p>Usa este código para volver a la misma sala. Con Google también se sincroniza tu partida.</p>
       <p id="roomProgress"></p></div>
     <form id="roomForm"><div id="identify"><label for="roomName">Tu nombre en la sala</label>
     <input id="roomName" maxlength="18" autocomplete="off" placeholder="Tu apodo" required>
-    <div id="joinByLink"><label for="invitation">Código o enlace de sala (opcional)</label>
-      <input id="invitation" type="text" maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Déjalo vacío para crear una sala">
+    <div id="joinByLink"><label for="invitation">¿Te invitaron? Pega el código o enlace</label>
+      <input id="invitation" type="text" maxlength="1024" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Vacío para crear tu propia sala">
     </div>
     <label id="joinAudio"><input id="autoVoice" type="checkbox" checked> Entrar con micrófono activo</label>
     <p>Se oye hasta 28 m. Puedes silenciarte tocando el micrófono. La voz directa puede mostrar tu IP a los demás.</p></div>
-    <p id="roomStatus" role="status"></p><ul id="roomList"></ul>
+    <p id="roomStatus" role="status"></p>
+    <nav id="roomNav" hidden aria-label="Atajos de la sala">
+      <button type="button" data-section="roomList">Amigos</button>
+      <button type="button" data-section="social">Chat</button>
+      <button type="button" data-section="challenges">Retos</button>
+      <button type="button" data-section="shareRoom">Invitar</button>
+    </nav><p id="roomHelp" hidden></p><ul id="roomList"></ul>
     <section id="social" hidden>
       <div class="roomBar"><strong>Chat de la sala</strong><label><input id="silentRoom" type="checkbox"> Silenciar</label></div>
       <div id="roomChat" role="log" aria-label="Mensajes"></div>
@@ -88,6 +94,14 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     <button id="joinRoom" type="submit"></button>
     <button type="button" id="leaveRoom" hidden>Salir de la sala</button></form><form id="sendChat"></form>`;
   document.body.append(dialog);
+  $('identify').after($('joinRoom'));
+  $('roomNav').onclick=e=>{
+    const section=$(e.target.dataset.section);
+    if(!section)return;
+    if(section.tagName==='DETAILS')section.open=true;
+    (section.id==='roomList'?$('roomHelp'):section).scrollIntoView({block:'start'});
+    if(section.id==='social')$('chatText').focus({preventScroll:true});
+  };
   $('autoVoice').checked = mic;
   const board=document.createElement('div');
   board.id='roomScore';
@@ -138,7 +152,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     active='';
     leaveArena();
   }
-  function action(action){
+  function arenaAction(action){
     if(active && match?.start<=now())post({type:'input',key:active,action});
   }
   function lots(){
@@ -290,7 +304,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
   }
   function updateRadio(){
     const t=now(), inRoom=dialog.open;
-    if(world.tours.active()){radio.hidden=true;return}
+    if(world.tours.active()||world.campaign.active()){radio.hidden=true;return}
     if(pairOffer && (pairOffer.until<=t || !peers.has(pairOffer.id)||$('silentRoom').checked))pairOffer=null;
     if(danceOffer && (danceOffer.until<=t || !peers.has(danceOffer.id) || $('silentRoom').checked))danceOffer=null;
     for(const [id,msg] of signals)if(msg.until<=t || !peers.has(id) || $('silentRoom').checked)signals.delete(id);
@@ -477,18 +491,19 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     setTimeout(()=>$('sayRoom').disabled=false,750);
   };
   function socialEvent(m){
+    if(m.type==='echoProgress')return world.campaign.checkpoint(m.chapter);
     if(m.type==='pairHint')return toast(m.text,4);
     if(m.type==='pairInvite'){
-      if(!peers.has(m.id)||$('silentRoom').checked||world.tours.active())return;
+      if(!peers.has(m.id)||$('silentRoom').checked||world.tours.active()||world.campaign.active())return;
       pairOffer=m;expanded=false;radioBeep();updateRadio();
       if(dialog.open)dialog.scrollTop=0;
       return;
     }
     if(m.type==='pair'){
-      if(!m.result && !world.tours.active() && (!world.canGesture()||!canOpen()||snapshot()[0]!==m.pair.area))
+      if(!m.result && !world.campaign.active() && !world.tours.active() && (!world.canGesture()||!canOpen()||snapshot()[0]!==m.pair.area))
         return post({type:'pairLeave',key:m.pair.key});
       pairOffer=null;expanded=false;
-      return world.tours.receive(m);
+      return m.pair.area==='ecos'?world.campaign.receive(m):world.tours.receive(m);
     }
     if(m.type==='trawl')return world.netUpdate(m);
     if(m.type==='netHint')return toast(m.text);
@@ -579,6 +594,12 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     if(unread) $('bFriends').lastChild.textContent+=' · '+unread+' ✉';
     refreshContest();
     crew.update();
+    $('roomsTitle').textContent=ready?'Mi sala':remembered?'Volver con amigos':'Jugar con amigos';
+    $('roomNav').hidden=$('roomHelp').hidden=!ready;
+    $('roomHelp').textContent=!peers.size?'Ya estás dentro. Toca Invitar y comparte tu código.':
+      !playing()?'Empieza a jugar para reunirte con tus amigos.':'Ir te guía hasta tu amigo. Avisar le envía tu ubicación.';
+    if(ready && $('roomAccess').parentNode!==$('shareRoom'))$('shareRoom').querySelector('summary').after($('roomAccess'));
+    if(!ready && $('roomAccess').parentNode!==dialog)$('roomForm').before($('roomAccess'));
     $('roomList').replaceChildren();
     for (const [id,p] of peers) {
       const item = document.createElement('li');
@@ -605,7 +626,19 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         btn.onclick=()=>visit(id);
         item.append(btn);
       }
-      if(playing())crew.seat(id,p,item);
+      const info=document.createElement('strong');
+      info.textContent=item.firstChild.textContent;
+      item.firstChild.replaceWith(info);
+      if(playing()){
+        if(!p.ride && p.data[5]!==5){
+          action(item,'Ir',()=>goTo(id));
+          action(item,'Avisar',()=>{signal(id);$('roomHelp').textContent='Aviso para '+p.data[6]+' · '+areas[snapshot()[0]]});
+          const area=snapshot()[0];
+          if(area===p.data[0] && islandGames[area] && p.data[5]<=1)
+            action(item,islandGames[area][0],()=>closeForDance(()=>post({type:'pairInvite',to:id}))).className='playTogether';
+        }
+        crew.seat(id,p,item);
+      }
       $('roomList').append(item);
     }
     $('leaveRoom').hidden = !code;
@@ -727,7 +760,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     danceOffer=null;
     world.endDance();
     world.stopNet();
-    pairOffer=null;world.tours.end();
+    pairOffer=null;world.tours.end();world.campaign.end();world.campaign.checkpoint(0);
     signals.clear();
     expanded=false;
     radio.hidden=true;
@@ -932,7 +965,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
   }
   addEventListener('pagehide',()=>{disconnect();refresh()});
-  return {step,action,quitArena,openPairs,pairSend:post,
+  return {step,action:arenaAction,quitArena,openPairs,pairSend:post,
     now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),

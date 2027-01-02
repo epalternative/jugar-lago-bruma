@@ -2287,3 +2287,26 @@ body:has(#islandPair[open]) :is(#hud,#walkie,#roomScore,.friendLabel,#voiceLive)
  #pairPrompt{font-size:16px;margin:2px 0 5px}
  #pairKeys button{min-height:42px;font-size:15px}
 }
+/* Amigos y campaña */
+#rooms { scroll-padding-top:68px; }
+#rooms header { position:sticky; top:-14px; z-index:3; background:#fff6dc; padding:8px 0; }
+#rooms header h2 { margin:0; font-size:22px; }
+#rooms #roomNav { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; padding:5px; border-radius:18px; background:#e7d8b5; }
+#rooms #roomNav button { font-size:14px; padding:11px 2px; border-radius:14px; }
+#rooms #roomNav [data-section="shareRoom"],#rooms #roomList .playTogether,#rooms #joinRoom { background:#ffd166; color:#153d42; }
+#rooms #roomHelp,#rooms #identify p,#rooms #roomAccess p { font-size:14px; line-height:1.35; }
+#rooms #roomStatus { color:#17614e; }
+#rooms #roomList li { justify-content:flex-start; padding:12px; gap:6px; }
+#roomList strong { flex-basis:100%; }
+#roomList strong:before { content:""; display:inline-block; background:#168771; border-radius:50%; width:10px; height:10px; margin-right:7px; }
+#rooms #roomList button { padding:10px; min-height:42px; }
+#rooms #walkieToggle,#rooms #radioRoster { display:none; }
+#rooms #roomAccess { padding:12px; background:#efe3c7; border-radius:12px; margin-bottom:8px; }
+#rooms #roomCode { font:600 14px monospace; padding:9px 3px; text-align:center; }
+#rooms #leaveRoom { color:#863f2c; }
+#echoHUD { position:fixed; z-index:12; top:calc(env(safe-area-inset-top) + 83px); left:max(10px,env(safe-area-inset-left)); width:min(340px,94vw); padding:10px 12px; border-radius:15px; background:#103c45ed; color:#fff6dc; font-size:15px; line-height:1.4; box-shadow:0 3px 14px #092e3d40; }
+#echoHUD b { color:#ffd166; font-size:14px; }
+#echoHUD button { padding:8px; margin:3px 3px 0 0; font-size:14px; color:#103c45; background:#ffdb82; min-height:40px; }
+#echoHUD #exitEcho { float:right; margin:0 0 2px 6px; background:#dbedd0; }
+body:has(#echoHUD:not([hidden])) :is(#goal,#bWheel,#friendGuide,#bMap) { display:none; }
+@media (max-height:500px) { #echoHUD { top:calc(env(safe-area-inset-top) + 78px); font-size:13px; padding:6px 9px; } }

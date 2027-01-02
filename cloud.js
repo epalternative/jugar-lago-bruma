@@ -113,7 +113,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
   }
   async function sync(mode='check',secret=user?.secret,googleAccount){
     if(paused || !secret)return;
-    if(busy){queued=true;return}
+    if(busy){queued=mode==='save'?(queued||'save'):'resume';return}
     if(conflict && !['push','pull','check'].includes(mode))return;
     busy=true;
     display();
@@ -121,7 +121,8 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
     try{
       current();
       const local=capture(), creating=mode==='create', linking=mode==='link';
-      check(local.raw || linking || creating,'No se encontró el guardado local. Vuelve a vincular tu clave.');
+      const automatic=!!(googleAccount||user?.google);
+      check(local.raw || linking || creating || automatic,'No se encontró el guardado local. Vuelve a vincular tu clave.');
       const raw=local.raw||JSON.stringify(snapshot());
       const room=JSON.parse(local.room);
       const game=JSON.stringify({data:JSON.parse(raw),room:room?{code:room.code,nick:room.nick}:null});
@@ -134,7 +135,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
       const crypt=await credentials(secret);
       const version=mode==='push'?conflict.version:user?.version||0;
       const previous=mode==='push'?conflict.album:user?.album;
-      if(mode==='push' || (dirty && !linking && mode!=='pull' && !conflict)){
+      if(mode==='push' || (dirty && (local.raw||creating) && !linking && mode!=='pull' && !conflict)){
         validate(parse(raw),album===previous?[]:parse(local.album),room);
         const payload=await crypt.seal(game,'game/'+(version+1)+'/'+album);
         const images=album===previous?null:await crypt.seal(local.album,'photos/'+album);
@@ -149,7 +150,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
           return;
         }
       }
-      const remote=await request(crypt.auth,user?.version||0,album);
+      const remote=await request(crypt.auth,linking||!local.raw?0:user?.version||0,album);
       current();
       if(!remote.bytes.length){status('Sincronizada');return}
       const decoded=await crypt.open(remote.bytes.subarray(0,remote.size),'game/'+remote.version+'/'+remote.album);
@@ -160,13 +161,15 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
       if(googleAccount)next.google=googleAccount;
       unchanged(local);
       if(next.base===base && album===next.album && local.raw){remember(next);return}
+      // La revisión confirmada por el servidor ordena dispositivos con relojes distintos.
+      // Un cambio local divergente se conserva como rescate antes de aplicar esa revisión.
       if(linking){
-        if((!googleAccount || local.raw || local.album!=='[]' || room) &&
+        if(!googleAccount &&
           !confirm('¿Vincular esta partida? '+describe(data)+'. Se usará también su álbum de fotos y su última sala.'+
             (playing()?' Se guardará una copia de tu partida actual y volverás a la portada.':''))) {
           status('Solo en este dispositivo');return;
         }
-      }else if((dirty || (playing() && mode!=='resume')) && !(mode==='pull' && conflict?.version===remote.version)){
+      }else if(!automatic && (dirty || (playing() && mode!=='resume')) && !(mode==='pull' && conflict?.version===remote.version)){
         conflict=next;
         $('cloudCompare').textContent='Aquí · '+describe(JSON.parse(raw))+' / Nube · '+describe(data);
         status('Hay dos versiones. Elige cuál conservar.',true);
@@ -177,7 +180,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
       if(playing() && linking && !$('appPanel').open)return;
       const oldUser=user;
       try{
-        if(local.raw && (linking||dirty))localStorage.setItem(unique(),playing()?JSON.stringify(snapshot()):local.raw);
+        if(local.raw && (linking||dirty||playing()))localStorage.setItem(unique(),playing()?JSON.stringify(snapshot()):local.raw);
         if(local.album!==albumRaw && local.album!=='[]' && (linking||dirty))
           localStorage.setItem('lago-bruma-album-rescate-'+Date.now(),local.album);
         localStorage.setItem(photos,albumRaw);
@@ -198,7 +201,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
         err.name==='Error'?err.message:'Sin sincronizar. Se conserva la partida local. Revisa tu conexión.',!!user);
     }finally{
       busy=false;display();
-      if(queued){queued=false;changed()}
+      if(queued){const retry=queued;queued=false;if(retry==='resume')sync('resume');else changed()}
     }
   }
   function changed(){

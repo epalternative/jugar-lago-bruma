@@ -1566,6 +1566,7 @@
       return Math.abs(t) < 1.35 && Math.abs(u) < BRI.L ? 0.95 + 2.5 * Math.cos(((u / BRI.L) * Math.PI) / 2) : 0;
     };
   function height(x, z) {
+    if(Math.abs(x-1100)<140 && Math.abs(z)<250)return 1.5;
     if (z < -12000) return ferH(x, z);
     if (z < -7000) return pirH(x, z);
     if (z < -1500) return brv.en && x < -9 ? islaH(brv.en, x - IX0, z - MZ - PV) : -30;
@@ -21889,6 +21890,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
 
     const canStand = (x, z) => {
+      if(Math.abs(x-1100)<140 && Math.abs(z)<250)
+        return (Math.abs(x-1100)<=2.3 && z>=-84 && z<=28) ||
+          [28,0,-28,-56,-84].some(c=>Math.hypot(x-1100,z-c)<12);
       if (z < -12000) return pisoF(x, z) !== null || (ferH(x, z) > -0.4 && !ferW(x, z - FZ));
       if (z < -7000)
         return pisoP(x, z) !== null || (pirH(x, z) > -0.4 && !craW(x, z - PTZ) && !frtW(x, z - PTZ) && !casW(x, z));
@@ -22050,6 +22054,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let A = null,
       B = null;
     function context() {
+      if(area==='ecos'){
+        A=B=null;
+        if(!panelOn && mode==='play' && !busy)A=campaign.active()?campaign.action():
+          {l:'Campaña para dos',f:()=>friends.openPairs()};
+        return;
+      }
       if(passage && !panelOn){
         A={l:trawl?'Recoger red':'Lanzar red',f:()=>{
           if(trawl && trawl.meters<10)return toast('Faltan '+(10-trawl.meters)+' m de remolque.');
@@ -22538,7 +22548,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           pl.yaw = y;
           cy = c;
         };
-        if (kk === 1) {
+        if (kk === 9) at('ecos',1100,34,Math.PI);
+        else if (kk === 1) {
           at('hielo', ENTRY.x, ENTRY.z - 6, Math.PI);
           iFireL.position.copy(IFIRE).setY(IFIRE.y + 1.3);
         } else if (kk === 2) {
@@ -22592,6 +22603,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           'Mar Abierto, a bordo de La Brava',
           'Isla Pirata',
           'Isla Feria',
+          'Isla de los Ecos · Busca un compañero',
         ][k];
         if (n) toast(n, 3);
         arrival = still || k === 3 || k === 5 || onArrival ? 0 : 1;
@@ -22644,6 +22656,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           a: 'mar',
           d: 'Pesca peligrosa en La Brava: tormentas, tiburones, nasas y algo enorme.',
         },
+        {k:9,a:'ecos',w:6,x:450,y:602,n:'Isla de los Ecos',d:'Cinco capítulos para dos. El avance se guarda en la sala.'},
       ],
       ISLA = (k) => ISLAS.find((q) => q.k === k),
       homeIsland = () => ISLAS.find((q) => q.a === S.lot?.a) || ISLA(0);
@@ -22696,15 +22709,19 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       <path d="M48-42Q0-64 13-13Q25-36 48-42Q67-83 96-56Q73-59 48-42Q95-53 95-12Q83-32 48-42Q51-68 27-75Q36-59 48-42Z" fill="#acea63" stroke="#276854" stroke-width="2"/>
       <path d="M32 22 48 38M32 38 48 22" stroke="#e44c36" stroke-width="6" stroke-linecap="round"/>`,
       `<path d="M-86 10h120l24-18-16 40H-66Z" fill="#1f3f63"/><path d="M-84 11h118l5-5h-126Z" fill="#e2473a"/><path d="M-50 8v-26h34v26ZM0 8v-60M0-46l40 42M0-46l-44 30" stroke="#ffb347" stroke-width="5" fill="#fff6dc"/><path d="M-44-12h22v9h-22Z" fill="#1f3f63"/><path d="M58 40q10-28 26-30-6 14 2 30Z" fill="#4a5a66"/><path d="M-96-50l16 0-9 16h12l-22 26 6-19h-11Z" fill="#ffd84d"/><path d="M-110 38q14-12 28 0t28 0 28 0 28 0 28 0 28 0 28 0" stroke="#bfe3e8" stroke-width="5" fill="none"/>`,
+      `<ellipse rx="80" ry="34" fill="#f9d18d"/><ellipse cy="-7" rx="73" ry="30" fill="#4ea787"/>
+        <path d="M-42 8v-41Q0-81 42-33V8H21v-31Q0-46-21-23V8Z" fill="#39506b"/>
+        <path d="M0-31 12-10 0 12-12-10Z" fill="#9cfff7" stroke="#fffcd5" stroke-width="4"/>`,
     ];
     const hereK = () =>
-      ({ lago: 0, hielo: 1, puerto: 2, mar: 6, pirata: 7, feria: 8 })[
+      ({ lago: 0, hielo: 1, puerto: 2, mar: 6, pirata: 7, feria: 8, ecos: 9 })[
         area === 'casa' ? (visit?.house.a || S.lot?.a || 'lago') : area
       ];
     let sailing = false;
     // El plano usa el mismo norte (-Z) en todas las islas. Los puntos son solo
     // indicadores visuales, nunca modifican el movimiento del jugador.
     const islandBounds = {
+      ecos:[1100,-28,36,84],
       lago: [0, 0, 243, 212], hielo: [IX, 0, 142, 142], puerto: [PX, -48, 158, 172],
       mar: [0, MZ, 60, 67], pirata: [0, PTZ, 120, 105], feria: [0, FZ, 130, 130],
     };
@@ -22855,6 +22872,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         mar:'Torneo de pesca en alta mar'
       };
       const row = (I) => {
+        if(I.a==='ecos')return `<article class="portCard ${h===9?'current':''}" data-port="9">
+          <div><b>Isla de los Ecos</b><small data-info="islands">${I.d}</small>
+          <small data-info="duo" hidden>Viajen juntos y abran Amigos para iniciar la campaña.</small>
+          <small data-info="fish" hidden>Zona de aventura sin pesca</small></div>
+          <div class="portCatch">${campaign.progress()} / 5 capítulos</div>
+          ${h===9?'<strong>Estás aquí</strong>':'<button data-go="9" aria-label="Viajar a Isla de los Ecos">Viajar</button>'}</article>`;
         const F = FISH.filter((f) => (f.w || 0) === (I.w ?? I.k)),
           got = F.filter((f) => S.album[f.id]).length,
           t = TES.filter((q) => q.w === I.k && S.tes[q.id]).length,
@@ -22870,7 +22893,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         hd2('Mapa', 'map') +
           '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
           `<div class="row hm"><div><b>${S.home ? 'Tu casa' : 'Construye tu casa'}</b><small>${S.home ? `Está en ${homeIsland().n}. Entra directo, estés donde estés.` : 'Por 300 monedas puedes construir en Isla del Lago, Isla Nevada o Puerto Marea.'}</small></div><div>${S.home ? `${cs ? '' : '<button data-go="3">Ir a mi casa</button> '}<button data-obra class="sec">Mudarla</button>` : '<button data-obra>Escoger lugar</button>'}</div></div>` +
-          `<svg id="map" viewBox="0 0 900 560" role="group" aria-label="Mapa de las islas">
+          `<svg id="map" viewBox="0 0 900 710" role="group" aria-label="Mapa de las islas">
             <defs>
               <linearGradient id="chart-water" x2="0" y2="1">
                 <stop stop-color="#17958d"/><stop offset="1" stop-color="#236681"/>
@@ -23411,6 +23434,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Movimiento */
     let runT = 0;
     function move(dt) {
+      if(campaign.riding())return;
       if(passage)return;
       const lock =
           (area === 'mar' && marMove(dt)) ||
@@ -24993,7 +25017,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     $('panel').addEventListener('pointerdown', (e) => {
       if (e.target.id === 'panel' && !sailing) close();
     });
-    const free = () => !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
+    const free = () => !campaign.active() && !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
     $('bAlbum').onclick = () => free() && album();
     $('bHelp').onclick = () => free() && help();
     $('bApp').onclick = app.show;
@@ -25614,7 +25638,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
       award:()=>{S.coins+=40;goal();save();toast('¡Equipo ganador! 40 monedas para cada uno.',6)}
     });
+    const campaign=makeEchoIsland({T,scene,pl,still,snap,toast,now:()=>friends.now(),
+      post:m=>friends.pairSend(m),PZ,IX,PX,FZ,PTZ,MZ,
+      award:()=>{S.coins+=200;goal();save()}});
     const crewWorld={
+      campaign,
       tours,
       myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,stopNet,netUpdate,
       canGesture,
@@ -25781,6 +25809,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       friends.follow(dt);
       U.time.value += dt;
       tours.landmark(area,U.time.value);
+      campaign.update(area,U.time.value,cy);
       if (!panelOn) {
         if (mode !== 'title') skyStep(mode === 'show' || mode === 'foto' || mode === 'edit' ? 0 : dt);
         else skyStep(0);
@@ -25944,7 +25973,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       last = n;
       const dt = clamp(raw / 1000, 0, 0.05);
       tick(dt);
-      if(!tours.active())updateMirror(n);
+      if(area!=='ecos' && !tours.active())updateMirror(n);
       draw();
       if (shoot) {
         shoot = 0;

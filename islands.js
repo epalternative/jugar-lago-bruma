@@ -1,5 +1,6 @@
 // Escenas cooperativas. Se reutiliza el renderer del mundo y se comparte la geometría.
 const islandGames={
+  ecos:['Campaña de los Ecos','Sol','Luna','Campaña'],
   lago:['Cocina del muelle','Preparar','Cocinar','Sopa para dos'],
   hielo:['Trineo de los pinos','Guiar','Maniobrar','Trineo'],
   puerto:['Jardín de coral','Buzo coral','Buzo azul','Buceo'],
