@@ -26064,6 +26064,38 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
       }
     };
+    app.updates({
+      save,
+      pause(on){
+        panelOn=on;
+        if(on){
+          for(const key in keys)keys[key]=0;
+          stick.x=stick.y=0;hold=false;
+        }
+      },
+      point(){
+        const room=friends.updateRoom();
+        if(room===null||panelOn||busy||sailing||visiting()||tut||trawl||socialPose||
+          !canGesture()||tours.active()||$('menu').classList.contains('open'))return null;
+        return {room,k:area==='casa'?3:hereK(),x:pl.x,z:pl.z,yaw:pl.yaw,cy};
+      },
+      resume(point){
+        if(started||$('go').disabled||!$('title').isConnected)return;
+        $('go').click();
+        if(!started||mode!=='play'||tut)return;
+        const restore=()=>{
+          if([point.x,point.z,point.cy,point.yaw].every(Number.isFinite)&&
+            Math.hypot(point.x-pl.x,point.z-pl.z)<680 && canStand(point.x,point.z)&&!blocked(point.x,point.z)){
+            Object.assign(pl,{x:point.x,z:point.z,yaw:point.yaw,v:0});
+            cy=point.cy;snap();
+          }
+          toast('Juego actualizado · Partida guardada',4);
+        };
+        if(point.k===0)restore();
+        else if(ISLA(point.k)||point.k===3&&S.home)travel(point.k,restore);
+        friends.rejoin(point.room);
+      }
+    });
     setInterval(save, 8000);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) save();

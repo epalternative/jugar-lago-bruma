@@ -2325,3 +2325,16 @@ body:has(#echoHUD:not([hidden])) :is(#goal,#bWheel,#friendGuide,#bMap) { display
 #roomOffer span { font-size:14px; }
 body #roomOffer button { font-size:15px; color:#153d42; background:#ffd166; padding:10px 6px; min-height:44px; width:100%; margin:0; }
 body #roomOffer button:last-child { background:#e2efdd; }
+/* Aviso de nueva versión, sin detener la partida. */
+#gameUpdate:not([hidden]) { position:fixed; z-index:14; left:50%; transform:translateX(-50%); bottom:calc(14px + env(safe-area-inset-bottom)); display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; padding:10px 14px; border-radius:20px; background:#123f48; color:#fff6dc; box-shadow:0 4px 22px #082b3866; width:max-content; max-width:94vw; font-size:16px; text-align:center; }
+#gameUpdate button { padding:10px 13px; color:#153d42; background:#ffd166; font-size:15px; min-height:42px; }
+#gameUpdate button:last-child { background:#e2efdd; }
+#gameUpdate.folded b { display:none; }
+#gameUpdate.folded:not([hidden]) { padding:0; left:max(12px,env(safe-area-inset-left)); transform:none; }
+#gameUpdate.folded button { font-size:13px; }
+#savingUpdate { background:#fff6dc; color:#153d42; border:3px solid #cba664; padding:20px; border-radius:18px; }
+#savingUpdate::backdrop { background:#092e3d77; }
+body:has(#hud:not([hidden])) #gameUpdate:not([hidden]) { bottom:auto; top:calc(86px + env(safe-area-inset-top)); }
+#menu #bUpdate { background:#ffd166; color:#153d42; }
+#menu:has(#bUpdate:not([hidden])) #bMenu:after { content:' •'; color:#ffd166; }
+@media(max-width:550px){#gameUpdate b { width:100%; }}

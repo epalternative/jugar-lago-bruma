@@ -199,11 +199,6 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
   };
   $('titleGoogle').onclick=$('appOpen').onclick=$('saveWarning').onclick=show;
   installInfo();
-  if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='127.0.0.1')){
-    navigator.serviceWorker.register('./sw.js').catch(()=>{
-      status('Para jugar sin conexión, abre el juego de nuevo cuando tengas internet.');
-    });
-  }
   const cloud=setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique,warnings});
   $('titleGoogle').disabled=false;
   const launch=new URL(location.href);
@@ -212,5 +207,112 @@ function setupLagoApp({key,store,warnings,snapshot,playing,freeze,validFish}) {
     history.replaceState(history.state,'',launch);
     setTimeout(show,0);
   }
-  return {show,recover,changed:cloud.changed};
+  const updates=hooks=>watchLagoUpdates({cloud,store,warnings,playing,freeze,...hooks});
+  return {show,recover,changed:cloud.changed,updates};
+}
+
+// El servicio prepara los archivos. Cada pestaña decide cuándo cambiar de partida.
+function watchLagoUpdates({cloud,store,warnings,playing,freeze,save,pause,point,resume}){
+  const sw=navigator.serviceWorker;
+  if(!sw||!isSecureContext)return;
+  const build=Number(document.documentElement.dataset.build);
+  const ticket='lago-reanudar:'+location.pathname;
+  const url=new URL(location.href);
+  if(url.searchParams.has('actualizar')){
+    url.searchParams.delete('actualizar');
+    history.replaceState(history.state,'',url);
+    try{
+      const state=JSON.parse(sessionStorage.getItem(ticket));
+      sessionStorage.removeItem(ticket);
+      if(state?.build===build&&Date.now()-state.at<120000){
+        cloud.idle().then(ok=>{
+          if(!ok||warnings.size||!store.current()||document.querySelector('dialog[open]'))return;
+          if(state.point)resume(state.point);
+        });
+      }
+    }catch{}
+  }
+  const banner=document.createElement('aside');
+  banner.id='gameUpdate';banner.hidden=true;
+  banner.innerHTML='<b role="status"></b><button type="button">Guardar y actualizar</button><button type="button">Después</button>';
+  document.body.append(banner);
+  const [message,apply,later]=banner.children;
+  const cover=document.createElement('dialog');
+  cover.id='savingUpdate';cover.textContent='Guardando antes de actualizar…';
+  cover.oncancel=e=>e.preventDefault();
+  document.body.append(cover);
+  let next=0,registration,checking=false,muted=false,running=false;
+  const menu=document.getElementById('menu');
+  const shortcut=document.createElement('button');
+  shortcut.textContent='↑ Actualizar';
+  shortcut.id='bUpdate';shortcut.hidden=true;
+  menu.append(shortcut);
+  shortcut.onclick=()=>{
+    menu.classList.remove('open');
+    document.getElementById('bMenu').setAttribute('aria-expanded','false');
+    muted=false;show();
+  };
+  function visibility(){
+    if(!next||running)return;
+    shortcut.hidden=!muted||!playing();
+    banner.hidden=playing()&&(muted||!point());
+  }
+  function show(){
+    banner.classList.toggle('folded',muted);
+    message.textContent='Nueva versión disponible';
+    apply.textContent=muted?'↑ Actualización lista':playing()?'Guardar y actualizar':'Actualizar';
+    later.hidden=muted;
+    visibility();
+  }
+  later.onclick=()=>{muted=true;show()};
+  apply.onclick=async()=>{
+    if(running)return;
+    if(muted){muted=false;show();return}
+    const active=playing(),position=active?point():null;
+    if(document.querySelector('dialog[open]')||active&&!position){
+      message.textContent='Termina la actividad o cierra el menú para actualizar.';
+      return;
+    }
+    if(!navigator.onLine){message.textContent='Espera a recuperar la conexión.';return}
+    running=true;
+    cover.showModal();
+    try{
+      if(active)pause(true);
+      if(!store.current()||warnings.size||active&&!save()||!await cloud.flush()||
+         !store.current()||warnings.size)throw Error();
+      if(active)sessionStorage.setItem(ticket,JSON.stringify({build:next,at:Date.now(),point:position}));
+      const destination=new URL(location.href);
+      destination.searchParams.set('actualizar',next);
+      freeze();
+      location.replace(destination);
+    }catch{
+      if(active)pause(false);
+      cover.close();running=false;
+      message.textContent='Actualización pendiente. Revisa el guardado en Mis partidas.';
+    }
+  };
+  const version=()=>sw.controller?.postMessage('lago-build');
+  sw.addEventListener('message',e=>{
+    if(e.source!==sw.controller||e.data?.type!=='lago-build')return;
+    const value=Number(e.data.build);
+    if(!Number.isSafeInteger(value)||value<=build||value<=next)return;
+    if(!next)setInterval(visibility,500);
+    next=value;muted=false;show();
+  });
+  sw.addEventListener('controllerchange',version);
+  async function check(){
+    if(document.hidden||!navigator.onLine||checking||running)return;
+    checking=true;
+    try{
+      if(!registration)registration=await sw.register('./sw.js',{updateViaCache:'none'});
+      else await registration.update();
+      version();
+    }catch{/* Sin red o despliegue incompleto. Reintentar al volver. */}
+    finally{checking=false}
+  }
+  check();
+  setInterval(check,60000);
+  document.addEventListener('visibilitychange',check);
+  addEventListener('online',check);
+  addEventListener('pageshow',e=>{if(e.persisted)check()});
 }

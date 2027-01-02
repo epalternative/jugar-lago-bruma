@@ -131,7 +131,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
         albumCache={raw:local.album,secret,id:await hash('lago/photos/'+secret+local.album)};
       const album=albumCache.id;
       const dirty=base!==user?.base || album!==user?.album;
-      if(mode==='save' && !dirty){status('Sincronizada');return}
+      if(mode==='save' && !dirty){status('Sincronizada');return true}
       const crypt=await credentials(secret);
       const version=mode==='push'?conflict.version:user?.version||0;
       const previous=mode==='push'?conflict.album:user?.album;
@@ -147,7 +147,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
           if(!local.raw){unchanged(local);check(store.write(JSON.parse(raw)))}
           remember({secret,version:sent.version,base,album});
           if(creating && !googleBusy)$('cloudSecret').open=true;
-          return;
+          return true;
         }
       }
       const remote=await request(crypt.auth,linking||!local.raw?0:user?.version||0,album);
@@ -160,7 +160,7 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
       const next={secret,version:remote.version,base:await hash(decoded),album:remote.album};
       if(googleAccount)next.google=googleAccount;
       unchanged(local);
-      if(next.base===base && album===next.album && local.raw){remember(next);return}
+      if(next.base===base && album===next.album && local.raw){remember(next);return true}
       // La revisión confirmada por el servidor ordena dispositivos con relojes distintos.
       // Un cambio local divergente se conserva como rescate antes de aplicar esa revisión.
       if(linking){
@@ -340,5 +340,18 @@ function setupCloud({key,store,snapshot,playing,freeze,describe,validFish,unique
   },true);
   display();
   if(user)sync();
-  return {changed,open};
+  async function idle(){
+    for(let i=0;busy||googleBusy;i++){
+      if(i>=200)return false;
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    return !paused&&!conflict;
+  }
+  async function flush(){
+    if(!await idle())return false;
+    if(!user)return true;
+    clearTimeout(timer);
+    return (await sync('save'))===true;
+  }
+  return {changed,open,idle,flush};
 }

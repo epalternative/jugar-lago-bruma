@@ -1028,5 +1028,11 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       if(match?.kind==='pesca' && participant() && match.start && now()>=match.start && now()<match.end)
         post({type:'catch',key:match.key,cm});
     },
+    updateRoom:()=>entering||boarding||participant()||retry||socket&&!ready?null:ready?code:'',
+    rejoin(key){
+      if(!key||key!==code||!remembered||socket)return;
+      mic=false;$('autoVoice').checked=false;voice.choose(false);
+      connect();
+    },
     count:()=>ready?count():0};
 }
