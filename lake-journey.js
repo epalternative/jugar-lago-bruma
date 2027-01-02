@@ -208,7 +208,7 @@ function makeLakeJourney({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked
     });
     h+='<article><div><b>Puente del remanso · '+bridge.count+'/3</b><small>Con el pico reforzado, monta tres tramos desde la orilla. En sala, todos pueden ayudar.</small></div>'+btn('bridge','Guiar')+'</article>';
     h+='<article><div><b>Kayak del río</b><small>Giros más ágiles y mayor velocidad en el Lago.</small></div>'+btn('kayak',s.kayak?'Usar bote':'Usar kayak')+'</article>';
-    h+='<h3>Equipo para Nevada</h3><p>Usa los materiales de tu cesta aquí. El equipo es permanente. La ruta sigue abierta durante las pruebas.</p>';
+    h+='<h3>Equipo para Nevada</h3><p>Usa los materiales de tu cesta aquí. El equipo es permanente. Trae el equipo al Paso de la Aurora tras encontrar las cartas para abrir la ruta.</p>';
     for(const [k,[name,needs,why,where]] of Object.entries(tools)){
       const missing=Object.keys(needs).find(a=>(stock()[a]||0)<needs[a]);
       const station=({madera:'mill',hierro:'mine',cristal:'mine',lana:'ranch'})[missing]||where;

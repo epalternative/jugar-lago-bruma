@@ -2662,3 +2662,18 @@ body #hud #menu.open{
 #rooms #districtRoute{display:grid;text-align:left;gap:3px;background:#185a53;border:2px solid #d3a057;margin:8px 0;padding:10px 14px;color:#fff5d8;border-radius:16px}
 #districtRoute b{font:700 21px Almendra,Georgia,serif}
 #districtRoute small{color:#fff1b7;font-size:15px}
+
+#voyageMode {display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#e3eee0;border:1px solid #b9caa8;border-radius:16px;padding:10px 13px;margin-bottom:10px;color:#173e40}
+#voyageMode div {flex:1 1 185px}
+#voyageMode b {display:block;font:700 21px Almendra,Georgia,serif}
+#voyageMode small {display:block;line-height:1.22;font-size:15px;margin-top:3px}
+#sheet #voyageMode button {min-height:42px;background:#ffdc88;color:#413417;font-size:15px;padding:6px 11px}
+#routeNote {flex-basis:100%;background:#fff1c6;border-radius:12px;padding:10px;font-size:17px;margin:0}
+#map .voyageTag {font:700 21px 'Alegreya Sans',sans-serif;fill:#ffe49a;stroke-width:5px}
+#map [data-access=closed] path {opacity:.67}
+#map [data-access=guest] .voyageTag {fill:#a9ffde}
+#sheet .portCard[data-access=closed] button {background:#ebdab8;color:#493b23}
+#sheet .portCard[data-access=guest] {background:#d6f1e2;border-color:#6e9e88}
+#sheet .portCard .voyageHint {font-weight:700;color:#7f431e}
+#sheet .portCard[data-access=guest] .voyageHint {color:#14514e}
+@media(max-width:520px){#map .voyageTag{font-size:25px}#voyageMode div{flex-basis:100%}#sheet #voyageMode button{width:100%}}

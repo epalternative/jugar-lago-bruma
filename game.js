@@ -730,6 +730,8 @@
   const gameStore = openLagoStore(KEY, (o) => o?.v === 1 && lagoWorlds.compatible(o), (reason) => warnSave('Partida', reason));
   load(gameStore.value);
   const paidFurniture=k=>Object.hasOwn(DECO,k)&&DECO[k].$>0;
+  const routes=globalThis.lagoRoutes;
+  routes.init(S,!!gameStore.value);
   lagoWorlds.boot(S,lagoRoom.last(),paidFurniture);
   still=still||S.prefs?.calm===true;
   let started = false;
@@ -7362,7 +7364,35 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         TES.push({ id, w, n, c, x: q[0], z: q[1], g, st });
       }
     }
+    let wreckBell,skiff,skiffPlanks;
+    function restoreSkiff(){
+      if(!routes.owns(S,1)||!S.aug||!S.tes.campana||routes.owns(S,2))return;
+      advanceRoute(1,true);goal();
+      splashDust(wreckBell.x,ground(wreckBell.x,wreckBell.z),wreckBell.z);
+      say('El bote de Nilo','¡La campana vuelve a sonar! Bajo el banco hay una carta de navegación hacia Puerto Marea.',7);
+    }
+    function skiffStep(){
+      if(area!=='hielo'){if(skiff)skiff.visible=false;return}
+      if(!skiff){
+        wreckBell=TES.find(q=>q.id==='campana');
+        skiff=hull('#258685','#ffe9b2');skiff.name='Bote de Nilo';
+        const {x,z}=wreckBell;
+        skiff.position.set(x+1.85,ground(x+1.85,z)+.2,z);
+        skiff.scale.setScalar(.76);
+        skiffPlanks=mk([
+          P(box(1.4,.14,.37),'#ae6137',0,.46,.24),
+          P(box(1.4,.14,.37),'#c78246',0,.46,-.27),
+          P(cyl(.047,.06,1.74,7),'#864729',0,1,1.16),
+          P(box(.68,.43,.05),'#ffd36c',.35,1.6,1.16)
+        ],0);
+        const bell=wreckBell.g.clone();bell.visible=true;bell.position.set(0,1.84,1.16);bell.scale.setScalar(1.25);
+        skiffPlanks.add(bell);skiff.add(skiffPlanks);scene.add(skiff);
+      }
+      skiff.visible=true;skiffPlanks.visible=routes.owns(S,2);
+      skiff.rotation.z=skiffPlanks.visible?0:-.25;
+    }
     function treasStep() {
+      skiffStep();
       const t = U.time.value;
       for (const q of TES) {
         const y = ground(q.x, q.z);
@@ -8845,6 +8875,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function startObra() {
       if (visiting()) return toast('Sal de la visita antes de construir');
+      if(islandVisit===hereK()||!routes.owns(S,hereK())&&!routes.init(S).trial)return toast('Descubre esta ruta por tu cuenta antes de construir.');
       const go = () => {
         const o = S.home ? S.lot : { w: 0, t: 0 };
         obra = { w: o.w, t: o.t, r: 0, chk: 0, g: null };
@@ -11995,6 +12026,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
               return;
             }
             S.faro = 1;
+            advanceRoute(6);
             S.coins += 900;
             goal();
             save();
@@ -14541,6 +14573,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         [523, 659, 784, 1047, ...(gr ? [1319, 1568] : [])].forEach((q, i) => tone(q, i * 0.1, 0.5, 0.13, 'triangle'));
         if (gr) {
           S.pirX = 1;
+          advanceRoute(7);
           S.coins += 1500;
           goal();
           save();
@@ -15056,6 +15089,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function sello(k) {
       if (S.fpas[k]) return;
       S.fpas[k] = 1;
+      advanceRoute(8);
       if (nSel() > 12) {
         S.coins += 1500;
         fer.fue = 30;
@@ -21675,6 +21709,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
                         : activeRod() < 2
                           ? 'Equipa la caña de montaña o superior para el Abuelo.'
                           : 'Pesca al Abuelo de noche. Lanza a más de 5,2 m de profundidad. Puede tomar varios intentos.'));
+      const island=({lago:0,hielo:1,puerto:2,mar:6,pirata:7,feria:8,ecos:9})[area];
+      const pending=routes.next(island);
+      if(pending!==undefined&&routes.owns(S,island)&&!routes.owns(S,pending)&&
+        (island!==0||S.step>=4&&S.album.abuelo)){
+        $('goalHint').textContent=routes.hint(S,pending);
+      }
+      if(island!==undefined&&!routes.owns(S,island)&&!routes.init(S).trial)
+        $('goalHint').textContent='De visita · Tus capturas y premios se guardan.';
       $('goalList').innerHTML =
         `<small>Álbum de peces · ${n} de ${FISH.length}</small>` +
         (ev && area === 'lago' && S.gift !== dstr() ? `<small>${EV[ev].n}: ${EV[ev].g}, en la plaza</small>` : '') +
@@ -22150,6 +22192,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (area === 'feria') return ferCtx();
       if (area === 'hielo') {
         if (drill) return;
+        if(wreckBell&&routes.owns(S,1)&&S.aug&&S.tes.campana&&!routes.owns(S,2)&&Math.hypot(pl.x-wreckBell.x,pl.z-wreckBell.z)<3.4){
+          A={l:'Reparar el bote de Nilo',f:restoreSkiff};return;
+        }
         if (Math.hypot(pl.x - FOX.x, pl.z - FOX.z) < 2.9) {
           A = { l: 'Hablar con Nilo', f: nilo };
           return;
@@ -22191,7 +22236,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if (dig) return;
         if (!boatOn) {
           if (Math.hypot(pl.x - TILA.x, pl.z - TILA.z + 3) < 2.6) {
-            A = { l: 'Hablar con Tila', f: tilaTalk };
+            if(routes.owns(S,2)&&S.pto&&S.tes.ancla&&!routes.owns(S,6)){
+              A={l:'Preparar La Brava',f:()=>{
+                advanceRoute(2,true);goal();
+                say('Tila','Con esta ancla ya podemos fondear. Abre el mapa y busca Mar Abierto.',7);
+              }};
+              B={l:'Hablar con Tila',f:tilaTalk};
+            }else A = { l: 'Hablar con Tila', f: tilaTalk };
             return;
           }
           const s = docked();
@@ -22407,11 +22458,77 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       auger.visible = false;
     }
     let arrival = 0;
-    function travel(k, onArrival, guest, returnDoor) {
+    let islandVisit=null,routeRoster='';
+    function accessTo(k,host){
+      return routes.access(S,k,ISLA(k)?.a,friends.roster(),host);
+    }
+    function advanceRoute(k,act=false){
+      const opened=routes.advance(S,k,act);
+      if(!opened)return;
+      save();
+      tone(659,0,.18,.09,'triangle');tone(988,.18,.32,.09,'triangle');
+      toast('Nueva ruta · '+ISLA(opened).n,5);
+    }
+    function travelInfo(k){
+      const name=ISLA(k).n;
+      if(panelOn&&view==='mapa'&&$('routeNote')){
+        const note=$('routeNote');
+        note.textContent=name+' · '+routes.clue(S,k);
+        note.hidden=false;
+        note.scrollIntoView({block:'nearest',behavior:still?'instant':'smooth'});
+      }else toast(routes.clue(S,k),6);
+    }
+    function refreshRoutes(rows){
+      const bar=$('voyageMode');
+      if(!bar)return;
+      const key=JSON.stringify(rows.map(p=>[p.id,p.area,p.act===5,p.guide]));
+      if(key===routeRoster)return;
+      routeRoster=key;
+      for(const I of ISLAS){
+        const mode=routes.access(S,I.k,I.a,rows);
+        const card=$('portCards').querySelector('[data-port="'+I.k+'"]');
+        const icon=$('map').querySelector('[data-go="'+I.k+'"]');
+        const button=card.querySelector('[data-go]');
+        const line=card.querySelector('.voyageHint');
+        const tag=icon.querySelector('.voyageTag');
+        const active=area!=='casa'&&I.k===hereK();
+        const visitor=active&&islandVisit===I.k;
+        const status=visitor?'guest':mode;
+        card.dataset.access=icon.dataset.access=status;
+        const action={own:'Viajar',trial:'Explorar',closed:'Ver pista',guest:'Ir de visita'}[status];
+        const label=active?'Estás aquí':action+' · '+I.n;
+        icon.setAttribute('aria-label',label);
+        tag.textContent=active?'':({own:'',closed:'Por descubrir',trial:'Pruebas',guest:'De visita'})[status];
+        if(button){button.textContent=action;button.setAttribute('aria-label',label)}
+        const guide=rows.find(p=>p.guide&&p.area===I.a&&p.act!==5);
+        line.hidden=status==='own'||status==='trial';
+        line.textContent=status==='guest'?(visitor?'Visita temporal. Conservas tus capturas al volver.':'Viaja con '+guide?.name+' sin abrir tu ruta personal.'):routes.hint(S,I.k)||'';
+      }
+    }
+    function voyageHeader(){
+      const testing=routes.init(S).trial;
+      const next=routes.order.find(k=>!routes.owns(S,k));
+      const visiting=islandVisit===hereK()&&area!=='casa';
+      const title=visiting?'De visita · '+ISLA(islandVisit).n:testing?'Exploración libre':next?'Rumbo a '+ISLA(next).n:'Archipiélago descubierto';
+      const hint=visiting?'Conservas tus premios. La visita termina al salir de la isla.':
+        testing?'Todas las islas están abiertas para probar. Tu historia se conserva.':
+        next?routes.clue(S,next):'Puedes guiar a tus amigos desde cualquier isla.';
+      return '<section id="voyageMode"><div><b>'+title+'</b><small>'+hint+'</small></div>'+
+        '<button data-voyage="toggle">'+(testing?'Jugar historia':'Modo de prueba')+'</button>'+
+        '<p id="routeNote" role="status" hidden></p></section>';
+    }
+    function travel(k, onArrival, guest, returnDoor,host) {
       if (busy) return;
+      if(k===5&&!visit&&!routes.owns(S,homeIsland().k)&&!routes.init(S).trial)k=0;
+      if(ISLA(k)&&accessTo(k,host)==='closed'){
+        if(visit||returnDoor){k=0;returnDoor=''}
+        else{following='';return travelInfo(k)}
+      }
+      const visitingIsland=ISLA(k)&&accessTo(k,host)==='guest'?k:null;
       if (k === 5 && visit) return exitVisit();
       fade(() => {
         if (guest && pendingVisit !== guest) return;
+        islandVisit=visitingIsland;
         leaveArea();
         pendingVisit = null;
         visit = guest || null;
@@ -22481,7 +22598,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           'Isla Feria',
           'Isla de los Ecos · Busca un compañero',
         ][k];
-        if (n) toast(n, 3);
+        if (n) toast(islandVisit?'De visita · '+n+' · Conservas tus capturas':n, islandVisit?5:3);
+        if(ISLA(k))advanceRoute(k);
         arrival = still || k === 3 || k === 5 || onArrival ? 0 : 1;
         onArrival?.();
       });
@@ -22698,7 +22816,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       following = id;
       const target = ISLAS.find(I => I.a === p.area);
       if (samePlace(p) || p.act === 5) close();
-      else if (target) sail(target.k);
+      else if (target) sail(target.k,id);
       else if (p.area === 'casa') {
         const owner = (p.inside || p.id).split('/')[0];
         if(owner==='refugio'){close();return toast('Entra al refugio desde Amigos')}
@@ -22717,7 +22835,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (now < guideAt) return;
       guideAt = now + (chart ? 160 : 65);
       const rows = friends.roster?.() || [];
-      if (chart && !sailing) friendChart(rows);
+      if (chart && !sailing){friendChart(rows);refreshRoutes(rows)}
       const p = rows.find(q => q.id === following);
       friendGuide.hidden = !p || panelOn || mode !== 'play' || !!G || !!F || busy || !!tut;
       if (!p) { following = ''; return; }
@@ -22767,7 +22885,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           ${me?'<strong>Estás aquí</strong>':`<button data-go="${I.k}" aria-label="Viajar a ${I.n}">Viajar</button>`}</article>`;
       };
       open(
-        hd2('Mapa', 'map') +
+        hd2('Mapa', 'map') +voyageHeader()+
         (area==='lago'?'<button id="findCabin" data-lake="cabin"><b>Cabaña guía</b><small>Marcar el camino · Vecinos, fiestas y rutas</small></button><details id="lakeShortcuts"><summary>Consultar desde aquí</summary><div class="lakeDoors"><button id="lakeMap" data-lake="open">Oficios del Lago</button><button data-route="diary">La carta del farero</button></div>':'') +
         '<button id="wildMap" data-wild="open">Mundo vivo · '+livingWorld.season()+' · Ver encargos y fiestas</button>' +(area==='lago'?'</details>':'') +
           '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
@@ -22809,6 +22927,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             .map(row)
             .join('')+'</div>',
       );
+      for(const card of $('portCards').children){
+        const line=document.createElement('small');line.className='voyageHint';card.firstElementChild.append(line);
+      }
+      for(const icon of $('map').querySelectorAll('.isla')){
+        const tag=document.createElementNS('http://www.w3.org/2000/svg','text');
+        tag.setAttribute('y',icon.dataset.go==='9'?'104':'119');
+        tag.setAttribute('class','voyageTag');icon.append(tag);
+      }
+      routeRoster='';refreshRoutes(friends.roster());
       $('map').after($('sheet').querySelector('.hm'));
       $('sheet').querySelector('.hm').before($('chartModes'),$('portCards'));
       $('chartModes').onclick=e=>{
@@ -22825,8 +22952,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       chartKey = '';
       friendChart(friends.roster?.() || []);
     }
-    function sail(k) {
+    function sail(k,host) {
       if (sailing) return;
+      if (ISLA(k)&&accessTo(k,host)==='closed'){following='';return travelInfo(k)}
       const h = hereK(),
         t = k === 3 ? homeIsland().k : k;
       if (k === h && area !== 'casa') return toast('Ya estás aquí');
@@ -22835,7 +22963,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         m = $('mboat');
       if (still || !m || t === h) {
         close();
-        return travel(k);
+        return travel(k,null,null,null,host);
       }
       sailing = true;
       $('sheet').scrollTop = 0;
@@ -22858,7 +22986,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         else {
           sailing = false;
           close();
-          travel(k);
+          travel(k,null,null,null,host);
         }
       })();
     }
@@ -22872,7 +23000,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         [523, 659, 880].forEach((q, i) => tone(q, i * 0.1, 0.4, 0.1, 'triangle'));
         open(
           hd2('Tila, la pelícana') +
-            `<p>“¡Cara nueva en el muelle! Aquí manda la marea, mi amor.”</p><p>Con marea baja verás hoyitos en la arena: excava y saca almejas, que es lo que más le gusta a la corvina y al pargo. Con marea alta entran los grandes.</p><p>“Tres barcos pasan cada día y pagan el doble por lo que buscan. En mi pizarra anoto qué quiere cada uno.”</p><button class="big" data-x>Tomar 5 almejas</button>`,
+            `<p>“¡Cara nueva en el muelle! Aquí manda la marea, mi amor.”</p><p>Con marea baja verás hoyitos en la arena: excava y saca almejas, que es lo que más le gusta a la corvina y al pargo. Con marea alta entran los grandes.</p><p>“Tres barcos pasan cada día y pagan el doble por lo que buscan. En mi pizarra anoto qué quiere cada uno.”</p>${routes.owns(S,2)&&!routes.owns(S,6)?'<p>“Entre los contenedores del muelle perdí un ancla pequeña. Tráemela y prepararemos La Brava para salir a Mar Abierto.”</p>':''}<button class="big" data-x>Tomar 5 almejas</button>`,
         );
       } else talk();
     }
@@ -22992,7 +23120,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         [523, 659, 880].forEach((q, i) => tone(q, i * 0.1, 0.4, 0.1, 'triangle'));
         open(
           hd2('Nilo, el zorro') +
-            `<p>“${S.album.abuelo ? '¿Venciste al Abuelo? Aquí abajo nada alguien peor.' : '¡Visita! Hacía meses que no llegaba un bote. Aquí abajo nada alguien enorme.'}”</p><p>Nilo te entrega su barreno: úsalo sobre el hielo para abrir agujeros donde quieras. Cerca de la orilla pican unos peces, y en el centro otros.</p><p>“La Reina solo sale de noche, junto al barco. Lleva buena carnada.”</p><button class="big" data-x>Tomar el barreno</button>`,
+            `<p>“${S.album.abuelo ? '¿Venciste al Abuelo? Aquí abajo nada alguien peor.' : '¡Visita! Hacía meses que no llegaba un bote. Aquí abajo nada alguien enorme.'}”</p><p>Nilo te entrega su barreno: úsalo sobre el hielo para abrir agujeros donde quieras. Cerca de la orilla pican unos peces, y en el centro otros.</p><p>“La Reina solo sale de noche, junto al barco. Lleva buena carnada.”</p>${routes.owns(S,1)&&!routes.owns(S,2)?'<p>“¿Me ayudas con mi bote? Busca la campana junto al barco atrapado y colócala en el bote para seguir hacia Puerto Marea.”</p>':''}<button class="big" data-x>Tomar el barreno</button>`,
         );
       } else talk();
     }
@@ -24807,6 +24935,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go],[data-route]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if(d.voyage==='toggle'){
+        const r=routes.init(S);
+        if(!r.trial&&!confirm('¿Abrir todas las islas para pruebas? Tus rutas y premios se conservarán.'))return;
+        r.trial=!r.trial;
+        if(!r.trial&&!routes.owns(S,hereK())&&area!=='casa'){
+          close();save();travel(0);return;
+        }
+        save();goal();mapa();return;
+      }
       if(d.route&&area==='lago'){
         if(d.route==='diary'){
           following='';friendGuide.hidden=true;lakeWork.stop();livingWorld.action('stop');return journey.panel();
@@ -25165,6 +25302,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         // Mantener el personaje, las preferencias y las recompensas diarias.
         S = {
           ...newGame(),
+          routes39:{trial:false,open:{}},
           worlds37:{active:S.worlds37?.active||'solo',rooms:S.worlds37?.rooms||[],plots:{}},
           pack: S.pack,
           mood: S.mood,
@@ -26021,6 +26159,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       track:k=>{clearRoutes();lakeWork.action('track-'+k)}
     });
     const crewWorld={
+      canGuide:()=>area!=='casa'&&routes.owns(S,hereK()),
+      isGuestTrip:a=>ISLAS.some(I=>I.a===a&&!routes.owns(S,I.k)),
       village,findDistrict(){
         if(area!=='lago'||boatOn||!free())return toast('Busca el barrio a pie desde el Lago.');
         clearRoutes();village.mark();toast('Sigue el sendero al oeste de la plaza del muelle.');
@@ -26556,6 +26696,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           toast('Juego actualizado · Partida guardada',4);
         };
         if(point.k===0)restore();
+        else if(ISLA(point.k)&&!routes.owns(S,point.k)&&!routes.init(S).trial)toast('De vuelta al Lago · Vuelve a viajar desde Amigos.',5);
         else if(ISLA(point.k)||point.k===3&&S.home)travel(point.k,restore);
         friends.rejoin(point.room);
       }

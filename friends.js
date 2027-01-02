@@ -728,7 +728,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       item.firstChild.replaceWith(info);
       if(playing()){
         if(!p.ride && p.data[5]!==5){
-          action(item,'Ir',()=>goTo(id));
+          action(item,p.guide&&world.isGuestTrip(p.data[0])?'Ir de visita':'Ir',()=>goTo(id));
           action(item,'Avisar',()=>{signal(id);$('roomHelp').textContent='Aviso para '+p.data[6]+' · '+areas[snapshot()[0]]});
           const area=snapshot()[0];
           if(area===p.data[0] && islandGames[area] && p.data[5]<=1)
@@ -817,12 +817,12 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const c=clothes[k];
     return c.o[Object.hasOwn(c.o,v) ? v : c.base];
   };
-  function receive(id,data,inside,house,{lot,cast,social,ride,appearance,vessel,pass,pole}) {
+  function receive(id,data,inside,house,{lot,cast,social,ride,appearance,vessel,pass,pole,guide}) {
     let p=peers.get(id);
     const [a,x,y,z,r,,name,who,coat,pant,hat,scarf]=data;
     const look=data.slice(7).join('/');
     const landChanged=!p || p.data[6]!==name || JSON.stringify(p.lot)!==JSON.stringify(lot);
-    const changed = !p || !!p.vessel!==!!vessel || p.house!==house || p.data[0]!==a || p.data[6]!==name || (p.data[5]===5)!==(data[5]===5);
+    const changed = !p || p.guide!==guide || !!p.vessel!==!!vessel || p.house!==house || p.data[0]!==a || p.data[6]!==name || (p.data[5]===5)!==(data[5]===5);
     if (!p || p.look!==look) {
       remove(id);
       const c=item('coat',coat), h=item('hat',hat), s=item('scarf',scarf);
@@ -851,7 +851,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
     p.inside=inside; p.house=house;
     if(!p.data)crew.dirty();
-    Object.assign(p,{id,data,lot,cast,social,appearance,vessel,pass,pole});
+    Object.assign(p,{id,data,lot,cast,social,appearance,vessel,pass,pole,guide});
     rider(p,ride);
     if(landChanged)lots();
     if(changed) refresh();
@@ -1066,7 +1066,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       post({type:'clock'});
     }
     if(active && match.start<=now+offset)post({type:'input',key:active,...arenaInput()});
-    const text=JSON.stringify({type:'move',data,pole:world.poleState(),appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,wing:world.wing(),house:hasHome()});
+    const text=JSON.stringify({type:'move',data,guide:world.canGuide(),pole:world.poleState(),appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,wing:world.wing(),house:hasHome()});
     if(text!==last || now-sent>20000) {
       socket.send(text);
       last=text; sent=now;
@@ -1155,7 +1155,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       return null;
     },sharePhoto:journal.share,action:arenaAction,quitArena,openPairs,pairSend:post,
     locationId,refuge:msg=>post({type:'refuge',...msg}),
-    now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
+    now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,guide:p.guide===true,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),
     net:key=>post(key?{type:'haulNet',key}:{type:'castNet'}),
