@@ -717,6 +717,8 @@ globalThis.lagoSpecies = [
       d:'Patrulla la entrada de la bahía en solitario.',l:[0.34,'#505486','#d8e8ef','#27264a','tiburon'],bait:'kril'},
     {id:'confeti',n:'Guppy confeti',w:5,r:2,cm:[12,23],p:26,z:'any',t:'any',f:0.25,
       d:'Su cola se abre como un abanico de papel.',l:[0.45,'#fb7559','#fff39b','#3f5aad','mota'],bait:'polen'},
+    {id:'cinta54',n:'Cinta de aurora',w:1,r:3,cm:[24,49],p:64,z:'festival',t:'noche',f:.39,d:'Busca agujeros de Nevada durante las noches del festival.',l:[.6,'#288b94','#fff2cc','#6bffcf','mota'],bait:'lombriz'},
+    {id:'lumbre54',n:'Lumbre polar',w:1,r:4,cm:[34,65],p:98,z:'festival',t:'noche',f:.56,d:'Brilla bajo el hielo de Nevada durante las noches del festival.',l:[.72,'#794593','#ffb479','#ffe1a8','vela'],bait:'prisma'},
     {id:'carrusel',n:'Emperatriz del carrusel',w:5,r:5,cm:[76,121],p:385,z:'any',t:'noche',f:0.84,
       d:'Sus aletas giran al encenderse las luces de la feria.',l:[0.67,'#ad3073','#ffeb9a','#37ebcd','vela'],bait:'prisma',boss:1,rod:2},
 ];

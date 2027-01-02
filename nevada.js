@@ -279,7 +279,7 @@ globalThis.nevada41=(()=>{
           ['Café del Mirador','Sube en teleférico y sigue los faroles junto al andén superior. Hay infusión de arándanos y un banco para dos con vistas al valle.','lookout'],
           ['Café Canela','Prepara el chocolate junto a la barra y descansa con tus amigos.','cafe'],
           ['Cabañas alpinas','Entra a pie, elige los textiles de la sala y siéntate junto a la estufa.','lodges']],
-        events:[['Aguas termales','Sigue el vapor entre las rocas. Hay sitio para compartir el baño.','spring'],
+        events:[['Festival de la Aurora','De 18 a 6 en Villa Canela. Al este están los puestos y las bolas de nieve. Al oeste talla el zorro y sigue los faroles. Patina al sur, pesca en el hielo o baja en trineo de noche.','town'],['Aguas termales','Sigue el vapor entre las rocas. Hay sitio para compartir el baño.','spring'],
           ['Fogatas','Enciende el fuego y descansa con tus amigos en los bancos de troncos.','bonfire']],
         work:[['Cascadas gemelas','Sigue las pezuñas hacia el norte. Observa al ciervo, la liebre, el zorro y el búho. Cada hallazgo se anota una sola vez. Llevas '+Object.keys(state().fauna46||{}).length+' de 5.','falls'],
           ['Jardín de nieve','Empieza junto a un montón de nieve. Camina para hacer crecer cada bola y vuelve para colocarla. Podéis turnaros.','snowman']]

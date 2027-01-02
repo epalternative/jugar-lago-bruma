@@ -1,8 +1,8 @@
 // Deportes de Nevada. La misma curva sirve para las banderas, el terreno y la bajada.
-function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,ridge,state,save,toast,sound,now,peers,self,open,close,snap,still}){
+function makeWinter({award=()=>{},T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,ridge,state,save,toast,sound,now,peers,self,open,close,snap,still}){
   const {sin,cos,PI,hypot,abs,min,max}=Math;
   const clamp=(n,a=0,b=1)=>min(b,max(a,n)),mix=(a,b,t)=>a+(b-a)*t;
-  const colors=['#db5342','#13888c','#714baa','#efa32f'];
+  const colors=['#db5342','#13888c','#714baa','#efa32f','#52eecf'];
   const names=['Esquí','Snowboard','Trineo','Teleférico'],routes=['Pinos','Cascada Blanca','Aurora'];
   const base=ridge.base,peak=ridge.peak;
   const distance=q=>hypot(pl.x-q.x,pl.z-q.z);
@@ -11,6 +11,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
   const status=document.createElement('div');
   status.id='snowStatus';status.hidden=true;document.getElementById('hud').append(status);
   const hud=document.getElementById('hud');
+  const pathLights=[];
   let run=null,finish=null,world,cable,chair,ghost,aim,route=0,kind=0,tint=0,top=false;
   let selected='',offered='',seenOffer='';
   const markers=[],galleries=[],courses=[],models=new Map(),items=new WeakMap();
@@ -215,6 +216,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
         cushion(g,paint,0,.067,z,.575,.073,.49);
         for(const s of [-1,1])box(g,rope,.48*s,.14,z,.026,.012,.79);
       }
+      if(c===4)for(let j=0;j<3;j++)box(g,'#ffe385',0,.29,-1.88,.46,.053,.027,0,0,j*PI/3);
       cushion(g,wood,0,.25,-1.77,.62,.25,.1);
       cushion(g,paint,0,.28,-1.69,.56,.2,.074);
       for(const s of [-1,1])oval(g,'#ff7152',s*.42,.26,-1.872,.094,.068,.03);
@@ -327,6 +329,17 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     for(let i=0;i<3;i++){
       const c=makeCourse(i);courses.push(c);
       for(const zone of c.tunnels)gallery(c,zone,i);
+      const lamps=object();
+      for(let d=9;d<c.length;d+=22){
+        const p=c.sample(d);
+        for(const s of [-1,1]){
+          const x=p.x+s*5.8*cos(p.yaw),z=p.z-s*5.8*sin(p.yaw),y=ground(x,z);
+          box(lamps,s===1?'#ffe396':'#70ffde',x,y+.39,z,.23,.48,.23,0,p.yaw);
+          box(lamps,'#d4e7fc',x,y+.66,z,.31,.083,.31,0,p.yaw);
+        }
+      }
+      const light=merge(lamps);light.material.emissive.setHex(0x765a36);
+      pathLights.push(light);world.add(light);
       for(const p of c.gates){
         const q=object();q.rotation.y=p.yaw;
         const y=ground(p.x,p.z);q.position.set(p.x,y,p.z);
@@ -466,7 +479,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
       '<h3>Descenso</h3><div>'+buttons(routes,route,'r')+'</div>'+
       '<small>'+Math.round(courses[route].length)+' m · '+['Verde · 1 rampa, sin troncos','Azul · galería de hielo y 2 rampas','Roja · 2 túneles y 3 rampas'][route]+
       (record?' · Récord '+(record/1000).toFixed(1)+' s':'')+'</small>'+
-      '<div>'+buttons(['Coral','Turquesa','Violeta','Miel'],tint,'t')+'</div>'+
+      '<div>'+buttons(['Coral','Turquesa','Violeta','Miel',...(state().festival54?.race?['Estrella']:[])],tint,'t')+'</div>'+
       '<p>Gira con la palanca o A/D. Atrás frena. Cruza entre las dos banderas para ganar impulso y las rampas te lanzan al pasar por el centro.'+(route?' Salta los troncos o esquívalos.':'')+'</p>'+
       '<button data-snow="solo">Bajar · '+names[kind]+'</button>'+
       (friend?'<button data-snow="race">Invitar a '+friend.name+' a competir</button>'+
@@ -476,7 +489,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
   }
   function choose(code){
     if(code.startsWith('with-')){selected=code.slice(5);return show()}
-    if(/^[krt][0-3]$/.test(code)){
+    if(/^[krt][0-3]$/.test(code)||code==='t4'&&state().festival54?.race){
       const i=+code[1];
       if(code[0]==='k')kind=i;else if(code[0]==='r')route=i;else tint=i;
       return show();
@@ -577,6 +590,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     const first=!best[key],record=first||best[key]>w.time;
     if(record)best[key]=w.time;
     if(first)s.coins+=40;
+    if(w.kind===2&&(s.hour>=18||s.hour<6))award();
     save();sound(880,0,.35,.09,'triangle');
     const text=(w.time/1000).toFixed(1)+' s · '+(w.seat&&!w.race?'En pareja':r.gates+' puertas'+(w.kind!==0?'':' · '+r.tricks+' giros'))+(first?' · +40 monedas':record?' · Récord':'');
     if(w.race||w.kind===2&&w.partner&&!w.seat)finish={w:{...w,phase:'done'},until:t+60000,text,shown:false};
@@ -688,6 +702,7 @@ function makeWinter({T,scene,cam,hero,brush,rig,rod,pl,keys,stick,onP,ground,rid
     const t=now();
     for(const arch of galleries)arch.mesh.visible=distance(arch)<135;
     const descent=run?.w.kind<3&&run.w.phase==='go'?run:null;
+    for(let i=0;i<pathLights.length;i++)pathLights[i].visible=i===descent?.w.route&&(state().hour>=18||state().hour<6);
     for(const {marker,i,p} of markers){
       const delta=p.d-(descent?.d||0);
       marker.visible=descent?i===descent.w.route&&(

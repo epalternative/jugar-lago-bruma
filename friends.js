@@ -538,6 +538,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     if(m.type==='assisting')return toast('¡Línea reforzada! Si sale el pez recibirás 12 monedas.');
     if(m.type==='reelReward')return world.assistReward();
     if(m.type==='tunnel')return world.mine.receive(m,peers.get(m.id)?.g);
+    if(m.type==='festival')return world.festival.receive(m);
     if(m.type==='design')return world.receiveDesign(m);
     if(m.type==='refuge'){
       if(m.enter&&dialog.open&&!visiting()&&playing()){
@@ -584,6 +585,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       const p=peers.get(m.id);
       danceOffer=null;
       if(!p||!canOpen()){if(m.kind!=='friend')post({type:'release',to:m.id,key:m.key});return}
+      if(m.kind==='skate'){world.festival.start(m.start,m.lead,true);return}
       bonds.begin(m,p);
       return;
     }

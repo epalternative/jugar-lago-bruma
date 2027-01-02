@@ -371,7 +371,7 @@ function makePueblo({T,lookout,kit,ground,pl,state,save,roster,self,online,send,
     }
     // Ventisqueros en grupos, respetando las puertas y los cruces.
     for(const [x,z,h] of [[-28,3,6],[-26,-8,7],[-8,-13,5.7],[12,-18,7],[29,-9,5],
-        [-14,17,4],[-18,20,6],[18,8,3.6],[21,21,6],[29,16,5],[-6,27,4],[7,31,5.6],
+        [-22,12,4],[-24,24,6],[18,8,3.6],[22,31,6],[32,16,5],[-7,30,4],[7,31,5.6],
         [-6,41,4.4],[6,49,4],[-6,56,3.8]]){
       const y=ground(X+x,Z+z)-H;
       const angle=rand()*PI;

@@ -1,5 +1,6 @@
 // Nivel 1. El inventario de muebles y la cesta del jardín siguen siendo los originales.
 globalThis.lakeGoods={
+  fulgor54:['Regalo · Abrigo de luciérnagas',0],
   manzana:['Manzana',9],pera:['Pera',12],huevo:['Huevo',15],leche:['Leche',22],
   lana:['Lana',29],abono:['Abono',12],madera:['Madera',4],hierro:['Hierro',7],
   cristal:['Cristal del Lago',15],tarta:['Tarta de manzana',64],batido:['Batido de pera',62],
@@ -157,7 +158,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     const day=Math.floor((now()-18000000)/86400000),k=['batido','tarta','tortilla','ensalada'][day%4];
     let h=commissions(true)+card('Pedido del día',goods[k][0]+' · 110 monedas',btn('order-'+k,record().order===day?'Entregado':'Entregar',!amount(k)||record().order===day));
     h+=btn('trade','Intercambiar con amigos')+'<h3>Tu puesto</h3><p>Vendes una unidad por toque. Los muebles en uso en otras casas se reservan. Las ventas incluyen una bonificación por nivel de mercado.</p>';
-    for(const [id,[name]] of Object.entries(goods))if(amount(id)>0)h+=card(name,'Disponibles · '+amount(id),btn('sell-'+id,'Vender · '+price(id)));
+    for(const [id,[name]] of Object.entries(goods))if(id!=='fulgor54'&&amount(id)>0)h+=card(name,'Disponibles · '+amount(id),btn('sell-'+id,'Vender · '+price(id)));
     if(!Object.keys(goods).some(amount))h+='<small>Aún no hay productos. Consigue madera o minerales gratis en los minijuegos.</small>';
     return h;
   }

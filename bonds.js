@@ -1,6 +1,6 @@
 function makeBonds({world,peers,post,playing,ready,dialog,invite,refresh,toast}){
   const $=id=>document.getElementById(id),links=new Map();
-  const labels={friend:'Ser amigos',hug:'Abrazarse',five:'Chocar las manos',walk:'Caminar de la mano',sit:'Sentarse juntos',snack:'Compartir merienda',dance:'Bailar juntos'};
+  const labels={portrait:'Posar y tomar foto',skate:'Patinar juntos',friend:'Ser amigos',hug:'Abrazarse',five:'Chocar las manos',walk:'Caminar de la mano',sit:'Sentarse juntos',snack:'Compartir merienda',dance:'Bailar juntos'};
   const list=document.createElement('details');
   list.id='bondBook';$('roomList').after(list);
   const end=document.createElement('button');
@@ -31,7 +31,7 @@ function makeBonds({world,peers,post,playing,ready,dialog,invite,refresh,toast})
       name.textContent=(connected?peers.get(connected[0]).data[6]:r.name)+' · Nivel '+level(r);
       info.textContent=(connected?'En esta sala':'Fuera de esta sala')+' · '+count(r)+'/6 actividades';
       row.append(name,info);
-      const todo=Object.keys(labels).filter(k=>k!=='friend'&&!r.actions.includes(k));
+      const todo=Object.keys(labels).filter(k=>k!=='portrait'&&k!=='skate'&&k!=='friend'&&!r.actions.includes(k));
       const hint=document.createElement('p');hint.textContent=todo.length?'Por hacer · '+todo.map(k=>labels[k]).join(', '):'¡Todas las actividades completadas!';
       row.append(hint);
       const remove=button(row,'Quitar de mi lista',()=>{
@@ -49,6 +49,7 @@ function makeBonds({world,peers,post,playing,ready,dialog,invite,refresh,toast})
     const options=document.createElement('div');
     box.append(title,options);item.append(box);
     for(const [kind,label] of Object.entries(labels)){
+      if(kind==='skate')continue;
       if(kind==='friend'&&(r||!links.has(id)))continue;
       const b=button(options,label,()=>invite(id,kind));b.dataset.bond=kind;
     }
@@ -86,7 +87,7 @@ function makeBonds({world,peers,post,playing,ready,dialog,invite,refresh,toast})
     if(progress<.25||active.counted)return;
     active.counted=true;
     const key=links.get(active.id),r=member(active.id),kind=active.kind||'dance';
-    if(!r||r.actions.includes(kind))return;
+    if(kind==='portrait'||!r||r.actions.includes(kind))return;
     const next={...r,actions:[...r.actions,kind]};
     const reward=world.recordContact(key,next,level(next)>level(r)?level(next):0);
     if(reward)note('Amistad nivel '+level(next)+' con '+r.name+' · +30 monedas');

@@ -4,13 +4,13 @@ globalThis.chalet52=(()=>{
   const siding=['#955b40','#d99a63','#eccb96','#397277'];
   const trim=['#573830','#86443b','#604d47','#244457'];
   const snow='#f3faff',cream='#ffe6b6';
-  const garden={n:'Muñeco de nieve',i:'Pino nevado',g:'Guirnalda',s:'Banco alpino',j:'Baño termal',l:'Fogata de piedra'};
+  const garden={a:'Estrella de la Aurora',n:'Muñeco de nieve',i:'Pino nevado',g:'Guirnalda',s:'Banco alpino',j:'Baño termal',l:'Fogata de piedra'};
   function draw({P,box,cyl,ball,cone},W,lights){
     const b=(w,h,d,c,...at)=>W.push(P(box(w,h,d),c,...at));
     const disc=(r,h,c,...at)=>W.push(P(cyl(r,r,h,12),c,...at));
     const dot=(r,c,...at)=>W.push(P(ball(r,7),c,...at));
     const glow=(r,...at)=>lights.push(P(ball(r,6),'#fff',...at));
-    function facade(i,lift){
+    function facade(i,lift,stars){
       const wood=trim[i],ridge=5.53+lift;
       for(const side of [-1,1]){
         const angle=-side*.641;
@@ -46,6 +46,10 @@ globalThis.chalet52=(()=>{
         }
         for(let n=-8;n<=8;n++)b(.11,.73,.12,n%2?cream:wood,n*.35,y+.51,4.63);
         b(6,.14,.2,wood,0,y+.88,4.63);
+        if(stars)for(let j=-2;j<=2;j++){
+          for(let n=0;n<3;n++)b(.44,.049,.05,'#70eacb',j*1.05,y+.56,4.74,0,0,n*Math.PI/3);
+          glow(.076,j*1.05,y+.56,4.78);
+        }
         b(6,.08,.21,snow,0,y+.98,4.63);
         if(i===1)for(const s of [-1,1])b(.18,2.95,.18,wood,s*2.64,1.5,3.28);
         for(const s of [-1,1])b(.15,.16,2.24,wood,s*2.61,y-.16,3.54);
@@ -56,7 +60,11 @@ globalThis.chalet52=(()=>{
     }
     function tile(k,x,y,z){
       const wood='#844a34',red='#c64b36';
-      if(k==='n'){
+      if(k==='a'){
+        disc(.28,.21,wood,x,y+.11,z);disc(.065,1.12,wood,x,y+.69,z);
+        for(let n=0;n<3;n++)b(.78,.079,.072,'#70eacb',x,y+1.25,z,0,0,n*Math.PI/3);
+        glow(.142,x,y+1.25,z);
+      }else if(k==='n'){
         dot(.41,snow,x,y+.34,z);dot(.29,snow,x,y+.91,z);
         disc(.28,.112,red,x,y+.692,z);disc(.33,.06,wood,x,y+1.14,z);disc(.209,.25,wood,x,y+1.27,z);
         for(const s of [-1,1])dot(.034,'#363340',x+s*.109,y+.96,z+.262);

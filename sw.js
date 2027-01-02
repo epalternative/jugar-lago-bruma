@@ -1,9 +1,9 @@
 // No almacenar enlaces privados de sala, datos de voz ni respuestas de otros sitios.
-const cacheName='lago-bruma-app-55';
+const cacheName='lago-bruma-app-56';
 const files=['./','./privacidad.html','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
   './style.css?v=hogar52','./crest.svg','./vendor/three.min.js','./village.js?v=barrio38','./worlds.js?v=barrio38','./persistence.js?v=mundos37',
   './cloud.js?v=mundos37','./app.js?v=mundos37','./scenery.js?v=glaciar41','./voice.js?v=mareas23','./micro.js?v=app9','./crew.js?v=rueda17',
-  './islands.js?v=bruma34','./online.js?v=invitar20','./journal.js?v=mundos37','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=balcon53','./pack.js?v=mochila7','./wheel.js?v=pesca36','./echo.js?v=luz47','./species.js?v=lucero50','./living.js?v=hogar27','./world.js?v=armario51','./guide-cabin.js?v=armario51','./lake-sites.js?v=pesca36','./lake-work.js?v=hogar52','./lake-journey.js?v=rutas39','./lake-mine.js?v=bruma34','./routes.js?v=rutas39','./plaza.js?v=villa43','./alpine.js?v=cumbre48','./senda.js?v=cumbre48','./nevada.js?v=balcon53','./aurora.js?v=armario51','./winter.js?v=balcon53','./pueblo.js?v=hogar52','./polar.js?v=lucero50','./wardrobe.js?v=armario51','./chalet.js?v=balcon53','./game.js?v=balcon53'];
+  './islands.js?v=bruma34','./online.js?v=invitar20','./journal.js?v=mundos37','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=aurora54','./friends.js?v=aurora54','./pack.js?v=mochila7','./wheel.js?v=pesca36','./echo.js?v=luz47','./species.js?v=aurora54','./living.js?v=hogar27','./world.js?v=armario51','./guide-cabin.js?v=armario51','./lake-sites.js?v=pesca36','./lake-work.js?v=aurora54','./lake-journey.js?v=rutas39','./lake-mine.js?v=bruma34','./routes.js?v=rutas39','./plaza.js?v=villa43','./alpine.js?v=cumbre48','./senda.js?v=cumbre48','./nevada.js?v=aurora54','./aurora.js?v=armario51','./winter.js?v=aurora54','./pueblo.js?v=aurora54','./polar.js?v=lucero50','./wardrobe.js?v=armario51','./chalet.js?v=aurora54','./festival.js?v=aurora54','./game.js?v=aurora54'];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 const build=cacheName.split('-').pop();
 self.addEventListener('install',event=>{
