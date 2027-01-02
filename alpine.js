@@ -121,5 +121,92 @@ function makeAlpine(T,compact,time,detail){
     }
     pool(wx,wz,r*1.54,r*1.23);
   }
-  return {tracks,sun,pool,ground,exterior,pine,green,cap};
+  // Un perfil cerrado entre tronco y punta. Las dos caras de cada rama
+  // comparten borde, de modo que el viento nunca separa nieve y follaje.
+  function shoreFir(){
+    const xyz=[],rgb=[],uv=[],faces=[],count=10;
+    const rings=[
+      [-.15,.25,'#644438',0],[1.47,.16,'#78533e',0],
+      [1.02,1.68,'#154746',1],[1.49,1.53,'#a2c8d4',1],
+      [3.07,.72,'#d9ecfa',.18],[2.79,1.33,'#1a5554',.83],
+      [3.19,1.23,'#a1c8d7',.83],[4.58,.49,'#deedf6',.15],
+      [4.39,.94,'#296566',.6],[4.72,.85,'#c6dfeb',.6]
+    ];
+    for(const [i,[y,r,tint,weight]] of rings.entries()){
+      const c=new T.Color(tint),phase=i<5?0:i<8?1.6:3.4;
+      for(let j=0;j<count;j++){
+        const a=j*Math.PI*2/count,f=(j%2?1:-1)*Math.cos(phase)+.32*Math.sin(3*a+phase);
+        const radius=r*(1+.132*weight*f),h=y-weight*(.24*f+.093*Math.cos(a+phase));
+        const x=radius*Math.sin(a),z=radius*Math.cos(a);
+        xyz.push(x,h,z);uv.push(.19*(x+.72*z),h*.28);
+        const tone=1-.11*weight*f;
+        rgb.push(c.r*tone,c.g*tone,c.b*tone);
+        if(i){
+          const k=i*count+j,n=i*count+(j+1)%count;
+          faces.push(k-count,n-count,k,k,n-count,n);
+        }
+      }
+    }
+    const tip=xyz.length/3;
+    xyz.push(.045,7.15,0);uv.push(0,2);rgb.push(.94,.98,1);
+    for(let j=0;j<count;j++)faces.push(tip-count+j,tip-count+(j+1)%count,tip);
+    // Desdoblar la costura UV sin separar las normales.
+    const g=new T.BufferGeometry();
+    for(const [name,data,size] of [['position',xyz,3],['color',rgb,3],['uv',uv,2]])
+      g.setAttribute(name,new T.Float32BufferAttribute(data,size));
+    g.setIndex(faces);g.computeVertexNormals();
+    const geo=g.toNonIndexed(),tex=geo.attributes.uv;
+    for(let i=0;i<faces.length;i+=3){
+      const wrap=faces.slice(i,i+3).some(k=>k%count===count-1);
+      for(let j=i;j<i+3;j++){
+        const k=faces[j],u=k%count/count;
+        tex.setXY(j,k===tip?(faces[i]%count+.5)/count:wrap&&!u?1:u,Math.floor(k/count)/rings.length);
+      }
+    }
+    geo.name='Abeto de la orilla';
+    return geo;
+  }
+  // Agujas a ambos lados de cada rama y nieve depositada en el lomo.
+  function firTexture(){
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=512;
+    const b=tile.getContext('2d');
+    let seed=413;
+    const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    b.fillStyle='#f4f8ff';b.fillRect(0,0,512,512);
+    b.lineCap='round';
+    for(const [bottom,top,n] of [[410,302,15],[256,148,13],[102,2,11]]){
+      b.save();b.beginPath();b.rect(0,top,512,bottom-top);b.clip();
+      const wash=b.createLinearGradient(0,top,0,bottom);
+      wash.addColorStop(0,'#e7f2f9');wash.addColorStop(.56,'#b7d6e4');wash.addColorStop(1,'#477d76');
+      b.fillStyle=wash;b.fillRect(0,top,512,bottom-top);
+      for(let row=0;row<3;row++)for(let i=0;i<n;i++){
+        const x=512*(i+row*.47)/n,y=bottom-13-row*31+rnd()*17;
+        const w=280/n,h=20+rnd()*13;
+        for(const shift of [-512,0,512]){
+          b.save();b.translate(x+shift,y);
+          for(let j=0;j<10;j++){
+            b.strokeStyle=['#527d80','#386765','#58817c','#80a19a'][j%4];
+            b.lineWidth=3.6;
+            const t=j/10;
+            for(const side of [-1,1]){
+              b.beginPath();b.moveTo(0,-h+t*h);
+              b.lineTo(side*w*(1-t*.7),-h+t*h+11+rnd()*6);b.stroke();
+            }
+          }
+          b.fillStyle='#a5c5d7';b.beginPath();
+          b.ellipse(0,-h*.65,w*1.19,h*.7,0,0,Math.PI*2);b.fill();
+          b.fillStyle=row===2?'#f7fbff':'#e3eff8';
+          for(const k of [-1,1,0]){
+            b.beginPath();b.ellipse(w*k*.65,-h*.77,w*.64,h*(k?.46:.67),k*.36,0,Math.PI*2);b.fill();
+          }
+          b.restore();
+        }
+      }
+      b.restore();
+    }
+    const tex=new T.CanvasTexture(tile);tex.wrapS=T.RepeatWrapping;
+    return tex;
+  }
+  return {feet,tracks,sun,pool,ground,exterior,pine,shoreFir,firTexture};
 }

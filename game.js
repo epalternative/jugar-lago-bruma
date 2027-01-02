@@ -4641,18 +4641,6 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         dark = '#5f412f',
         cy0 = 1;
       // pinos nevados, rocas y cristales
-      const pn = [P(cyl(0.16, 0.3, 1.6, 6), '#5a4035', 0, 0.7, 0)];
-      [
-        [1.75, 2.6, 2.3, 0],
-        [1.4, 2.3, 3.7, 0.4],
-        [1.02, 2, 5, 0.8],
-        [0.6, 1.6, 6.2, 0],
-      ].forEach(([q, h, y, a], i) => {
-        pn.push(
-          P(alpine.green,['#194457','#255661','#316a72','#478482'][i],0,y,0,0,a+i,q,h,q),
-          P(alpine.cap,i===3?'#f6fcff':'#d4e6f8',0,y+h*.11,0,0,a+i,q*.9,h*.94,q*.9),
-        );
-      });
       const portal=onP(-1.7,17);
       const clearPortal=p=>senda46.region(p.x,p.z,4)||plaza43.region(p.x,p.z,5)||(p.x>IX&&iceD(p.x,p.z)>24&&nevada41.skiArea(p.x,p.z,iceD(p.x,p.z)))||Math.hypot(p.x-ENTRY.x+11,p.z-ENTRY.z+7)<8||Math.abs(p.x-portal.x)<8&&p.z>portal.z-6&&p.z<portal.z+19;
       const pines = [],
@@ -4670,12 +4658,38 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const y = iceH(p.x, p.z);
         if (Math.hypot(iceH(p.x + 1, p.z) - y, iceH(p.x, p.z + 1) - y) > 1.1 || y > 50) continue;
         const s = 0.8 + rnd() * 0.8;
-        pines.push({ x: p.x, y: y - 0.15, z: p.z, a: rnd() * 6, s });
-        if (d < 40 && !clearPortal(p)) solids.push({ x: p.x, z: p.z, r: 0.55 * s });
+        pines.push({ x:p.x,y:y-.15,z:p.z,a:rnd()*6,s,d });
       }
-      const shorePines=pines.filter(p=>!clearPortal(p));
-      for(const p of shorePines)alpine.pool(p.x,p.z,p.s*3.1,p.s*2.65);
-      instS(merge(pn),leafMat,shorePines,true,8,IX);
+      // Espaciar sin alterar la semilla de las rocas y los objetos del lago.
+      const shorePines=[];
+      for(const p of pines){
+        if(clearPortal(p)||shorePines.some(q=>(p.x-q.x)**2+(p.z-q.z)**2<(1.56*(p.s+q.s))**2))continue;
+        shorePines.push(p);
+        if(p.d<40)solids.push({x:p.x,z:p.z,r:.55*p.s});
+        alpine.pool(p.x,p.z,p.s*3.1,p.s*2.65);
+      }
+      const pineMat=sway(new T.MeshLambertMaterial({vertexColors:true,map:alpine.firTexture()}),'.012','leaf');
+      // Despejar la línea de visión sin ensanchar la colisión del tronco.
+      const swayFir=pineMat.onBeforeCompile;
+      pineMat.customProgramCacheKey=()=>'shoreFir';
+      pineMat.onBeforeCompile=shader=>{
+        swayFir(shader);
+        shader.uniforms.pineHero=alpine.feet;
+        shader.vertexShader='uniform vec3 pineHero;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+          #include <project_vertex>
+          #ifdef USE_INSTANCING
+            vec3 eyeLine=cameraPosition-pineHero-vec3(0.,1.2,0.);
+            float distanceSq=dot(eyeLine.xz,eyeLine.xz);
+            vec2 offset=ip.xz-pineHero.xz;
+            float part=dot(offset,eyeLine.xz)/max(distanceSq,.001);
+            float sizeFir=length(instanceMatrix[0].xyz);
+            float h=(pineHero.y+1.2+part*eyeLine.y-ip.y)/sizeFir;
+            float span=(1.93-.21*clamp(h,0.,7.))*sizeFir+.32;
+            if(distanceSq<441. && part>0. && part<1.32 && h<7.5 && h>-.6 &&
+              length(offset-part*eyeLine.xz)<span)gl_Position=vec4(2.,2.,2.,1.);
+          #endif`);
+      };
+      instS(alpine.shoreFir(),pineMat,shorePines,true,8,IX);
       for (let i = 0; i < 70; i++) {
         const p = onP(rnd() * TAU, 1 + rnd() * 34);
         if (Math.hypot(p.x - ENTRY.x, p.z - ENTRY.z) < 11 || Math.hypot(p.x - CABIN.x, p.z - CABIN.z) < 13) continue;
