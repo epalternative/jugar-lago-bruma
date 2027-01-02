@@ -57,6 +57,7 @@
       d: 'Pican menos veces, pero más grandes.',
     },
     fino:{n:'Anzuelo de competición',m:'anzuelo de competición',cost:340,v:1.45,big:0,hk:1.04,sl:1.35,d:'Picadas rápidas de cualquier talla. Vigila la tensión.'},
+    profundo:{n:'Anzuelo profundo',m:'anzuelo profundo',cost:350,v:1,big:1,hk:1,sl:2,d:'En aguas hondas de Nevada reduce la tensión un 20 %. También se encuentra en el Lucero.'},
     titan:{n:'Anzuelo de titanio',m:'anzuelo de titanio',cost:480,v:.85,big:1,hk:.88,sl:1.8,d:'Atrae peces grandes y reduce un 12 % el aumento de tensión.'},
     triple: {
       n: 'Anzuelo triple',
@@ -532,6 +533,8 @@
       cascada: 'bajo la cascada',
       rio: 'en el Río Bruma, al oeste',
       cueva: 'en la cueva detrás de la cascada',
+      deshielo:'al noroeste del lago helado',corriente:'en el extremo este del lago',grieta:'junto a la grieta al oeste del barco',
+      fosa:'en aguas profundas del centro',auroral:'bajo la aurora sin nevada',
       barco: 'junto al barco atrapado',
       playa: 'desde la playa',
       muelle: 'junto al muelle',
@@ -929,6 +932,7 @@
       return Math.abs(t) < 1.35 && Math.abs(u) < BRI.L ? 0.95 + 2.5 * Math.cos(((u / BRI.L) * Math.PI) / 2) : 0;
     };
   function height(x, z) {
+    if(z< -1145&&polar50.below(x,z))return -10.5;
     if(x>2700&&z<-650&&z>-1050&&luzAurora.inside(x,z))return luzAurora.height(x,z);
     if(Math.abs(x-1100)<140 && Math.abs(z)<250)return 1.5;
     if (z < -12000) return ferH(x, z);
@@ -4823,6 +4827,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       mst.position.copy(sh.position);
       mst.rotation.copy(sh.rotation);
       scene.add(mst);
+      mst.name='Velamen del Lucero';
       for (let i = -4; i <= 4; i++)
         solids.push({
           x: SHIP.x + Math.sin(0.75) * i * 2.2,
@@ -5150,7 +5155,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return !b || d < b.d ? { h, d } : b;
       }, null);
     function iceStep(dt) {
-      const on = area === 'hielo' && !aurora.inCave(),
+      const on = area === 'hielo' && !aurora.inCave() && !polar.here(),
         t = U.time.value;
       traces.step(on,dt,U.rain.value);
       if(on)traceSnow(hero,pl.x,pl.y,pl.z,pl.v>.38&&!seat&&!boatOn&&!nad.on,winter.data());
@@ -5174,7 +5179,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         fd < 10 ? clamp(adiff(Math.atan2(pl.x - FOX.x, pl.z - FOX.z), 0.9), -1, 1) : Math.sin(t * 0.7) * 0.3;
       for (const m of prints) if (m.visible && (m.material.opacity -= dt * (0.018 + 0.062 * U.rain.value)) <= 0) m.visible = false;
       const nearLake=(pl.x-IX)**2+pl.z**2<155**2;
-      for(const h of holes)h.g.visible=nearLake;
+      for(let i=holes.length-1;i>=0;i--){
+        const h=holes[i];h.g.visible=nearLake;
+        if(!h.own||F||drill||Math.hypot(pl.x-h.x,pl.z-h.z)<5)continue;
+        h.frost=(h.frost||0)+dt*(1+U.rain.value);
+        h.g.scale.setScalar(clamp((240-h.frost)/60));
+        if(h.frost>=240){scene.remove(h.g);holes.splice(i,1)}
+      }
       for (const m of iceShoal) {
         m.visible=nearLake;
         if(!nearLake)continue;
@@ -5198,7 +5209,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if (drill) {
         drill.t += dt;
-        const k = drill.t / 1.7;
+        const k = drill.t / (S.lucero50?.kit?1.06:1.7);
         auger.visible = true;
         auger.position.set(drill.x, 0.25 - k * 0.55, drill.z);
         auger.rotation.y = t * 11;
@@ -10882,7 +10893,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function marStep(dt) {
       const on = area === 'puerto',
         t = U.time.value;
-      if (nad.on && !on) {
+      if (nad.on && !on && !polar.here()) {
         nad.on = 0;
         hero.rotation.x = 0;
         $('aire').hidden = true;
@@ -10891,7 +10902,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const un = on && cam.position.y < -0.05 && mode !== 'title';
       sumK = un ? 1 : 0;
       techo.visible = un;
-      sky.visible = !un;
+      sky.visible = !un&&!polar.here();
       sea.visible = on && !un;
       scene.background = un ? scene.fog.color : null;
       if (un) {
@@ -10970,7 +10981,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         raya.scale.set(1, 1 + Math.sin(t * 2.2) * 0.9, 1);
       }
       const e = $('aire');
-      e.hidden = !(nad.on && (nad.ox < oxMax() - 0.2 || bajoN())) || mode === 'foto';
+      e.hidden = polar.here() || !(nad.on && (nad.ox < oxMax() - 0.2 || bajoN())) || mode === 'foto';
       if (!e.hidden) {
         e.firstElementChild.style.width = (nad.ox / oxMax()) * 100 + '%';
         e.className = nad.ox < 8 ? 'poco' : '';
@@ -21238,6 +21249,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(!mounted && (act===6 || (act<=1 && !action && !skating && u.sit)))sitPose(u,act===6,dt);
       else u.sit=0;
       pueblo.sip(u,g.position,t,act===6&&area==='hielo'&&!mounted);
+      polarGear(u.to,act===4&&polar50.below(g.position.x,g.position.z));
+      if(act===3&&area==='hielo'&&polar50.bench(g.position.x,g.position.z))polarSeat(u,g);
       p.action = action;
       if (!petId || !Object.hasOwn(PETS, petId)) return;
       if (!p.animal) {
@@ -21838,6 +21851,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if(island!==undefined&&!routes.owns(S,island)&&!routes.init(S).trial)
         $('goalHint').textContent='De visita · Tus capturas y premios se guardan.';
+      if(area==='hielo'&&polar.here())$('goalHint').textContent=S.lucero50?.clapper?'Vuelve al hielo y lleva el badajo a proa':'Gruta del Lucero · Cruza el arco hacia la luz dorada';
+      if(area==='hielo'&&polar.aboard()){
+        const q=polar.log();
+        $('goalHint').textContent=q.bell?'El Lucero · Campana restaurada':q.clapper?'Lleva el badajo a la proa':q.kit?'Baja y busca dos faroles al oeste del barco':q.log?'Abre el arcón junto al escritorio':'Busca la bitácora en el camarote';
+      }
       if(area==='hielo'&&aurora.inCave())$('goalHint').textContent=aurora.ridge.under()?'Paso de las Luciérnagas · Sigue los faroles':S.aurora40?.[3]?'Observatorio encendido · Mapa para salir':'Luz de Aurora · Pistas en el mapa';
       $('goalList').innerHTML =
         `<small>Álbum de peces · ${n} de ${FISH.length}</small>` +
@@ -21980,6 +21998,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           o = ['any'];
         if (d > -17) o.push('orilla');
         if (d < -26) o.push('hondo');
+        o.push(...polar50.waters(x,z,d));
+        if(phase().includes('noche')&&U.rain.value<.4)o.push('auroral');
         if (Math.hypot(x - SHIP.x, z - SHIP.z) < 21) o.push('barco');
         return o;
       }
@@ -22092,9 +22112,28 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const pueblo=makePueblo({T,lookout:aurora.ridge.lookout,self:()=>friends.self(),kit:aurora.kit,ground,pl,state:()=>S,save:()=>save(),roster:()=>friends.roster(),
       online:()=>!!sharedNow,send:m=>friends.pairSend({type:'journal',op:'pueblo',...m}),
       sit:q=>{pl.v=0;seat=q;if(q?.site===aurora.ridge.lookout){cy=Math.PI/2+.32;cp=.32;dragT=2}},toast,tone,still:()=>still});
+    const polar=polar50.create({T,scene,pl,P,mk,box,cyl,ball,fishMesh,fish:FISH,state:()=>S,addHole,save:()=>{save();goal()},say,tone,still:()=>still,iceD,
+      warp:(p,yaw,y=0)=>{
+        if(busy||area!=='hielo'||F||drill)return;
+        fade(()=>{
+          const dive=polar50.below(p.x,p.z);
+          if(dive||y>0){sayT=0;sayP=null;$('say').hidden=true}
+          Object.assign(pat,{on:0,x:0,z:0,jy:0});
+          Object.assign(nad,{on:+dive,y,cae:0,pi:0,sp:0,ph:0});
+          Object.assign(pl,p,{yaw:yaw+Math.PI,v:0,y});
+          hero.rotation.x=hero.rotation.z=0;
+          cy=yaw;cp=.18;dragT=2;aurora.track(null);
+          snap();pl.y=y;ctar.y=y+1.4;cpos.y=y+3;
+          if(pet)Object.assign(pet,{x:p.x+.8,z:p.z+.4,y:undefined,first:undefined});
+          goal()
+        })
+      }
+    });
     function context() {
       if(winter.active){[A,B]=winter.actions();return}
-      if(area==='hielo'&&free()&&!panelOn&&!task&&!drill&&!sailing&&!tut){
+      if(area==='hielo'&&free()&&!panelOn&&(!task||polar.here()||polar.aboard())&&!drill&&!sailing&&!tut){
+        const shipActions=polar.actions();
+        if(shipActions){[A,B]=shipActions;return}
         const find=forest.action();if(find){A=find;B=null;return}
         const walker=senda46.villagers.find(p=>p.g.visible&&Math.hypot(p.x-pl.x,p.z-pl.z)<2.54);
         if(walker&&!pueblo.indoors()){A={l:'Hablar con '+walker.n,f:()=>chat(walker)};B=null;return}
@@ -22352,7 +22391,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (area === 'pirata') return pirCtx();
       if (area === 'feria') return ferCtx();
       if (area === 'hielo') {
-        if (drill) return;
+        if (drill||polar.here()||polar.aboard()) return;
         if(wreckBell&&routes.owns(S,1)&&S.aug&&S.tes.campana&&!routes.owns(S,2)&&Math.hypot(pl.x-wreckBell.x,pl.z-wreckBell.z)<3.4){
           A={l:'Reparar el bote de Nilo',f:restoreSkiff};return;
         }
@@ -22374,6 +22413,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             l: 'Mantén para lanzar',
             h: 1,
             f: () => {
+              if(polar50.bench(pl.x,pl.z)&&Math.abs(n.h.z-polar50.camp.z)<.1){
+                const taken=friends.roster().some(p=>p.area==='hielo'&&p.act===3&&Math.hypot(p.x-n.h.x,p.z-n.h.z-2)<.85);
+                if(taken)return toast('Ya están pescando aquí. Prueba el otro asiento.');
+                pl.x=n.h.x;pl.z=n.h.z+2;pat.x=pat.z=pl.v=0
+              }
               pl.yaw = Math.atan2(n.h.x - pl.x, n.h.z - pl.z);
               F = { st: 'charge', p: 0, up: 1 };
             },
@@ -22909,6 +22953,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return L && { area: L.a, x: L.x, z: L.z };
     }
     function chartLabel(p) {
+      if(p.area==='hielo'&&polar50.below(p.x,p.z))return 'Gruta del Lucero';
       if(p.area==='hielo'&&nevada41.deep(p.x,p.z))return 'Paso de las Luciérnagas';
       if(p.area==='hielo'&&p.x>IX&&iceD(p.x,p.z)>30)return 'Montaña de Nevada';
       if(p.area==='hielo'&&luzAurora.inside(p.x,p.z))return 'Galería de la Aurora';
@@ -23312,6 +23357,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     function legendCue(spot){
       const ice=area==='hielo';
+      if(ice&&spot&&S.lucero50?.kit&&!tut){
+        const {x,z}=spot,zs=zones(x,z),time=phase();
+        const match=FISH.find(f=>f.w===1&&f.id.endsWith('50')&&zs.includes(f.z)&&(f.t==='any'||time.includes(f.t))&&(f.rod||0)<=activeRod());
+        if(!zs.includes('barco')||S.album.reina)return polar50.depth(iceD(x,z))+' m de fondo · '+(match?.n||'Banco común')
+      }
       if(tut||!(ice?S.aug&&!S.album.reina:area==='lago'&&S.step>=4&&!S.album.abuelo))return '';
       const name=ice?'Reina':'Abuelo';
       if(activeRod()<2)return name+' · Equipa caña de montaña o superior';
@@ -23337,6 +23387,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         (b ? BAITS[b].speed * (favB(F.fish.id, b) ? 1.25 : 0.9) : 0.6) /
         HOOKS[S.hook].v /
         (U.rain.value > 0.5 ? 1.25 : 1);
+      if(area==='hielo'&&activeRod()===4)F.t*=.8;
       if (area === 'hielo' && livingWorld.isSeason(3)) F.t *= .8;
       if (area === 'mar' && brv.banco) F.t *= 0.5;
       F.nib = F.t * 0.55;
@@ -23380,7 +23431,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             : H.big < 0
               ? Math.min(Math.random(), Math.random())
               : Math.random();
-      F.hk = H.hk;
+      F.hk = H.hk*(area==='hielo'&&S.hook==='profundo'&&iceD(F.x,F.z)<-26?.8:1);
       F.sl = H.sl;
       F.cm = Math.round(lerp(F.fish.cm[0], F.fish.cm[1], k * k * 0.75 + Math.random() * 0.25));
       F.st = 'reel';
@@ -23647,7 +23698,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           dig ||
           busy ||
           (G && G.t < 0),
-        onIce = area === 'hielo' && iceD(pl.x, pl.z) < 0;
+        onIce = area === 'hielo' && !polar.aboard() && iceD(pl.x, pl.z) < 0;
       let ix = 0,
         iy = 0;
       if (!lock) {
@@ -23709,7 +23760,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         pl.z = bt0.z;
         pl.v = 0;
         if (l > 0.1 && dragT <= 0) cy += adiff(bt0.yaw + Math.PI, cy) * (1 - Math.exp(-dt * 1.8));
-      } else if (nad.on) nada(dt, l, ix, iy);
+      } else if(area==='hielo'&&polar.here())polar.swim(dt,ix,iy,cy,nad);
+      else if (nad.on) nada(dt, l, ix, iy);
       else if (onIce) patina(dt, l, ix, iy);
       else {
         if (pat.on) {
@@ -23739,7 +23791,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             g0 = ground(pl.x, pl.z),
             hondo = !canStand(pl.x, pl.z),
             ok = (x, z) =>
-              (canStand(x, z) ||
+              polar.aboard()?polar.walk(x,z):(canStand(x, z) ||
                 (area === 'puerto' && !onDeck(pl.x, pl.z) && nadable(x, z)) ||
                 (hondo && height(x, z) >= height(pl.x, pl.z) - 0.0005)) &&
               !blocked(x, z) &&
@@ -23770,18 +23822,46 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
 
     let giro = 0,
       yawA = 0;
+    // Los dos perfiles dibujan el equipo a partir de la pose y la zona del buceador.
+    const divePacks=new WeakMap();
+    let diveModel;
+    function polarGear(to,under){
+      let m=divePacks.get(to);
+      if(under&&!m){
+        diveModel??=mk([-1,1].flatMap(k=>[
+          P(cyl(.12,.12,.5,12),'#1e7c84',k*.135,.34,-.38),
+          P(ball(.12,10),'#ffc850',k*.135,.59,-.38),
+          P(ball(.12,10),'#173c58',k*.135,.09,-.38),
+          P(cyl(.126,.126,.063,12),'#ffd364',k*.135,.25,-.38),
+          P(cyl(.126,.126,.055,12),'#e4ffff',k*.135,.47,-.38),
+          P(cyl(.048,.048,.11,8),'#193954',k*.135,.71,-.38)
+        ]),0);
+        m=diveModel.clone();to.add(m);divePacks.set(to,m)
+      }
+      if(m){
+        m.visible=under;
+        if(to.userData.packMesh)to.userData.packMesh.visible=!under
+      }
+    }
+    function polarSeat(rig,g){
+      rig.l1.rotation.x=rig.l2.rotation.x=-1.42;
+      rig.joints[0].value=rig.joints[1].value=1.43;
+      g.position.y=.11
+    }
     function pose(dt) {
       pose0(dt);
       vivo(dt);
       posePat(dt);
       poseNad(dt);
+      polarGear(localRig.to,!!nad.on&&polar.here());
       poseMar();
       posePir();
       poseFer();
       if (viaje) viajePose();
       if (mode === 'foto') photoPose();
+      if(F&&area==='hielo'&&polar50.bench(pl.x,pl.z))polarSeat(localRig,hero);
       picnic(aL,false);
-      if(area==='hielo'&&mode==='play'&&pueblo.indoors())rod.visible=false;
+      if(area==='hielo'&&mode==='play'&&(pueblo.indoors()||polar.aboard()))rod.visible=false;
       if (socialPose) {
         const p = socialPose;
         p.progress = p.partner ? clamp(((sharedNow?.()??0)-p.at)/(1000*p.duration)) : clamp((U.time.value - p.start) / p.duration);
@@ -23834,7 +23914,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           on = boatOn && !F;
         o.rotation.set(0, (on ? Math.cos(a) * 0.5 : 0.95) * -s * -1, s * (on ? -0.22 + Math.sin(a) * 0.17 : 0.02));
       });
-      pl.y = boatOn ? by - 0.02 : pl.y + (g - pl.y) * (1 - Math.exp(-dt * 16));
+      pl.y = polar.here()?nad.y:polar.aboard()?2.58:boatOn ? by - 0.02 : pl.y + (g - pl.y) * (1 - Math.exp(-dt * 16));
       hero.position.set(pl.x, pl.y + (boatOn ? -0.02 : 0), pl.z);
       let yaw = pl.yaw;
       if (!still && petGreeting() && !pet.g.userData.bird)
@@ -24220,7 +24300,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const g = height(o.x, o.z) + 0.45;
         if (bajoN()) o.y = Math.min(Math.max(o.y, g), -0.3);
         else o.y = Math.max(o.y, 0.75, g);
-        ctar.y += (ty - ctar.y) * k;
+        if(polar.here()){
+          ctar.y=nad.y+.06;
+          o.y=clamp(o.y+.84,-9.25,-1.42)
+        }else ctar.y += (ty - ctar.y) * k;
       } else if (cueK > 0.35) {
         const a = V(tx, ty, tz),
           b = o.clone();
@@ -24261,6 +24344,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         }
         o.copy(a).lerp(b, f >= 1 ? 1 : Math.max(0.1, f - 0.06));
       }
+      if(area==='hielo'&&polar.aboard()){
+        ctar.set(pl.x,3.65,pl.z);
+        const cabin=polar.inCabin(),r=cabin?2.95:4.8;
+        o.set(pl.x+Math.sin(y)*r,cabin?7.85:6.45,pl.z+Math.cos(y)*r);
+      }else if(area==='hielo'&&Math.hypot(pl.x-2990,pl.z+24)<15){
+        // Si la cámara apunta desde el casco, elevarla por encima de la borda.
+        if(Math.hypot(o.x-2990,o.z+24)<9){
+          o.set(pl.x+(pl.x-2990)*.68,4.7,pl.z+(pl.z+24)*.68)
+        }
+      }
       const sight=area==='hielo'&&mode==='play'&&!panelOn&&!viaje&&!F&&forest.focus();
       if(sight){
         const [x,h,z,dist,angle,bearing]=sight;
@@ -24273,7 +24366,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (area === 'feria') ferCam(o);
       cpos.lerp(o, area === 'feria' && fer.duro ? 1 : area === 'pirata' && pir.can ? 1 - Math.exp(-dt * 14) : k);
       cam.position.copy(cpos);
-      if (!sight && mode==='play' && !ward && !boatOn && !nad.on && !F && !obra && cueK<.1 &&
+      if (!sight && !polar.aboard() && mode==='play' && !ward && !boatOn && !nad.on && !F && !obra && cueK<.1 &&
           (area==='lago' || area==='puerto' || area==='hielo')) clearView(ctar,cam.position,dt);
       else viewScale = 1;
       cam.lookAt(ctar);
@@ -24291,7 +24384,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       viewScale = 1;
       ctar.set(pl.x, ground(pl.x, pl.z) + 1.65, pl.z);
       cpos.set(pl.x + Math.sin(cy) * 9, ground(pl.x, pl.z) + 4, pl.z + Math.cos(cy) * 9);
-      pl.y = ground(pl.x, pl.z);
+      pl.y = polar.aboard()?2.58:ground(pl.x, pl.z);
       hero.rotation.y = pl.yaw;
     }
 
@@ -24733,7 +24826,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
 
     function fishingGuide(){
       const added=FISH.filter(f=>f.bait),caught=added.filter(f=>S.album[f.id]).length;
-      return `<details id="fishGuide"><summary>Guía de las mareas · ${caught}/12</summary>
+      return `<details id="fishGuide"><summary>Guía de las mareas · ${caught}/${added.length}</summary>
         <p>Busca las especies nuevas con su cebo favorito. Las tres leyendas requieren la caña de montaña o una superior. La primera captura de cada leyenda nueva da 750 monedas y desbloquea un abrigo para comprar.</p>`+
         WN.map((zone,w)=>'<h3>'+zone+'</h3>'+added.filter(f=>f.w===w).map(f=>
           `<article>${fishSVG(f,true,"guide")}<div><b>${f.n}</b><small>${RAR[f.r]} · ${f.cm.join('–')} cm</small><small>${zn2(f)}, ${when(f)} · ${BAITS[f.bait].n}</small>${S.album[f.id]?'<strong>Récord · '+S.album[f.id].max+' cm</strong>':''}</div></article>`
@@ -24821,6 +24914,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     ICO.kril='<path fill="#db5441" d="M3 21Q20-3 36 13Q45 28 21 33L12 41l-2-12Q39 26 29 17Q24 13 3 21"/><path stroke="#ffd48b" stroke-width="3" fill="none" d="M29 10l-4 7m13 0-7 3m4 8-6-4"/><circle cx="15" cy="14" r="2" fill="#282039"/>';
     ICO.prisma='<path d="M23 3 37 19 23 37 9 19Z" fill="#169d99"/><path d="M23 3v34L9 19Z" fill="#904ab0"/><path d="M23 3 30 19H16Z" fill="#bffbf6"/><path stroke="#5a4454" stroke-width="3" fill="none" d="M23 35q0 12-9 4"/>';
     ICO.fino=hk(29,.95,2);
+    ICO.profundo=hk(32,1.12,4)+'<circle cx="32" cy="14" r="5" fill="#61cbc8"/>';
     ICO.titan=hk(32,1.17,5)+'<path d="M32 12v13" stroke="#66dcca" stroke-width="2"/>';
     ICO.almeja =
       '<path d="M23 9C9 12 6 26 12 34q11 6 22 0C40 26 37 12 23 9Z" fill="#f0c9a4"/><path d="M23 11v23M17 13l-4 20M29 13l4 20" stroke="#b9805a" stroke-width="2"/><path d="M12 34q11 6 22 0l-3 4H15Z" fill="#b9805a"/>';
@@ -24902,7 +24996,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       S.tips[f.id] = 1;
       tip = {
         id: f.id,
-        t: `${cap(f.n)}: sale ${f.rain ? (ice ? 'cuando nieva' : 'cuando llueve') : f.t === 'any' ? 'a cualquier hora' : TN[f.t]}${f.td ? ' y ' + TD[f.td] : ''}, en ${{ any: 'cualquier parte', orilla: 'la orilla', hondo: 'aguas hondas', isla: 'las aguas cerca de las islas', cascada: 'el agua bajo la cascada', calma: 'mar en calma', tormenta: 'plena tormenta', laguna: 'la laguna del puente', bahia: 'la bahía', rio: 'el Río Bruma, al oeste del lago', cueva: 'la cueva detrás de la cascada', barco: 'el hielo junto al barco', playa: 'la playa', muelle: 'el agua del muelle', mar: 'alta mar, pasando las boyas' }[f.z]}. Usa ${BAITS[FAV[f.id]].m}${h === 'normal' ? '' : ` y ${HOOKS[h].m}`}.`,
+        t: `${cap(f.n)}: sale ${f.rain ? (ice ? 'cuando nieva' : 'cuando llueve') : f.t === 'any' ? 'a cualquier hora' : TN[f.t]}${f.td ? ' y ' + TD[f.td] : ''}, en ${{ any: 'cualquier parte', orilla: 'la orilla', hondo: 'aguas hondas', isla: 'las aguas cerca de las islas', cascada: 'el agua bajo la cascada', calma: 'mar en calma', tormenta: 'plena tormenta', laguna: 'la laguna del puente', bahia: 'la bahía', rio: 'el Río Bruma, al oeste del lago', cueva: 'la cueva detrás de la cascada', deshielo:'el noroeste del lago helado',corriente:'el este del lago',grieta:'la grieta al oeste del barco',fosa:'el centro del lago',auroral:'el lago sin nevada',barco: 'el hielo junto al barco', playa: 'la playa', muelle: 'el agua del muelle', mar: 'alta mar, pasando las boyas' }[f.z]}. Usa ${BAITS[FAV[f.id]].m}${h === 'normal' ? '' : ` y ${HOOKS[h].m}`}.`,
       };
     }
     const tipBox = () =>
@@ -25635,7 +25729,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           const reduction=Math.round(100*(1-r.k*(upgraded(0)?.9:1)));
           return {key:i,name:r.n,icon,short:['Bambú','Fresno','Montaña','Coral','Aurora','Ecos'][i],
             on:activeRod()===i,ok:ownsRod(i),lock:'Tienda · '+r.cost+' monedas',
-            detail:(area==='hielo'?'Pesca en agujeros':('Lance hasta '+(4+r.range)+' m'))+' · Recoge '+num(r.reel*(upgraded(1)?1.12:1))+' m/s · '+(reduction?'La tensión sube un '+reduction+' % menos que con bambú básico.':'Tensión normal.')};
+            detail:(area==='hielo'?(i===4?'Polar · Espera un 20 % menor':'Pesca en agujeros'):('Lance hasta '+(4+r.range)+' m'))+' · Recoge '+num(r.reel*(upgraded(1)?1.12:1))+' m/s · '+(reduction?'La tensión sube un '+reduction+' % menos que con bambú básico.':'Tensión normal.')};
         });
         return Object.entries(tab===1?HOOKS:BAITS).map(([key,q])=>{
           const n=S.bait[key]||0;
@@ -26639,6 +26733,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       ambient(dt);
       drawNet();
       camera(dt);
+      polar.step(area==='hielo',U.time.value);
+      if(area==='hielo'&&(polar.here()||polar.aboard())&&pet)pet.g.visible=false;
       U.feet.value.set(pl.x,pl.z);
       scenery.step({sharedTime:sharedNow?.()/1000,area,pl,time:U.time.value,dt,night:skyU.night.value,rain:U.rain.value,
         quality:lvl,house:casaG,mode,hero,boat:boatOn,swimming:nad.on||!!seat,rarity:reaction.rarity,tide,storm:brv.tor});
@@ -26932,7 +27028,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       frame(n);
     });
     window.lago = {
-      friends: friends.count,
+      polar, friends: friends.count,
       passenger:()=>passage?.seat, weather:()=>wx, visiting, neighborHouses, vago, caba, cabs,
       hero,
       cam3: cam,

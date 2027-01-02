@@ -288,7 +288,9 @@ globalThis.nevada41=(()=>{
       const original={
         neighbors:[['Nilo','En la cabaña de la orilla oeste te espera Nilo con el barreno. La campana del barco te ayudará a llegar a Puerto Marea.','fox'],
           ['Ingrid','En la llegada, junto al hielo, te espera una carrera de once aros.','ingrid']],
-        events:[['La Reina del hielo','De noche, abre un agujero a menos de 21 m del barco atrapado y usa una caña de montaña o superior.','wreck'],
+        events:[['El Lucero','Sube por la escala del lado noreste del barco. Lee el diario de popa y abre el arcón. Al oeste, dos faroles marcan la grieta. Busca el badajo bajo el hielo y regresa a proa.','wreck'],
+          ['Pesca al abrigo','Bajo el toldo naranja hay dos asientos. Detente junto a un taburete y lanza. Al este pasa el salmón. Busca truchas al noroeste, el pez linterna en la grieta y el esturión junto al casco de día.','camp'],
+          ['La Reina del hielo','De noche, abre un agujero a menos de 21 m del barco atrapado y usa una caña de montaña o superior.','wreck'],
           ['Luz de Aurora','Encuentra dos reflejos y enciende el observatorio. Las luces se avivan al caer la noche.','door']],
         routes:[['Deportes de invierno','Ve a la estación al este del lago. Sube en teleférico para elegir esquí, tabla o trineo. Reúnanse junto al mirador para competir o compartir trineo. Verde para practicar, azul para cruzar la galería y roja para saltar entre túneles.','base'],['Cumbre de Nevada','Cruza el lago al este. Desde el arco de madera, las banderas azules te llevan al mirador. También puedes subir por las verdes o las rojas.','peak'],
           ['Galería de la Aurora','Busca el arco de la orilla del prisma azul. La laguna separa el jardín de la cascada.','door'],
@@ -298,7 +300,7 @@ globalThis.nevada41=(()=>{
       };
       return [...(data[id]||[]),...original[id]].map(([title,text,track])=>({html:'<small>Isla Nevada</small><h3>'+title+'</h3><p>'+text+'</p>',label:'Marcar camino',track}));
     }
-    const targets={...senda46.targets,...plaza43.targets,home,base,peak,lookout,fox,door,pass:door,ingrid:{x:ENTRY.x-5.5,z:ENTRY.z-7},wreck:{x:2990,z:-24}};
+    const targets={...senda46.targets,...plaza43.targets,home,base,peak,lookout,fox,door,camp:{x:3014,z:-17},pass:door,ingrid:{x:ENTRY.x-5.5,z:ENTRY.z-7},wreck:{x:2996.49,z:-27.31}};
     function mark(id){
       if(senda46.targets[id]){
         if(pl.z>plaza43.Z+32)return plaza43.targets.town;
