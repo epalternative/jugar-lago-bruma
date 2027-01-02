@@ -929,6 +929,7 @@
       return Math.abs(t) < 1.35 && Math.abs(u) < BRI.L ? 0.95 + 2.5 * Math.cos(((u / BRI.L) * Math.PI) / 2) : 0;
     };
   function height(x, z) {
+    if(x>2700&&z<-650&&z>-1050&&luzAurora.inside(x,z))return luzAurora.height(x,z);
     if(Math.abs(x-1100)<140 && Math.abs(z)<250)return 1.5;
     if (z < -12000) return ferH(x, z);
     if (z < -7000) return pirH(x, z);
@@ -4643,6 +4644,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           P(cone(q * 0.74, h * 0.72, 9), '#f3f9ff', 0, y + h * 0.17, 0, 0, a + 0.3),
         );
       });
+      const portal=onP(-1.7,17);
+      const clearPortal=p=>Math.abs(p.x-portal.x)<8&&p.z>portal.z-6&&p.z<portal.z+19;
       const pines = [],
         rocks = [];
       for (let i = 0; i < 2600 && pines.length < 300; i++) {
@@ -4659,15 +4662,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         if (Math.hypot(iceH(p.x + 1, p.z) - y, iceH(p.x, p.z + 1) - y) > 1.1 || y > 50) continue;
         const s = 0.8 + rnd() * 0.8;
         pines.push({ x: p.x, y: y - 0.15, z: p.z, a: rnd() * 6, s });
-        if (d < 40) solids.push({ x: p.x, z: p.z, r: 0.55 * s });
+        if (d < 40 && !clearPortal(p)) solids.push({ x: p.x, z: p.z, r: 0.55 * s });
       }
-      instS(merge(pn), leafMat, pines, true, 8, IX);
+      instS(merge(pn), leafMat, pines.filter(p=>!clearPortal(p)), true, 8, IX);
       for (let i = 0; i < 70; i++) {
         const p = onP(rnd() * TAU, 1 + rnd() * 34);
         if (Math.hypot(p.x - ENTRY.x, p.z - ENTRY.z) < 11 || Math.hypot(p.x - CABIN.x, p.z - CABIN.z) < 13) continue;
         const s = 0.4 + rnd() * rnd() * 2;
         rocks.push({ x: p.x, y: iceH(p.x, p.z) + s * 0.1, z: p.z, a: rnd() * 6, s });
-        if (s > 0.6) solids.push({ x: p.x, z: p.z, r: s * 0.8 });
+        if (s > 0.6 && !clearPortal(p)) solids.push({ x: p.x, z: p.z, r: s * 0.8 });
       }
       const ro = new T.IcosahedronGeometry(1, 1);
       instS(
@@ -4676,7 +4679,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           P(ro, '#f3f9ff', 0, 0.3, 0, 0, 0.4, 0, 0.82, 0.52, 0.76),
         ]),
         toon,
-        rocks,
+        rocks.filter(p=>!clearPortal(p)),
         true,
         6,
         IX,
@@ -5072,7 +5075,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return !b || d < b.d ? { h, d } : b;
       }, null);
     function iceStep(dt) {
-      const on = area === 'hielo',
+      const on = area === 'hielo' && !aurora.inCave(),
         t = U.time.value;
       blob.visible = on && iceD(pl.x, pl.z) < 0;
       blob.position.set(pl.x, 0.022, pl.z);
@@ -8867,6 +8870,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         ['lago', EVP.x, EVP.z, 5.5],
         ['lago', JF.x, JF.z, 6.8],
         ['hielo', ENTRY.x, ENTRY.z - 4, 8],
+        ['hielo',onP(-1.7,17).x,onP(-1.7,17).z,11],
         ['puerto', PARR.x, PARR.z, 7],
         ['puerto', PX - 20.5, 14, 5],
       ])
@@ -8874,6 +8878,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return '';
     }
     function startObra() {
+      if(aurora.inCave())return toast('Vuelve a la orilla para construir.');
       if (visiting()) return toast('Sal de la visita antes de construir');
       if(islandVisit===hereK()||!routes.owns(S,hereK())&&!routes.init(S).trial)return toast('Descubre esta ruta por tu cuenta antes de construir.');
       const go = () => {
@@ -21454,7 +21459,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         .multiplyScalar(am * lerp(1, 0.62, night));
       skyU.rainbow.value = wx === 'lluvia' || area === 'casa' ? 0 : Math.min(1, U.rain.value*3)*(1-night);
       const ih = area === 'hielo';
-      skyU.aur.value = night * clamp(1.25 - wc * 0.95) * (ih ? 1 : S.album.reina ? 0.55 : 0);
+      skyU.aur.value = night * clamp(1.25 - wc * 0.95) * (ih ? (S.aurora40?.[3]?1.35:1) : S.album.reina ? 0.55 : 0);
       if (ih) {
         const cold = C('#d5e6f5').multiplyScalar(lerp(1, 0.2, night));
         skyU.hor.value.lerp(cold, 0.42);
@@ -21717,6 +21722,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       if(island!==undefined&&!routes.owns(S,island)&&!routes.init(S).trial)
         $('goalHint').textContent='De visita · Tus capturas y premios se guardan.';
+      if(area==='hielo'&&aurora.inCave())$('goalHint').textContent=S.aurora40?.[3]?'Observatorio encendido · Mapa para salir':'Luz de Aurora · Pistas en el mapa';
       $('goalList').innerHTML =
         `<small>Álbum de peces · ${n} de ${FISH.length}</small>` +
         (ev && area === 'lago' && S.gift !== dstr() ? `<small>${EV[ev].n}: ${EV[ev].g}, en la plaza</small>` : '') +
@@ -21791,7 +21797,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const u = x - PX;
         return onDeck(x, z) || (u > -66 && u < 54 && z < 37.5 && height(x, z) > -0.38);
       }
-      if (x > 1500) return iceD(x, z) < 30;
+      if (x > 1500) return luzAurora.inside(x,z)?luzAurora.walk(x,z):iceD(x, z) < 30;
       if (onDeck(x, z)) return true;
       const y = height(x, z);
       return (y > -0.38 && ((y < 20 && landD(x, z) < 96) || (y < 16 && rioQ(x, z) < 34))) || puente(x, z) > 0;
@@ -21942,7 +21948,23 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     let A = null,
       B = null;
+    const aurora=luzAurora.create({T,scene,pl,solids,blocked,state:()=>S,onP,iceH,ENTRY,save:()=>{save();goal()},tone,say,cam,brush,still:()=>still,
+      warp:(p,yaw)=>{
+        if(busy||area!=='hielo'||G||F||drill||obra)return;
+        fade(()=>{
+          Object.assign(pl,p,{yaw:yaw+Math.PI,v:0});
+          cy=yaw;cp=.17;tip=null;
+          if(pet)Object.assign(pet,{x:p.x+.8,z:p.z+.4,y:undefined,first:undefined});
+          snap();goal();
+          if(aurora.inCave()&&!S.aurora40?.[3])say('Galería de la Aurora','El jardín guarda la luz y la cascada, la voz. Recupera ambos reflejos para el observatorio al otro lado del puente.',8);
+        });
+      }
+    });
     function context() {
+      if(area==='hielo'&&free()&&!panelOn&&!task&&!drill&&!sailing&&!tut){
+        const option=aurora.action();
+        if(option||aurora.inCave()){A=option||null;B=null;return}
+      }
       if(cabin.active){[A,B]=cabin.actions();return}
       if(mine.active){[A,B]=mine.actions();return}
       if(area==='lago'&&free()&&!panelOn&&!tut&&!task&&!passage&&!sailing){
@@ -22746,6 +22768,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       return L && { area: L.a, x: L.x, z: L.z };
     }
     function chartLabel(p) {
+      if(p.area==='hielo'&&luzAurora.inside(p.x,p.z))return 'Galería de la Aurora';
       if (p.act === 5) return 'Llegando…';
       const name = ISLAS.find(I => I.a === chartPosition(p)?.area)?.n;
       return p.area === 'casa' ? 'En casa' + (name ? ' · ' + name : '') : name || 'En camino';
@@ -22840,9 +22863,11 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       friendGuide.hidden = !p || panelOn || mode !== 'play' || !!G || !!F || busy || !!tut;
       if (!p) { following = ''; return; }
       if (friendGuide.hidden) return;
-      const here = samePlace(p), dx = p.x - pl.x, dz = p.z - pl.z;
+      const across=area==='hielo'&&p.area===area&&aurora.inCave()!==luzAurora.inside(p.x,p.z);
+      const dest=across?aurora.coords(aurora.inCave()?0:-1):p;
+      const here = samePlace(p), dx = dest.x - pl.x, dz = dest.z - pl.z;
       const distance = Math.round(Math.hypot(dx, dz));
-      const label = p.name + ' · ' + (here ? distance + ' m' : chartLabel(p));
+      const label = p.name + (across?' · Galería · ':' · ') + (here ? distance + ' m' : chartLabel(p));
       if (friendGuide.children[1].textContent !== label) friendGuide.children[1].textContent = label;
       const arrow = friendGuide.firstChild;
       arrow.hidden = !here || distance < 2;
@@ -22885,7 +22910,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           ${me?'<strong>Estás aquí</strong>':`<button data-go="${I.k}" aria-label="Viajar a ${I.n}">Viajar</button>`}</article>`;
       };
       open(
-        hd2('Mapa', 'map') +voyageHeader()+
+        hd2('Mapa', 'map') +(area==='hielo'?aurora.panel():'')+voyageHeader()+
         (area==='lago'?'<button id="findCabin" data-lake="cabin"><b>Cabaña guía</b><small>Marcar el camino · Vecinos, fiestas y rutas</small></button><details id="lakeShortcuts"><summary>Consultar desde aquí</summary><div class="lakeDoors"><button id="lakeMap" data-lake="open">Oficios del Lago</button><button data-route="diary">La carta del farero</button></div>':'') +
         '<button id="wildMap" data-wild="open">Mundo vivo · '+livingWorld.season()+' · Ver encargos y fiestas</button>' +(area==='lago'?'</details>':'') +
           '<section id="chartList" aria-label="Amigos en el mapa" hidden></section>' +
@@ -23870,7 +23895,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const t = U.time.value;
       if (mode !== 'foto' || !phV) {
         const wide = !still && mode==='play' && !ward && !panelOn && !F;
-        const fov = (innerWidth < innerHeight ? 64 : 52) +
+        const fov = (innerWidth < innerHeight ? 64 : 52) + (area==='hielo'&&aurora.inCave()?9:0) +
           (wide ? (boatOn ? 5 : brv.tim ? 6 : clamp((pl.v-4)/5)*3.5) : 0);
         if (Math.abs(cam.fov-fov)>.04) {
           cam.fov=lerp(cam.fov,fov,1-Math.exp(-dt*4));
@@ -24935,6 +24960,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go],[data-route]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if(d.aurora!==undefined&&area==='hielo'){close();return aurora.select(d.aurora)}
       if(d.voyage==='toggle'){
         const r=routes.init(S);
         if(!r.trial&&!confirm('¿Abrir todas las islas para pruebas? Tus rutas y premios se conservarán.'))return;
@@ -26434,6 +26460,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       village.step(area==='lago'&&mode!=='title'&&!cabin.active&&!mine.active);
       lakeSites.step(area==='lago'&&mode!=='title',U.time.value);
       lakeWork.step($('journeyGuide').hidden&&area==='lago'&&mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!passage&&!boatOn&&!seat&&!sailing&&$('wildGuide').hidden&&friendGuide.hidden,panelOn&&view==='lake',U.time.value);
+      aurora.step(area==='hielo',U.time.value,mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!drill&&!obra&&$('say').hidden&&friendGuide.hidden&&$('wildGuide').hidden);
       if (mode !== 'title' && mode !== 'foto' && mode !== 'edit') hud(dt);
       music(dt);
     }
@@ -26867,6 +26894,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       ROPA,
       area: () => area,
       travel,
+      aurora,
       IX,
       iceD,
       ENTRY,

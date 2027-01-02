@@ -2677,3 +2677,12 @@ body #hud #menu.open{
 #sheet .portCard .voyageHint {font-weight:700;color:#7f431e}
 #sheet .portCard[data-access=guest] .voyageHint {color:#14514e}
 @media(max-width:520px){#map .voyageTag{font-size:25px}#voyageMode div{flex-basis:100%}#sheet #voyageMode button{width:100%}}
+
+#auroraCard{display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:#f0ffff;padding:13px;border:2px solid #efc27c;border-radius:16px;margin-bottom:12px;background:radial-gradient(ellipse at 95% 0,#368e99,transparent 65%),linear-gradient(135deg,#183d60,#392f68)}
+#auroraCard b{font:700 22px Almendra,Georgia,serif}
+#auroraCard small{color:#cef6ff;flex-basis:100%;font-size:15px}
+#sheet #auroraCard button{font-size:15px;background:#ffdb90;color:#18324b;min-height:42px;padding:5px 12px}
+#hud #auroraGuide:not([hidden]){position:absolute;bottom:124px;left:50%;transform:translateX(-50%);color:#e9fcff;background:#183859eb;padding:10px 14px;display:flex;align-items:center;gap:9px;box-shadow:var(--trim);font-size:15px;width:max-content;max-width:80vw}
+#auroraGuide i{flex:none;width:15px;height:20px;background:#80ffe5;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
+@media(pointer:coarse){#hud #auroraGuide:not([hidden]){bottom:204px}}
+@media(max-height:519px){#hud #auroraGuide:not([hidden]){bottom:88px;font-size:13px}}
