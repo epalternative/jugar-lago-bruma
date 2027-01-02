@@ -450,7 +450,7 @@ globalThis.luzAurora=(()=>{
       }
       const dx=p.x-pl.x,dz=p.z-pl.z,m=cam.matrixWorld.elements;
       if(sign.hidden)sign.hidden=false;
-      const label=(marked?({home:'Casa guía',peak:'Cumbre',pass:inCave()?'Paso oculto':'Galería',door:'Galería',fox:'Nilo',wreck:'Barco',ingrid:'Ingrid'})[target]:target===-1?'Galería':sites[target][2])+' · '+lakeDistance(state(),d);
+      const label=(marked?({home:'Casa guía',base:'Teleférico',peak:'Cumbre',pass:inCave()?'Paso oculto':'Galería',door:'Galería',fox:'Nilo',wreck:'Barco',ingrid:'Ingrid'})[target]:target===-1?'Galería':sites[target][2])+' · '+lakeDistance(state(),d);
       if(sign.lastChild.textContent!==label)sign.lastChild.textContent=label;
       sign.firstChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
     }

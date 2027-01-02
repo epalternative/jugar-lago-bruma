@@ -1,9 +1,9 @@
 // No almacenar enlaces privados de sala, datos de voz ni respuestas de otros sitios.
-const cacheName='lago-bruma-app-41';
+const cacheName='lago-bruma-app-42';
 const files=['./','./privacidad.html','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
-  './style.css?v=aurora40','./crest.svg','./vendor/three.min.js','./village.js?v=barrio38','./worlds.js?v=barrio38','./persistence.js?v=mundos37',
+  './style.css?v=nieve42','./crest.svg','./vendor/three.min.js','./village.js?v=barrio38','./worlds.js?v=barrio38','./persistence.js?v=mundos37',
   './cloud.js?v=mundos37','./app.js?v=mundos37','./scenery.js?v=glaciar41','./voice.js?v=mareas23','./micro.js?v=app9','./crew.js?v=rueda17',
-  './islands.js?v=bruma34','./online.js?v=invitar20','./journal.js?v=mundos37','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=rutas39','./pack.js?v=mochila7','./wheel.js?v=pesca36','./echo.js?v=mareas23','./species.js?v=pesca26','./living.js?v=hogar27','./world.js?v=pesca36','./guide-cabin.js?v=glaciar41','./lake-sites.js?v=pesca36','./lake-work.js?v=barrio38','./lake-journey.js?v=rutas39','./lake-mine.js?v=bruma34','./routes.js?v=rutas39','./nevada.js?v=glaciar41','./aurora.js?v=glaciar41','./game.js?v=glaciar41'];
+  './islands.js?v=bruma34','./online.js?v=invitar20','./journal.js?v=mundos37','./preferences.js?v=mareas23','./lanterns.js?v=mareas23','./bonds.js?v=amistad25','./friends.js?v=nieve42','./pack.js?v=mochila7','./wheel.js?v=pesca36','./echo.js?v=mareas23','./species.js?v=pesca26','./living.js?v=hogar27','./world.js?v=pesca36','./guide-cabin.js?v=glaciar41','./lake-sites.js?v=pesca36','./lake-work.js?v=barrio38','./lake-journey.js?v=rutas39','./lake-mine.js?v=bruma34','./routes.js?v=rutas39','./nevada.js?v=nieve42','./aurora.js?v=nieve42','./winter.js?v=nieve42','./game.js?v=nieve42'];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 const build=cacheName.split('-').pop();
 self.addEventListener('install',event=>{

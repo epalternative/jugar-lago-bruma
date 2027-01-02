@@ -808,6 +808,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     string.geometry.dispose();
     p.label.remove();
     const geometries = new Set();
+    world.winter.remove(p.g);
     p.g.traverse(o => { if(o.geometry) geometries.add(o.geometry); });
     geometries.forEach(g => g.dispose());
     world.clearFriend(id);
@@ -817,7 +818,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const c=clothes[k];
     return c.o[Object.hasOwn(c.o,v) ? v : c.base];
   };
-  function receive(id,data,inside,house,{lot,cast,social,ride,appearance,vessel,pass,pole,guide}) {
+  function receive(id,data,inside,house,{lot,cast,social,ride,appearance,vessel,pass,pole,guide,snow}) {
     let p=peers.get(id);
     const [a,x,y,z,r,,name,who,coat,pant,hat,scarf]=data;
     const look=data.slice(7).join('/');
@@ -851,7 +852,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     }
     p.inside=inside; p.house=house;
     if(!p.data)crew.dirty();
-    Object.assign(p,{id,data,lot,cast,social,appearance,vessel,pass,pole,guide});
+    Object.assign(p,{id,data,lot,cast,social,appearance,vessel,pass,pole,guide,snow});
     rider(p,ride);
     if(landChanged)lots();
     if(changed) refresh();
@@ -1066,7 +1067,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       post({type:'clock'});
     }
     if(active && match.start<=now+offset)post({type:'input',key:active,...arenaInput()});
-    const text=JSON.stringify({type:'move',data,guide:world.canGuide(),pole:world.poleState(),appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,wing:world.wing(),house:hasHome()});
+    const text=JSON.stringify({type:'move',data,snow:world.winter.data(),guide:world.canGuide(),pole:world.poleState(),appearance:world.lookState(),vessel:world.vessel(),pilot:world.pilot(),up:handsUp(),lot:myLot(),cast:fishing(),inside:data[0]==='casa'?visiting():null,wing:world.wing(),house:hasHome()});
     if(text!==last || now-sent>20000) {
       socket.send(text);
       last=text; sent=now;
@@ -1136,6 +1137,8 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
         l1.rotation.z=l2.rotation.z=a1.rotation.z=a2.rotation.z=0;
       }
       gear(p,id,dt);
+      world.winter.decorate(g,g.userData,p.snow,dt);
+      if(p.snow?.phase==='go')p.tools.pole.visible=false;
       p.wasRiding=area==='feria' && p.ride && now()<p.ride.until && seatPeer(g,p.ride);
       point.copy(g.position); point.y+=2.9;
       if(mode==='foto' || dialog.open || point.distanceToSquared(cam.position)>70*70)continue;
@@ -1155,7 +1158,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
       return null;
     },sharePhoto:journal.share,action:arenaAction,quitArena,openPairs,pairSend:post,
     locationId,refuge:msg=>post({type:'refuge',...msg}),
-    now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,guide:p.guide===true,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
+    now,self:()=>me,roster:()=>[...peers].map(([id,p])=>({id,snow:p.snow,yaw:p.data[4],guide:p.guide===true,name:p.data[6],area:p.data[0],x:p.data[1],y:p.data[2],z:p.data[3],inside:p.inside,act:p.data[5]})),
     follow(dt){if(world.pilot())world.followPilot(peers.get(world.pilot())?.vessel,dt)},
     pulse:type=>post({type}),
     net:key=>post(key?{type:'haulNet',key}:{type:'castNet'}),

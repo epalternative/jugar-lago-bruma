@@ -21958,8 +21958,16 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         });
       }
     });
+    const winter=makeWinter({T,scene,cam,hero,rig:localRig,rod,pl,keys,stick,onP,ground,ridge:aurora.ridge,
+      state:()=>S,save:()=>{save();goal()},toast,sound:tone,now:()=>sharedNow?.()??Date.now(),
+      peers:()=>friends.roster(),self:()=>friends.self(),still:()=>still,close,
+      snap:()=>{cy=pl.yaw+Math.PI;snap()},open:html=>{view='winter';open(hd2('Estación de Nevada','map')+html)}
+    });
     function context() {
+      if(winter.active){[A,B]=winter.actions();return}
       if(area==='hielo'&&free()&&!panelOn&&!task&&!drill&&!sailing&&!tut){
+        const sport=winter.actions();
+        if(sport){A=sport[0]||aurora.action();B=sport[1];return}
         const option=aurora.action();
         if(option||aurora.inCave()){A=option||null;B=null;return}
       }
@@ -22446,6 +22454,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Viajes: 0 lago, 1 hielo, 2 puerto, 3 casa, 4 puerta de la cabaña, 5 salir de la casa */
     let lakeB = null;
     function leaveArea() {
+      winter.stop();
       if(passage)leavePassenger(true);
       visit = null;wing='';waitingRefuge=null;
       seat=null;
@@ -23491,6 +23500,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     /* Movimiento */
     let runT = 0;
     function move(dt) {
+      if(winter.active)return winter.step(dt);
       if(campaign.riding())return;
       if(passage)return;
       const lock =
@@ -23889,6 +23899,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
     }
     function camera(dt) {
+      if(winter.camera(dt))return;
       dragT -= dt;
       if (centerTime > 0) {
         if ((canGesture() || (boatOn && free())) && !panelOn) {
@@ -24966,6 +24977,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       const b = e.target.closest('button,[data-go],[data-route]');
       if (!b || sailing) return;
       const d = b.dataset;
+      if(d.snow!==undefined&&view==='winter'&&area==='hielo')return winter.choose(d.snow);
       if(d.aurora!==undefined&&area==='hielo'){close();return aurora.select(d.aurora)}
       if(d.voyage==='toggle'){
         const r=routes.init(S);
@@ -25385,7 +25397,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     $('panel').addEventListener('pointerdown', (e) => {
       if (e.target.id === 'panel' && !sailing) close();
     });
-    const free = () => !cabin.active && !mine.active && !campaign.active() && !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
+    const free = () => !winter.active && !cabin.active && !mine.active && !campaign.active() && !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
     $('bAlbum').onclick = () => free() && album();
     $('bHelp').onclick = () => free() && help();
     $('bApp').onclick = app.show;
@@ -25502,6 +25514,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return;
       }
       if (mode === 'title') return;
+      if(winter.active&&k==='escape')return winter.cancel();
       if(k==='escape'&&$('menu').classList.contains('open'))return $('bMenu').click();
       if(cabin.active||mine.active){
         if(k==='escape'||k==='f')return cabin.active?cabin.cancel():mine.exit();
@@ -26192,6 +26205,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       track:k=>{clearRoutes();lakeWork.action('track-'+k)}
     });
     const crewWorld={
+      winter,
       canGuide:()=>area!=='casa'&&routes.owns(S,hereK()),
       isGuestTrip:a=>ISLAS.some(I=>I.a===a&&!routes.owns(S,I.k)),
       village,findDistrict(){
@@ -26450,6 +26464,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         deckSpot(hero,passage.seat,bt0.x,boat.position.y,bt0.z,bt0.yaw);
         rod.visible=false;
       }
+      winter.update(area==='hielo'&&!aurora.inCave());
+      if(winter.active)winter.pose();
       ambient(dt);
       drawNet();
       camera(dt);
@@ -26467,7 +26483,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       village.step(area==='lago'&&mode!=='title'&&!cabin.active&&!mine.active);
       lakeSites.step(area==='lago'&&mode!=='title',U.time.value);
       lakeWork.step($('journeyGuide').hidden&&area==='lago'&&mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!viaje&&!task&&!obra&&!dig&&!passage&&!boatOn&&!seat&&!sailing&&$('wildGuide').hidden&&friendGuide.hidden,panelOn&&view==='lake',U.time.value);
-      aurora.step(area==='hielo',U.time.value,mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!drill&&!obra&&$('say').hidden&&friendGuide.hidden&&$('wildGuide').hidden);
+      aurora.step(area==='hielo',U.time.value,!winter.active&&mode==='play'&&!panelOn&&!busy&&!tut&&!G&&!F&&!drill&&!obra&&$('say').hidden&&friendGuide.hidden&&$('wildGuide').hidden);
       if (mode !== 'title' && mode !== 'foto' && mode !== 'edit') hud(dt);
       music(dt);
     }
@@ -26901,7 +26917,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       ROPA,
       area: () => area,
       travel,
-      aurora,
+      aurora,winter,
       IX,
       iceD,
       ENTRY,

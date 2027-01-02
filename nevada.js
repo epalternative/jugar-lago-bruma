@@ -268,7 +268,7 @@ globalThis.nevada41=(()=>{
           ['Ingrid','En la llegada, junto al hielo, te espera una carrera de once aros.','ingrid']],
         events:[['La Reina del hielo','De noche, abre un agujero a menos de 21 m del barco atrapado y usa una caña de montaña o superior.','wreck'],
           ['Luz de Aurora','Encuentra dos reflejos y enciende el observatorio. Las luces se avivan al caer la noche.','door']],
-        routes:[['Cumbre de Nevada','Cruza el lago al este. Desde el arco de madera, las banderas azules te llevan al mirador. También puedes subir por las verdes o las rojas.','peak'],
+        routes:[['Deportes de invierno','Ve a la estación al este del lago. Sube en teleférico para elegir esquí, tabla o trineo. Para competir, reúnanse bajo el arco de la cumbre.','base'],['Cumbre de Nevada','Cruza el lago al este. Desde el arco de madera, las banderas azules te llevan al mirador. También puedes subir por las verdes o las rojas.','peak'],
           ['Galería de la Aurora','Busca el arco de la orilla del prisma azul. La laguna separa el jardín de la cascada.','door'],
           ['Paso de las Luciérnagas','Entra en la galería y sigue la orilla del jardín hasta el arco de faroles junto a la bitácora. El túnel cruza la montaña.','pass']],
         work:[['Cuaderno de cumbre',tag.cumbre?'Ya dejaste tu marca en el mirador.':'Registra tu llegada entre los faroles de la cima para ganar 80 monedas.','peak'],

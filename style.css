@@ -2686,3 +2686,15 @@ body #hud #menu.open{
 #auroraGuide i{flex:none;width:15px;height:20px;background:#80ffe5;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
 @media(pointer:coarse){#hud #auroraGuide:not([hidden]){bottom:204px}}
 @media(max-height:519px){#hud #auroraGuide:not([hidden]){bottom:88px;font-size:13px}}
+
+#sheet #snowMenu{display:grid;gap:11px;color:#163f4a}
+#sheet #snowMenu h3,#sheet #snowMenu p{margin:0}
+#snowMenu>div{display:flex;flex-wrap:wrap;gap:6px}
+#sheet #snowMenu button{min-height:44px;padding:8px 11px;font-size:16px;flex:1 1 auto}
+#sheet #snowMenu button[aria-pressed]{color:#154859;background:#d5ebe6;box-shadow:none}
+#sheet #snowMenu button[aria-pressed=true]{background:#165661;color:white;box-shadow:inset 0 0 0 2px #ffbe59}
+#sheet #snowMenu button[data-snow=solo]{background:#ffca65;color:#453020;font-size:19px}
+#sheet #snowMenu small{font-size:16px;color:#315b62}
+#snowStatus:not([hidden]){position:absolute;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:90vw;width:max-content;box-shadow:var(--trim);background:#123f49ed;color:#fff3c9;padding:9px 17px;border-radius:18px;font-size:17px;pointer-events:none}
+#hud.onSnow :is(#goal,#menu,#say,#friendGuide,#wildGuide){display:none!important}
+@media(max-width:750px){#snowStatus:not([hidden]){top:calc(74px + env(safe-area-inset-top));font-size:14px}}
