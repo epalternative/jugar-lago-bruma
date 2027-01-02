@@ -819,7 +819,7 @@
     const m = sm((d - 42) / 115);
     if (m > 0) y += m * (12 + 84 * ridge(u * 0.0095 + 21, z * 0.0095 + 8));
     for (const p of [ENTRY, CABIN]) y = lerp(y, 1, sm(1.7 * (1 - Math.hypot(x - p.x, z - p.z) / 19)) * sm(d / 5));
-    return nevada41.slope(x,z,d,y);
+    return plaza43.terrain(x,z,d,nevada41.slope(x,z,d,y));
   }
   // Puerto: el nivel del agua queda fijo y es la tierra la que sube o baja con la marea
   const PX = -3000,
@@ -4639,7 +4639,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         );
       });
       const portal=onP(-1.7,17);
-      const clearPortal=p=>(p.x>IX&&iceD(p.x,p.z)>24&&nevada41.skiArea(p.x,p.z,iceD(p.x,p.z)))||Math.hypot(p.x-ENTRY.x+11,p.z-ENTRY.z+7)<8||Math.abs(p.x-portal.x)<8&&p.z>portal.z-6&&p.z<portal.z+19;
+      const clearPortal=p=>plaza43.region(p.x,p.z,5)||(p.x>IX&&iceD(p.x,p.z)>24&&nevada41.skiArea(p.x,p.z,iceD(p.x,p.z)))||Math.hypot(p.x-ENTRY.x+11,p.z-ENTRY.z+7)<8||Math.abs(p.x-portal.x)<8&&p.z>portal.z-6&&p.z<portal.z+19;
       const pines = [],
         rocks = [];
       for (let i = 0; i < 2600 && pines.length < 300; i++) {
@@ -21791,12 +21791,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         const u = x - PX;
         return onDeck(x, z) || (u > -66 && u < 54 && z < 37.5 && height(x, z) > -0.38);
       }
-      if (x > 1500) return luzAurora.inside(x,z)?luzAurora.walk(x,z):nevada41.skiArea(x,z,iceD(x,z));
+      if (x > 1500) return luzAurora.inside(x,z)?luzAurora.walk(x,z):plaza43.region(x,z)||nevada41.skiArea(x,z,iceD(x,z));
       if (onDeck(x, z)) return true;
       const y = height(x, z);
       return (y > -0.38 && ((y < 20 && landD(x, z) < 96) || (y < 16 && rioQ(x, z) < 34))) || puente(x, z) > 0;
     };
-    const blocked = (x, z) =>
+    const blocked = (x, z) => plaza43.blocked(x,z)||
       (x > 1500 && holes.some((h) => (x - h.x) ** 2 + (z - h.z) ** 2 < 1.1)) ||
       nearbySolids(x, z).some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < (s.r + 0.32) ** 2);
     const wet = (x, z) =>
@@ -21963,9 +21963,13 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       peers:()=>friends.roster(),self:()=>friends.self(),still:()=>still,close,
       snap:()=>{cy=pl.yaw+Math.PI;snap()},open:html=>{view='winter';open(hd2('Estación de Nevada','map')+html)}
     });
+    const pueblo=makePueblo({T,kit:aurora.kit,ground,pl,state:()=>S,save:()=>save(),roster:()=>friends.roster(),
+      online:()=>!!sharedNow,send:m=>friends.pairSend({type:'journal',op:'pueblo',...m}),
+      sit:q=>{pl.v=0;seat=q},toast,tone,still:()=>still});
     function context() {
       if(winter.active){[A,B]=winter.actions();return}
       if(area==='hielo'&&free()&&!panelOn&&!task&&!drill&&!sailing&&!tut){
+        const local=pueblo.actions();if(local){[A,B]=local;return}
         const sport=winter.actions();
         if(sport){A=sport[0]||aurora.action();B=sport[1];return}
         const option=aurora.action();
@@ -24032,6 +24036,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         tz=lerp(tz,sayP.z,.42);
         d*=.85;
       }
+      if(area==='hielo'&&mode==='play'&&pueblo.indoors()){d=7;p=.81}
       if(area==='casa' && mode==='play' && !ward && !seat && dragT<=0){
         // Mirar por encima de los muebles sin anular el zoom manual.
         p=Math.max(p,.35);
@@ -26205,7 +26210,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       track:k=>{clearRoutes();lakeWork.action('track-'+k)}
     });
     const crewWorld={
-      winter,
+      winter,pueblo,
       canGuide:()=>area!=='casa'&&routes.owns(S,hereK()),
       isGuestTrip:a=>ISLAS.some(I=>I.a===a&&!routes.owns(S,I.k)),
       village,findDistrict(){
@@ -26465,6 +26470,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         rod.visible=false;
       }
       winter.update(area==='hielo'&&!aurora.inCave());
+      pueblo.step(area==='hielo'&&!aurora.inCave(),U.time.value);
       if(winter.active)winter.pose();
       ambient(dt);
       drawNet();
@@ -26917,7 +26923,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       ROPA,
       area: () => area,
       travel,
-      aurora,winter,
+      aurora,winter,pueblo,
       IX,
       iceD,
       ENTRY,

@@ -438,7 +438,7 @@ globalThis.luzAurora=(()=>{
         });
         scene.fog.color.set('#445992');scene.fog.near=26;scene.fog.far=161;
       }
-      if(!show||target===null){if(!sign.hidden)sign.hidden=true;return}
+      if(!show||target===null||target==='home'&&plaza43.region(pl.x,pl.z)&&pl.z<plaza43.Z+32){if(!sign.hidden)sign.hidden=true;return}
       const marked=typeof target==='string';
       const dest=marked?(inCave()?ridge.gap:ridge.targets[target]):coords(target);
       let p=marked&&!inCave()?ridge.mark(target):dest;
@@ -450,11 +450,11 @@ globalThis.luzAurora=(()=>{
       }
       const dx=p.x-pl.x,dz=p.z-pl.z,m=cam.matrixWorld.elements;
       if(sign.hidden)sign.hidden=false;
-      const label=(marked?({home:'Casa guía',base:'Teleférico',peak:'Cumbre',pass:inCave()?'Paso oculto':'Galería',door:'Galería',fox:'Nilo',wreck:'Barco',ingrid:'Ingrid'})[target]:target===-1?'Galería':sites[target][2])+' · '+lakeDistance(state(),d);
+      const label=(marked?({...plaza43.labels,home:'Casa guía',base:'Teleférico',peak:'Cumbre',pass:inCave()?'Paso oculto':'Galería',door:'Galería',fox:'Nilo',wreck:'Barco',ingrid:'Ingrid'})[target]:target===-1?'Galería':sites[target][2])+' · '+lakeDistance(state(),d);
       if(sign.lastChild.textContent!==label)sign.lastChild.textContent=label;
       sign.firstChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
     }
-    return {door,post,inCave,action,step,panel,select,coords,ridge,track,
+    return {kit:{batch,lamp,group,glow},door,post,inCave,action,step,panel,select,coords,ridge,track,
       warpTarget:p=>{if(target!=='pass'||!inside(p.x,p.z))target=null}};
   }
   return {inside,walk,height:(x,z)=>nevada41.deep(x,z)?nevada41.height(x,z):floor(x-X,z-Z),create};

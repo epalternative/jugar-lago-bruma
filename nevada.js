@@ -264,6 +264,14 @@ globalThis.nevada41=(()=>{
     function notes(id){
       const tag=state().nevada41||{};
       const data={
+        neighbors:[['Pueblo nevado','Cruza el lago hacia el norte. El camino de faroles une el hielo con el pueblo.','town'],
+          ['Café Canela','Prepara el chocolate junto a la barra y descansa con tus amigos.','cafe'],
+          ['Cabañas alpinas','Entra a pie, elige los textiles de la sala y siéntate junto a la estufa.','lodges']],
+        events:[['Aguas termales','Sigue el vapor entre las rocas. Hay sitio para compartir el baño.','spring'],
+          ['Fogatas','Enciende el fuego y descansa con tus amigos en los bancos de troncos.','bonfire']],
+        work:[['Jardín de nieve','Empieza junto a un montón de nieve. Camina para hacer crecer cada bola y vuelve para colocarla. Podéis turnaros.','snowman']]
+      };
+      const original={
         neighbors:[['Nilo','En la cabaña de la orilla oeste te espera Nilo con el barreno. La campana del barco te ayudará a llegar a Puerto Marea.','fox'],
           ['Ingrid','En la llegada, junto al hielo, te espera una carrera de once aros.','ingrid']],
         events:[['La Reina del hielo','De noche, abre un agujero a menos de 21 m del barco atrapado y usa una caña de montaña o superior.','wreck'],
@@ -274,10 +282,11 @@ globalThis.nevada41=(()=>{
         work:[['Cuaderno de cumbre',tag.cumbre?'Ya dejaste tu marca en el mirador.':'Registra tu llegada entre los faroles de la cima para ganar 80 monedas.','peak'],
           ['Los tres ecos','Explora las campanas, el manantial y la geoda. Hallazgos: '+[1,2,3].filter(i=>tag['paso'+i]).length+' de 3. Cada uno da 35 monedas.','pass']]
       };
-      return data[id].map(([title,text,track])=>({html:'<small>Isla Nevada</small><h3>'+title+'</h3><p>'+text+'</p>',label:'Marcar camino',track}));
+      return [...(data[id]||[]),...original[id]].map(([title,text,track])=>({html:'<small>Isla Nevada</small><h3>'+title+'</h3><p>'+text+'</p>',label:'Marcar camino',track}));
     }
-    const targets={home,base,peak,fox,door,pass:door,ingrid:{x:ENTRY.x-5.5,z:ENTRY.z-7},wreck:{x:2990,z:-24}};
+    const targets={...plaza43.targets,home,base,peak,fox,door,pass:door,ingrid:{x:ENTRY.x-5.5,z:ENTRY.z-7},wreck:{x:2990,z:-24}};
     function mark(id){
+      if(plaza43.targets[id]&&pl.z>plaza43.Z+32)return plaza43.targets.town;
       if(id==='peak'){
         let t=0,min=Infinity;
         for(let i=0;i<=48;i++){

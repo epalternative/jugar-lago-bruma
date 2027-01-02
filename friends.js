@@ -864,7 +864,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
     const old=socket;
     socket=null;
     old?.close();
-    districtReady=false;world.village.sync(null);
+    districtReady=false;world.village.sync(null);world.pueblo.sync(null);
     ready=false;proof='';journal.clear();lights.reset();bonds.clear();
     danceOffer=null;
     world.endDance();
@@ -989,6 +989,7 @@ function makeFriends({ radioBeep, rendezvous, world, takeSeat,seatPeer,handsUp, 
           if(ws===socket&&ready)post({type:'contact',contact});
         }).catch(()=>toast('No se pudo abrir la lista de amistades'));
       } else if(type==='journal'){
+        world.pueblo.sync(msg.pueblo||null);
         if(msg.village){
           districtReady=true;world.village.sync(msg.village,msg.answer);
           $('districtRoute').lastElementChild.textContent=world.village.status()+' · Marcar camino';
