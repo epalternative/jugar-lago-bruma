@@ -2483,7 +2483,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       tm: { value: texM },
       time: U.time,
       rain: U.rain,
-      detail: uDet,
+      detail: { value: 1 },
       amb: { value: C('#fff') },
       sunC: skyU.sunC,
       sun: { value: V(0, 1, 0) },
@@ -2505,20 +2505,25 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
  vec3 c=mix(vec3(.23,.84,.67),vec3(.025,.39,.48),smoothstep(.2,5.,dep));c=mix(c,vec3(.012,.135,.29),smoothstep(4.,9.,dep));
  float big=vn(q*.06+time*.03);c*=.9+.22*smoothstep(.4,.62,big);c*=amb;
  float near=1.-smoothstep(18.,95.,dist);
+ // La distancia entre muestras crece al mirar hacia el horizonte.
+ float footprint=length(fwidth(q));
+ float fine=1.-smoothstep(.07,.48,footprint);
  vec4 ru=r;ru.xy+=dn*vec2(.028,.061)*r.w*(.34+.66*near)*(.75+.5*rain);
  vec3 re=texture2DProj(rf,ru).rgb;
  re=mix(re,re*vec3(.5,1.08,1.12)+vec3(.0,.05,.06)*amb,.7);
  float fr=pow(1.-max(v.y,0.),2.6);
  c=mix(c,re,clamp(.07+fr*.59,0.,.64));
  float lace=0.;
- if(near>0.){
+ if(near*fine>0.){
    // En calidad mínima las dos ondas sustituyen el cálculo de nueve celdas por píxel.
    float ce=detail>.5 ? cell(q*.42+dn*.7) : abs(n1-n2)*.7;
-   lace=(1.-smoothstep(.01,.115,ce))*near;
+   lace=(1.-smoothstep(.01,.115+.08*footprint,ce))*near*fine;
  }
  c+=amb*lace*(.16*(1.-smoothstep(.6,4.,dep))+.07*smoothstep(.55,.8,n1));
  c+=vec3(.025,.34,.44)*lace*smoothstep(1.,3.,dep)*max(0.,.36-amb.g)*2.;
- vec3 hv=normalize(v+sun);float gl=pow(max(dot(normalize(vec3(dn.x*.5,1.,dn.y*.5)),hv),0.),260.);c+=sunC*smoothstep(.25,.5,gl)*.9;
+ vec3 hv=normalize(v+sun);
+ float gl=pow(max(dot(normalize(vec3(dn.x*.5,1.,dn.y*.5)),hv),0.),mix(65.,260.,fine));
+ c+=sunC*smoothstep(.18,.61,gl)*mix(.13,.9,fine)*(1.-.65*rain);
  float gleam=smoothstep(.88,.998,hv.y)*smoothstep(.43,.79,n1*.72+n2*.28);
  c+=sunC*gleam*(.55-.45*rain);
  c+=amb*vec3(.06,.125,.105)*smoothstep(.72,.93,n1)*near*(1.-rain);
@@ -2526,7 +2531,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
  float edge=dep+.09*sin(time*1.1+q.x*.12)-fo;
  float e=(1.-smoothstep(.03,.27,edge))*(.4+.6*n1);
  float ln=sin(dep*6.+time*1.3+fo*5.);
- e=max(e,smoothstep(.78,.98,ln)*(1.-smoothstep(.32,1.55,dep))*(.18+.68*n2));
+ e=max(e,smoothstep(.78,.98,ln)*(1.-smoothstep(.32,1.55,dep))*(.18+.68*n2)*fine);
  c=mix(c,vec3(.9,1.,.97)*amb*1.08,e*.93);
  if(rain>.02 && near>0.){vec2 g=floor(q*1.3),f=fract(q*1.3)-.5;float h=h2(g),t=fract(time*1.3+h*7.);float d=length(f);c+=rain*near*.4*amb*(1.-smoothstep(.0,.05,abs(d-t*.45)))*(1.-t);}
  float fg=smoothstep(fogN,fogF,dist);c=mix(c,fogC,fg);float al=mix(.16,.97,smoothstep(.0,4.6,dep));al=max(al,clamp(fr*1.25,0.,.93));gl_FragColor=vec4(c,max(e*.9,al));
@@ -2548,7 +2553,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       }
       const elapsed = now - mirrorTime;
       if (!shoot && area === mirrorArea && cam.fov === mirrorFov &&
-          elapsed >= 0 && elapsed + 0.1 < 1000 / mirrorHz[lvl] &&
+          elapsed >= 0 && elapsed + 0.1 < 1000 / mirrorHz[waterLevel] &&
           mirrorEye.distanceToSquared(cam.position) < 0.16 &&
           Math.abs(mirrorRotation.dot(cam.quaternion)) > 0.99965) return;
       reflect();
@@ -10919,6 +10924,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     function alAgua(x, z, y = 0.4, vy = 1.6) {
       boatOn = false;
       nad.on = 1;
+      nad.sp = nad.pi = nad.ph = nad.depthBlend = 0;
       nad.x = nad.z = 0;
       pl.x = x;
       pl.z = z;
@@ -11074,7 +11080,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if ((nad.bu = (nad.bu || 0) - dt) < 0) {
         nad.bu = nad.y < -0.55 ? 0.55 + Math.random() * 0.8 : 0.5;
         if (nad.y < -0.55) soltar(pl.x + Math.sin(pl.yaw) * 0.9, nad.y + 0.25, pl.z + Math.cos(pl.yaw) * 0.9, 2);
-        else if (nad.sp > 1) ring(pl.x, pl.z, 1, 1.1);
+        else if (nad.sp > 1 && !still && waterLevel===3) ring(pl.x, pl.z, 1, 1.1);
       }
       if (!onDeck(pl.x, pl.z) && height(pl.x, pl.z) > -0.34 && canStand(pl.x, pl.z)) salirAgua(pl.x, pl.z);
       recoger();
@@ -11159,7 +11165,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         techo.position.set(cam.position.x, -0.03, cam.position.z);
       }
       rayos.forEach((m, i) => {
-        m.visible = un && !isNight() && lvl < 3;
+        m.visible = un && !isNight() && waterLevel < 3;
         if (!m.visible) return;
         const a = i * 2.4,
           q = 4 + i * 1.5;
@@ -11234,7 +11240,6 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         to = nad.cae ? 0 : clamp(mv + (ba ? 0.55 : 0));
       nad.pi += ((nad.cae ? -0.25 : to * 1.32 + dv * 0.42) - nad.pi) * (1 - Math.exp(-dt * 4));
       const p = nad.pi;
-      hero.rotation.y += 0;
       hero.rotation.x = p;
       hero.rotation.z = 0;
       const L = 1.05,
@@ -11246,35 +11251,44 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         nad.cae ? nad.y : nad.y - cp2 * L * (ba ? 0.85 : 1.02) + (ba ? 0 : 0.12) * sp + bob,
         pl.z - Math.cos(hero.rotation.y) * L * sp * 0.8,
       );
-      swimStroke(localRig, nad, ba);
+      swimStroke(localRig, nad, ba, dt);
     }
-    function swimStroke({ to: torso, hd: head, a1: aL, a2: aR, l1: lL, l2: lR, joints: jL }, nad, ba) {
-      const mv = clamp(nad.sp / 2.2), p = nad.pi, s = Math.sin(nad.ph), c = Math.cos(nad.ph);
-      const kk = Math.sin(nad.ph * 2.1) * (0.22 + 0.2 * mv);
+    function swimStroke({ to: torso, hd: head, a1: aL, a2: aR, l1: lL, l2: lR, joints: jL }, nad, ba, dt) {
+      const mv=sm(nad.sp/2.2), p=nad.pi, s=Math.sin(nad.ph), c=Math.cos(nad.ph);
+      const dive=nad.depthBlend=lerp(nad.depthBlend??0,+ba,still?1:1-Math.exp(-dt*9));
+      const kk=Math.sin(nad.ph*2)*(.14+.28*mv);
+      const bend=Math.sin(nad.ph*2-.8)*(.12+.32*mv);
       lL.rotation.set(kk, 0, 0.06);
       lR.rotation.set(-kk, 0, -0.06);
-      jL[0].value = 0.2 + Math.max(0, kk);
-      jL[1].value = 0.2 + Math.max(0, -kk);
-      torso.rotation.set(0, s * 0.12 * mv, 0);
-      head.rotation.set(-p * 0.55, 0, 0);
+      jL[0].value = 0.16 + Math.max(0, bend);
+      jL[1].value = 0.16 + Math.max(0, -bend);
+      const roll=still?0:mv*(1-dive)*s;
+      torso.rotation.set(0, roll*.28, .05*roll);
+      head.rotation.set(-p*(.63-.23*dive),-.21*roll,.06*roll);
       if (nad.cae) {
         aL.rotation.set(-2.7, 0, 0.2);
         aR.rotation.set(-2.7, 0, -0.2);
-      } else if (ba) {
-        const w = 0.5 - 0.5 * c;
-        aL.rotation.set(-2.7 + w * 1.7, 0, 0.25 + w * 0.95);
-        aR.rotation.set(-2.7 + w * 1.7, 0, -0.25 - w * 0.95);
-        jL[2].value = jL[3].value = -0.5 * w;
-      } else if (mv > 0.2) {
-        aL.rotation.set(-nad.ph % TAU, 0, 0.12);
-        aR.rotation.set(-(nad.ph + Math.PI) % TAU, 0, -0.12);
-        jL[2].value = -0.25;
-        jL[3].value = -0.25;
-      } else {
-        aL.rotation.set(-0.6 + s * 0.25, 0, 1.1 + c * 0.25);
-        aR.rotation.set(-0.6 - s * 0.25, 0, -1.1 - c * 0.25);
-        jL[2].value = jL[3].value = -0.4;
+        jL[2].value=jL[3].value=-.08;
+        return;
       }
+      // Codos altos al recuperar el brazo. Bajo el agua se juntan las manos al deslizar.
+      const pull=.5-.5*c;
+      for(let i=0;i<2;i++){
+        const side=i?-1:1, reach=s*side, recovery=Math.max(0,c*side);
+        const pitch=lerp(-.62+.21*reach,-1.39-1.45*reach,mv);
+        const spread=lerp(1.1+.21*c*side,.14+.85*recovery,mv);
+        (i?aR:aL).rotation.set(lerp(pitch,-2.92+1.86*pull,dive),0,
+          side*lerp(spread,.17+.98*pull,dive));
+        jL[2+i].value=-lerp(lerp(.42,.13+.88*recovery,mv),.1+.69*pull,dive);
+      }
+      const stroke=Math.floor((nad.ph+Math.PI/2)/Math.PI);
+      if(!still && !ba && waterLevel<3 && mv>.35 && nad.stroke!=null && stroke!==nad.stroke){
+        const body=torso.parent, yaw=body.rotation.y, side=stroke%2?1:-1;
+        const x=body.position.x+Math.sin(yaw)*1.65+side*Math.cos(yaw)*.36;
+        const z=body.position.z+Math.cos(yaw)*1.65-side*Math.sin(yaw)*.36;
+        ring(x,z,.34+.28*mv,.82);
+      }
+      nad.stroke=stroke;
     }
     /* Mar Abierto: La Brava, la tormenta y lo que sale del agua */
     brv = {
@@ -18664,7 +18678,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
           beds.instanceMatrix.needsUpdate = true;
           if (beds.instanceColor) beds.instanceColor.needsUpdate = true;
         }
-        if (!still && lvl < 3) for (const m of plants) {
+        if (!still && foliageLevel < 3) for (const m of plants) {
           m.rotation.z = Math.sin(U.time.value * 1.5 + m.position.x) * .035;
           m.rotation.x = Math.sin(U.time.value * 1.2 + m.position.z) * .03;
         }
@@ -21215,10 +21229,10 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (!walking) stopGait(u);
       if (act === 4) {
         p.ph += dt * (1.6 + p.sp * 1.5);
-        p.pi = g.rotation.x = tilt / 100;
+        p.pi = g.rotation.x = lerp(p.pi??tilt/100,tilt/100,ease);
         p.cae = motion === 5;
         to.position.y = 0.44;
-        swimStroke(u, p, motion === 4);
+        swimStroke(u, p, motion === 4, dt);
       } else if (skating && act !== 3) {
         p.ph += dt * (1.5 + p.sp * 0.32);
         p.lean = tilt / 100;
@@ -21240,6 +21254,9 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         u.joints[1].value = Math.max(0, stride);
         u.joints[2].value = u.joints[3].value = -0.42;
       }
+      if(act!==4){p.pi=undefined;p.stroke=null;p.depthBlend=0}
+      if(!mounted && (act===6 || (act<=1 && !action && !skating && u.sit)))sitPose(u,act===6,dt);
+      else u.sit=0;
       p.action = action;
       if (!petId || !Object.hasOwn(PETS, petId)) return;
       if (!p.animal) {
@@ -21988,7 +22005,26 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
 
     /* Acciones según el contexto */
-    let seat = null;
+    let seat = null, seatAnchor=null;
+    function sitPose(rig,seated,dt){
+      const {to,hd,l1,l2,a1,a2,joints}=rig;
+      rig.sit=still?+seated:clamp((rig.sit||0)+dt*(seated?2.45:-3.4));
+      const t=sm(rig.sit), lean=Math.sin(Math.PI*t);
+      const swing=still?0:Math.sin(U.time.value*2.8)*.075;
+      to.rotation.x=lerp(to.rotation.x,.09,t)+lean*.27;
+      hd.rotation.x=lerp(hd.rotation.x,-.07,t)-lean*.11;
+      l1.rotation.x=lerp(l1.rotation.x,-1.42+swing,t);
+      l2.rotation.x=lerp(l2.rotation.x,-1.42-swing,t);
+      a1.rotation.x=lerp(a1.rotation.x,-.68,t)-lean*.2;
+      a2.rotation.x=lerp(a2.rotation.x,-.68,t)-lean*.2;
+      a1.rotation.z=lerp(a1.rotation.z,.13,t);
+      a2.rotation.z=lerp(a2.rotation.z,-.13,t);
+      joints[0].value=lerp(joints[0].value,1.28-swing,t);
+      joints[1].value=lerp(joints[1].value,1.28+swing,t);
+      joints[2].value=lerp(joints[2].value,-.55,t);
+      joints[3].value=lerp(joints[3].value,-.55,t);
+      return t;
+    }
     let A = null,
       B = null;
     function context() {
@@ -22423,6 +22459,8 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if(passage)leavePassenger(true);
       visit = null;
       seat=null;
+      seatAnchor=null;
+      localRig.sit=0;
       if (area === 'feria') ferFuera();
       if (area === 'pirata') pirFuera();
       if (area === 'mar') {
@@ -23460,24 +23498,25 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       if (mode === 'foto') photoPose();
       if (socialPose) {
         const p = socialPose;
-        p.progress = clamp((U.time.value - p.start) / p.duration);
+        p.progress = p.partner ? clamp(((sharedNow?.()??0)-p.at)/(1000*p.duration)) : clamp((U.time.value - p.start) / p.duration);
         if (p.progress >= 1 || !canGesture() || pl.v > 0.5) socialPose = null;
         else {
           rod.visible = false;
           animateGesture(localRig, (heads[S.who] || heads.nico).userData.expression, p.id, p.progress);
         }
       }
-      if(seat) {
-        if(pl.v>.1 || mode!=='play' || panelOn || G || F || busy) seat=null;
-        else {
-          hero.position.set(seat.x,seat.y,seat.z);
-          hero.rotation.y=seat.r;
-          const swing=still?0:Math.sin(U.time.value*2.8)*.085;
-          lL.rotation.x=-1.42+swing;
-          lR.rotation.x=-1.42-swing;
-          torso.rotation.x=.09;
-          aL.rotation.x=aR.rotation.x=-.65;
+      if(mode!=='play' || panelOn || G || F || busy || nad.on || boatOn || viaje || passage){
+        seat=seatAnchor=null;
+        localRig.sit=0;
+      }else{
+        if(pl.v>.1)seat=null;
+        if(seat)seatAnchor=seat;
+        if(seatAnchor){
+          const t=sitPose(localRig,!!seat,dt);
+          hero.position.lerp(seatAnchor,t);
+          hero.rotation.y+=adiff(seatAnchor.r,hero.rotation.y)*t;
           rod.visible=false;
+          if(!t && !seat)seatAnchor=null;
         }
       }
     }
@@ -24495,7 +24534,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
             .map((q) => `<button data-q="${q}">${q === 'auto' ? 'Automático' : QN[q]}</button>`)
             .join(
               ' ',
-            )}</div></div><div class="row"><div><b>Tu progreso</b><small>Se guarda solo en este navegador.</small></div><button data-r>Empezar de cero</button></div>`,
+            )}</div></div>${graphicsPanel()}<div class="row"><div><b>Tu progreso</b><small>El guardado es local y se sincroniza si vinculaste tu partida.</small></div><button data-r>Empezar de cero</button></div>`,
       );
     }
     $('sheet').addEventListener('keydown', (e) => {
@@ -25403,6 +25442,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     }
     const crewWorld={
       myGarden,syncGardens,updateVisit,myHome,gesture,poseFriend,clearFriend,lookState,
+      canGesture,
+      dance(partner,at,x,z){
+        if(!sharedNow || !gesture('baile'))return false;
+        if(Math.hypot(x-pl.x,z-pl.z)>.1)pl.yaw=Math.atan2(x-pl.x,z-pl.z);
+        Object.assign(socialPose,{partner,at,duration:7.2});
+        return true;
+      },
+      endDance(id){if(socialPose?.partner && (!id || socialPose.partner===id))socialPose=null},
       feed:()=>scenery.feed(),
       fireworks:time=>{if(area==='feria')fer.sharedFire=time+6500},
       paint(index){
@@ -25613,16 +25660,59 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     const renderStats = () =>
       (ms ? Math.round(1000 / ms) + ' FPS · ' + ms.toFixed(1) + ' ms' : 'Midiendo FPS') +
       ' · ' + canvas.width + ' × ' + canvas.height + ' px';
+    // Los ajustes avanzados pertenecen a esta pantalla, nunca a la partida.
+    const displayKey='lago-bruma-display-1', display={};
+    const effects={water:'Agua y reflejos',shadows:'Sombras',foliage:'Vegetación'};
+    try {
+      const saved=JSON.parse(localStorage.getItem(displayKey));
+      for(const k of Object.keys(effects))if([0,1,2,3].includes(saved?.[k]))display[k]=saved[k];
+    } catch {}
+    let waterLevel=0, foliageLevel=0;
+    function graphicsPanel(){
+      return `<fieldset id="graphicsPanel"><legend>Detalle en este dispositivo</legend>
+        <small>Elige «Según calidad» para seguir el ajuste general. Para ganar fluidez, prueba primero a bajar las sombras.</small>
+        ${Object.entries(effects).map(([k,label])=>`<label>${label}<select data-effect="${k}">
+          <option value="">Según calidad</option>${QN.map((name,i)=>`<option value="${i}" ${display[k]===i?'selected':''}>${k==='shadows' && i===3?'Sin sombras':name}</option>`).join('')}
+        </select></label>`).join('')}
+        <button type="button" data-default-effects>Usar calidad general</button>
+        <small role="status"></small></fieldset>`;
+    }
+    function applyEffects(){
+      quality(lvl);
+      const message=$('graphicsPanel').querySelector('[role=status]');
+      try{
+        localStorage.setItem(displayKey,JSON.stringify(display));
+        message.textContent='Guardado en este dispositivo.';
+      }catch{message.textContent='Aplicado solo durante esta sesión.'}
+    }
+    $('sheet').addEventListener('change',e=>{
+      const k=e.target.dataset.effect;
+      if(!Object.hasOwn(effects,k))return;
+      if(e.target.value==='')delete display[k];
+      else display[k]=Number(e.target.value);
+      applyEffects();
+    });
+    $('sheet').addEventListener('click',e=>{
+      if(!e.target.closest('[data-default-effects]'))return;
+      for(const select of $('graphicsPanel').querySelectorAll('select')){
+        select.value='';
+        delete display[select.dataset.effect];
+      }
+      applyEffects();
+    });
     function quality(l) {
       lvl = l;
       uDet.value = l < 3 ? 1 : 0;
-      const [q, rf, sh, g] = QL[l];
+      waterLevel=display.water??l;
+      foliageLevel=display.foliage??l;
+      watU.detail.value=waterLevel<3?1:0;
+      const q=QL[l][0], rf=QL[waterLevel][1], sh=QL[display.shadows??l][2], g=QL[foliageLevel][3];
       // En automático reducir reflejos, sombras y hierba antes de perder nitidez.
       renderScale = S.q === 'auto' ? [1,1,.86,.72][l] : q;
       refl.setSize(rf, rf);
       sun.castShadow = sh > 0;
-      if (sh && sun.shadow.mapSize.x !== sh) {
-        sun.shadow.mapSize.set(sh, sh);
+      if (!sh || sun.shadow.mapSize.x !== sh) {
+        if(sh)sun.shadow.mapSize.set(sh, sh);
         if (sun.shadow.map) {
           sun.shadow.map.dispose();
           sun.shadow.map = null;
