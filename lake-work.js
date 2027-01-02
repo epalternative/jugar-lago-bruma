@@ -7,7 +7,7 @@ globalThis.lakeGoods={
   zanahoria:['Zanahoria',16,'crop'],tomate:['Tomate',7,'crop'],pimiento:['Pimiento',13,'crop'],fresa:['Fresa',5,'crop'],
   banco:['Banco de jardín',32,'inv'],mesita:['Mesita',22,'inv'],escritorio:['Escritorio',56,'inv'],rascador:['Torre de mascotas',49,'inv']
 };
-function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,barter}){
+function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,barter,field,mine,focus}){
   const goods=globalThis.lakeGoods;
   const places={
     orchard:['Huerto','Manzanos y perales','🍐'],ranch:['Granja','Gallinero, establo y corral','🐓'],
@@ -15,7 +15,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     kitchen:['Cocina','Recetas del Lago','🥧'],market:['Mercado','Ventas, pedidos y trueques','🧺']
   };
   const producers={
-    manzana:['Manzano',30,45,3],pera:['Peral',45,60,3],huevo:['Gallina',55,50,2,'gallina'],
+    manzana:['Manzano',30],pera:['Peral',45],huevo:['Gallina',55,50,2,'gallina'],
     leche:['Vaca',110,90,2,'vaca'],lana:['Oveja',90,75,1,'oveja'],abono:['Conejo',40,40,1,'conejo']
   };
   const recipes={
@@ -25,13 +25,13 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   };
   const $=id=>document.getElementById(id);
   const guide=$('lakeGuide');
-  let selected='',page='',game=null,owner,lastTick=0;
+  let selected='',page='',owner,lastTick=0;
   const record=()=>get().lake29??={animals:{},trees:{},stock:{},xp:{},found:{},tasks:{}};
   const bin=k=>goods[k][2]?get()[goods[k][2]]:record().stock;
   const amount=k=>bin(k)[k]||0;
   const change=(k,n)=>bin(k)[k]=amount(k)+n;
   const dist=k=>Math.hypot(pl.x-sites[k].x,pl.z-sites[k].z);
-  const owned=k=>producers[k][4]?record().animals[producers[k][4]]:record().trees[k];
+  const owned=k=>record().animals[producers[k][4]];
   const level=k=>Math.min(5,1+Math.floor((record().xp[k]||0)/4));
   const gain=k=>record().xp[k]=(record().xp[k]||0)+1;
   const btn=(id,label,off=false)=>'<button data-lake="'+id+'" '+(off?'disabled':'')+'>'+label+'</button>';
@@ -47,12 +47,12 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   function menu(){
     const f=record(),tasks=taskList(),n=tasks.filter(t=>t[1]).length;
     let h='<section class="lakeHero"><small>ISLA DEL LAGO · NIVEL 1</small><h3>Los oficios del Lago</h3><progress value="'+n+'" max="6"></progress><small>'+n+' de 6 metas · '+get().coins+' monedas</small></section>'+
-      '<p>Sigue la flecha a pie. Al llegar, toca el aviso para entrar. Cada lugar descubierto queda disponible desde aquí mientras estés en el Lago.</p>';
-    for(const [k,[name,tip,icon]] of Object.entries(places)){
-      const found=f.found[k];
-      h+=card(icon+' '+name,tip+(found?' · Nivel '+level(k):' · '+Math.ceil(dist(k))+' m'),
-        (found?btn('go-'+k,'Abrir'):'')+btn('track-'+k,found?'Ver ruta':'Buscar'));
+      '<p>Elige un destino y sigue la flecha a pie.</p><div class="trails">';
+    for(const k of ['orchard','ranch','market','kitchen','mill','mine']){
+      const [name,,icon]=places[k];
+      h+=btn('track-'+k,'<span>'+icon+'</span>'+name+'<small>'+Math.ceil(dist(k))+' m'+(f.found[k]?' · Nv. '+level(k):'')+'</small>');
     }
+    h+='</div>';
     h+=card('⛵ Regata de Chelo',get().mini.regata?.best!=null?'Récord personal de '+get().mini.regata.best.toFixed(1)+' s':'Supera las boyas en orden',btn('race','Jugar'));
     h+='<h3>Distintivo de artesano</h3>'+tasks.map(([text,done])=>'<div>'+(done?'✓ ':'○ ')+text+'</div>').join('')+
       btn('prize',f.prize?'Distintivo conseguido':'Recibir distintivo y 300 monedas',n<6||f.prize);
@@ -61,12 +61,11 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   function farmRows(k){
     let h='<p>Recoge la producción para iniciar otra tanda. Puedes salir durante la espera. Desde el nivel 3 recibes una unidad adicional.</p>';
     for(const [id,[name,cost,sec,yieldCount,animal]] of Object.entries(producers)){
-      if(!!animal!==(k==='ranch'))continue;
+      if(!animal)continue;
       const p=owned(id),ready=p&&p.at<=now();
       h+=card(name,(yieldCount+(level(k)>=3?1:0))+' × '+goods[id][0]+' cada '+sec+' s · Tienes '+amount(id),
-        !p?btn('buy-'+id,(animal?'Adoptar':'Plantar')+' · '+cost,get().coins<cost):
+        !p?btn('buy-'+id,'Adoptar · '+cost,get().coins<cost):
         '<button data-lake="collect-'+id+'" data-ready="'+p.at+'" '+(ready?'':'disabled')+'>'+(ready?'Recoger':'En espera')+'</button>');
-      if(!animal&&p&&!ready&&amount('abono'))h+=btn('feed-'+id,'Usar 1 abono para cosechar ahora');
     }
     return h;
   }
@@ -90,17 +89,12 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
   }
   const price=k=>Math.floor(goods[k][1]*(1+.05*(level('market')-1)));
   function render(k='',message=''){
-    page=k;game=null;
+    page=k;
     const heading=k?places[k][0]:'Nivel 1 · Lago';
     let html=k?'<div class="lakeTop">'+btn('home','‹ Lago')+'<b>Nivel '+level(k)+' · '+get().coins+' monedas</b></div><small>'+(level(k)===5?'Nivel máximo':(4-(record().xp[k]||0)%4)+' acciones para subir de nivel')+'</small>':'';
     if(message)html+='<p role="status">'+message+'</p>';
     if(!k)html+=menu();
-    if(k==='orchard'||k==='ranch')html+=farmRows(k);
-    if(k==='mill'||k==='mine'){
-      const mine=k==='mine',best=record().best?.[k];
-      html+=card(mine?'Veta luminosa':'Corte a medida',mine?'Sigue la secuencia de gemas.':'Elige dos tablas que sumen la medida del pedido.',btn('play','Jugar gratis'));
-      html+='<p>'+(best?'Mejor tiempo · '+(best/1000).toFixed(1)+' s. ':'')+'Madera '+amount('madera')+' · Hierro '+amount('hierro')+' · Cristal '+amount('cristal')+'</p>';
-    }
+    if(k==='ranch')html+=farmRows(k);
     if(k==='mill'||k==='kitchen')html+=craftRows(k);
     if(k==='market')html+=market();
     show(heading,'<section id="lakeWork">'+html+'</section>');updateTime();
@@ -111,58 +105,73 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
       button.disabled=secs>0;button.textContent=secs>0?secs+' s':'Recoger';
     }
   }
-  function play(){
-    const mine=page==='mine',rand=n=>Math.floor(Math.random()*n);
-    const a=1+rand(4),b=5+rand(4);
-    game={start:performance.now(),moves:[],goal:mine?Array.from({length:5},()=>rand(4)):a+b};
-    drawGame();
-  }
-  function drawGame(message=''){
-    const mine=page==='mine',options=mine?['🔴 Rubí','🔷 Zafiro','🟩 Jade','⭐ Oro']:[1,2,3,4,5,6,7,8].map(n=>n+' m');
-    const goal=mine?game.goal.map((n,i)=>i<game.moves.length?'✓':options[n].split(' ')[0]).join(' '):game.goal+' metros';
-    const prompt=mine?'Extrae las cinco gemas de izquierda a derecha.':'Elige dos tablas distintas. Suma exacta de '+game.goal+' m.';
-    $('lakeWork').innerHTML=btn('go-'+page,'‹ Salir del reto')+'<h3>'+prompt+'</h3><div class="lakeTarget">'+goal+'</div><p role="status">'+(message||(!mine&&game.moves.length?'Primera tabla · '+(game.moves[0]+1)+' m':'Sin límite de tiempo'))+'</p><div class="lakePuzzle">'+options.map((name,i)=>btn('hit-'+i,name,!mine&&game.moves.includes(i))).join('')+'</div>';
-  }
-  function hit(n){
-    const mine=page==='mine';
-    if(!game||!Number.isInteger(n)||n<0||n>=(mine?4:8))return;
-    if(!mine&&game.moves.includes(n))return;
-    if(mine?n!==game.goal[game.moves.length]:game.moves.length&&n+game.moves[0]+2!==game.goal){
-      game.moves=[];drawGame('Prueba otra vez desde el inicio');return;
+  let near='',lastCut=-10,cuts=0;
+  function harvest(){
+    const {id,water,fruit}=field.activity('orchard'),f=record(),p=f.trees[id],s=get();
+    const [name,cost]=producers[id];
+    function act(l,fn){return {l,f:()=>{if(!water)focus?.("orchard");fn();save();tone(560,0,.14,.09,'triangle')}}}
+    if(water)return act(f.full?'Regadera llena · Volver al árbol':'Llenar regadera',()=>{f.full=true;toast('Lleva el agua al árbol')});
+    if(!p)return act('Plantar '+name.toLowerCase()+' · '+cost,()=>{
+      if(s.coins<cost)return toast('Necesitas '+cost+' monedas');
+      s.coins-=cost;f.trees[id]={stage:'young'};toast('Busca el barril de agua frente a los árboles');
+    });
+    if(['young','dry'].includes(p.stage)){
+      if(!f.full&&amount('abono'))return act('Abonar '+name.toLowerCase(),()=>{change('abono',-1);p.stage='ripe'});
+      if(!f.full)return {l:'Agua en el barril',f:()=>toast('Camina al barril azul frente al huerto')};
+      return act('Regar '+name.toLowerCase(),()=>{p.stage='ripe';f.full=false;field.animate('water'+id)});
     }
-    game.moves.push(n);tone(370+n*60,0,.08,.08,'triangle');
-    if(game.moves.length<(mine?5:2))return drawGame();
-    const f=record(),best=f.best??={},elapsed=Math.max(1,Math.round(performance.now()-game.start));
-    best[page]=Math.min(best[page]||Infinity,elapsed);
-    const qty=(mine?2:4)+Math.floor(level(page)/2);
-    if(mine){change('hierro',qty);change('cristal',1)}
-    else {change('madera',qty);f.tasks.cut=true}
-    gain(page);save();render(page,mine?'Recibiste '+qty+' de hierro y 1 cristal':'Recibiste '+qty+' de madera');
+    if(p.stage!=='fallen')return act('Sacudir '+name.toLowerCase(),()=>{
+      p.stage='fallen';p.mask=0;field.animate(id);toast('Acércate a cada fruta para recogerla');
+    });
+    if(fruit<0||p.mask&(1<<fruit))return {l:'Busca la fruta',f:()=>toast('Camina hacia la fruta caída')};
+    return act('Recoger '+id,()=>{
+      if(p.mask&(1<<fruit))return;
+      p.mask|=1<<fruit;change(id,1);
+      if(p.mask===7){p.stage='dry';gain('orchard');if(level('orchard')>=3)change(id,1)}
+      toast(goods[id][0]+' · '+amount(id)+' en la cesta');
+    });
   }
-
+  function actions(){
+    if(!near)return null;
+    const key=near;
+    const open={l:places[key][0],f:()=>enter(key)};
+    if(key==='mine')open.l='Entrar a la mina';
+    if(key==='orchard')return [harvest(),null];
+    if(key==='mill')return [{l:'Cortar en dorado · '+cuts+'/3',f:()=>{
+      if(now()-lastCut<280)return;
+      focus?.('mill');
+      lastCut=now();
+      if(!field.activity('mill').hit){tone(130,0,.1,.09,'triangle');return toast('Alinea la sierra con la franja dorada')}
+      tone(420,0,.16,.09,'triangle');
+      if(++cuts===3){
+        cuts=0;const n=4+Math.floor(level('mill')/2);change('madera',n);record().tasks.cut=true;
+        gain('mill');save();toast('Madera +'+n);
+      }
+    }},{l:'Fabricar',f:open.f}];
+    return [open,null];
+  }
+  function reward(id){
+    const n=id==='hierro'?2+Math.floor(level('mine')/2):1;
+    change(id,n);gain('mine');save();toast(goods[id][0]+' +'+n);
+  }
   function action(raw){
     const [op,id]=raw.split('-'),s=get(),f=record();
     if(op==='home')return render();
     if(op==='track'&&Object.hasOwn(places,id)){selected=id;close();return}
-    if(op==='go'&&f.found[id]&&Object.hasOwn(places,id))return render(id);
     if(op==='race'){close();return regatta()}
     if(op==='trade'){close();return barter()}
     if(op==='prize'&&!f.prize&&taskList().every(q=>q[1])){
       f.prize=true;s.coins+=300;save();return render('','¡Artesano del Lago! +300 monedas');
     }
     if(!page||!f.found[page])return;
-    if(op==='play'&&['mine','mill'].includes(page))return play();
-    if(op==='hit')return hit(+id);
     if(!Object.hasOwn(goods,id))return;
     let message='';
-    if(['orchard','ranch'].includes(page)&&Object.hasOwn(producers,id)){
+    if(page==='ranch'&&Object.hasOwn(producers,id)){
       const [name,cost,secs,qty,animal]=producers[id],p=owned(id);
-      if((page==='ranch')!==!!animal)return;
+      if(!animal)return;
       if(op==='buy'&&!p&&s.coins>=cost){
-        s.coins-=cost;(animal?f.animals:f.trees)[animal||id]={at:now()+secs*1000};
+        s.coins-=cost;f.animals[animal]={at:now()+secs*1000};
         message=name+' en tu '+places[page][0].toLowerCase();
-      }else if(op==='feed'&&!animal&&p&&p.at>now()&&amount('abono')){
-        change('abono',-1);p.at=now();message='¡Ya puedes cosechar!';
       }else if(op==='collect'&&p&&now()>=p.at){
         const count=qty+(level(page)>=3?1:0);
         change(id,count);p.at=now()+secs*1000;gain(page);
@@ -190,13 +199,21 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     if(!sites[k]||dist(k)>3.6)return;
     selected='';guide.hidden=true;
     if(!record().found[k]){record().found[k]=true;save();tone(740,0,.2,.12,'triangle')}
+    if(k==='mine')return mine.enter(reward);
+    if(k==='orchard')return harvest().f();
     render(k);
   }
   function step(active,panel,t){
     if(owner!==get()){owner=get();selected=''}
     if(panel&&t-lastTick>.3){lastTick=t;updateTime()}
+    near='';
     if(!active){guide.hidden=true;return}
     let k=selected||Object.keys(places).find(id=>dist(id)<3.6);
+    if(k&&dist(k)<3.6){
+      near=k;selected='';guide.hidden=true;
+      if(!record().found[k]){record().found[k]=true;save();tone(740,0,.2,.12,'triangle')}
+      return;
+    }
     guide.hidden=!k;
     if(!k)return;
     guide.dataset.place=k;
@@ -207,7 +224,7 @@ function makeLakeWork({get,save,show,close,toast,tone,sites,pl,cam,now,regatta,b
     guide.firstElementChild.style.transform='rotate('+Math.atan2(dx*m[0]+dz*m[2],dx*m[2]-dz*m[0])+'rad)';
   }
   guide.onclick=()=>{if(!guide.hidden){const k=guide.dataset.place;if(dist(k)<=3.6)enter(k);else{selected='';toast('Ruta desactivada')}}};
-  return {step,render,action,stop:()=>{selected='';guide.hidden=true},
+  return {step,render,action,actions,stop:()=>{near=selected='';guide.hidden=true},
     catalog:()=>Object.keys(goods).map(k=>['goods',k,1]),
     inventory:()=>Object.keys(goods).filter(k=>amount(k)>0).map(k=>['goods',k,1]),change};
 }

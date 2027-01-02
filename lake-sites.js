@@ -31,7 +31,7 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
     }
     return best;
   }
-  let parts=[],root;
+  let parts=[],root,saw,can;
   const B=(x,y,z,w,h,d,c,rx=0,ry=0,rz=0)=>parts.push(P(box(w,h,d),c,x,y,z,rx,ry,rz));
   const O=(x,y,z,r,c,sx=1,sy=1,sz=1)=>parts.push(P(ball(r,7),c,x,y,z,0,0,0,sx,sy,sz));
   const C=(x,y,z,a,b,h,c,rx=0,rz=0)=>parts.push(P(cyl(a,b,h,9),c,x,y,z,rx,0,rz));
@@ -57,6 +57,13 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
     B(0,2.29,.65,3.75,.12,.12,cream);
   }
   function orchard(){
+    C(0,.54,5.8,.56,.49,1.08,blue);
+    for(const y of [.19,.9])C(0,y,5.8,.57,.57,.09,iron);
+    C(0,1.09,5.8,.5,.5,.055,'#65dfe9');
+    flush();
+    C(0,.4,0,.27,.31,.52,blue);C(.35,.54,0,.07,.09,.64,blue,0,-1);
+    for(let i=0;i<6;i++)O(.64+i*.054,.64-.15*i,0,.054,'#8cecff');
+    can=flush();can.visible=false;
     fence(-2.5,-1.48,5);
     for(const s of [-1,1]){
       B(s*1.47,.08,0,1.65,.25,1.8,'#73482f');
@@ -70,12 +77,19 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
       C(0,1.02,0,.12,.2,2,wood);
       for(const b of [-1,1])C(b*.28,1.42,0,.06,.1,.97,wood,0,-b*.65);
       for(let i=0;i<6;i++)O(.47*Math.cos(i*1.28),1.96+(i%2)*.59,.42*Math.sin(i*1.28),.73,i%2?'#96bc45':'#4e944b');
+      const trunk=flush();trunk.position.x=s*1.47;
       for(let i=0;i<10;i++){
         const x=1.03*Math.sin(i*2.4),y=1.71+i%4*.31,z=1.01*Math.cos(i*2.4);
         O(x,y,z,.168,s<0?'#fa523b':'#f8cf49',1,s<0?1:1.3,1);
         C(x,y+.167,z,.023,.025,.17,wood);
       }
-      const m=flush();m.position.x=s*1.47;trees.push({m,key:s<0?'manzana':'pera'});
+      const m=flush();m.position.x=s*1.47;const drops=[];
+      for(let i=0;i<3;i++){
+        O(0,0,0,.23,s<0?'#fa523b':'#f8cf49',1,s<0?1:1.3,1);
+        O(.1,.23,0,.1,'#76b34c',1.5,.6,1);
+        const d=flush();d.position.set(s*[2.65,1.65,.52][i],.3,[2.3,3.65,2.35][i]);drops.push(d);
+      }
+      trees.push({m,trunk,drops,key:s<0?'manzana':'pera'});
     }
   }
   function ranch(){
@@ -124,7 +138,9 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
       const a=i*pi/8;
       B(.75+Math.sin(a)*.73,1.86+Math.cos(a)*.73,.89,.19,.21,.096,cream,0,0,-a-.42);
     }
-    C(.75,1.86,1,.17,.17,.16,iron,pi/2);flush();
+    C(.75,1.86,1,.17,.17,.16,iron,pi/2);
+    B(.75,1.04,1.64,2,.28,.47,wood);B(.75,1.05,1.64,.64,.3,.49,gold);flush();
+    B(0,1.32,1.66,.085,.51,.62,cream);B(0,1.66,1.66,.15,.18,.73,iron);saw=flush();
   }
   function mine(){
     for(let i=0;i<9;i++){
@@ -172,8 +188,8 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
     flush();
   }
   for(const [key,x,z,build] of [
-    ['orchard',-29,38,orchard],['ranch',-14,43,ranch],['market',-21,9,market],
-    ['kitchen',8,34,kitchen],['mill',32,22,mill],['mine',46,37,mine]
+    ['orchard',-29,38,orchard],['ranch',-14,43,ranch],['market',-12,14,market],
+    ['kitchen',12,20,kitchen],['mill',28,28,mill],['mine',43,41,mine]
   ]){
     const p=position(x,z);
     if(!p)throw Error('No hay terreno accesible para '+key);
@@ -185,13 +201,80 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
     B(0,-.62,0,key==='ranch'?5.63:4.72,1.27,key==='ranch'?5.5:4.4,'#a88d65');
     build();
   }
+  // Las huellas, las indicaciones y los vecinos usan el mismo suelo transitable.
+  function trail(a,b){
+    const todo=[[a.x,a.z,null]],seen=new Set(),dirs=[[-1,0],[1,0],[0,1],[0,-1],[-1,1],[1,1],[-1,-1],[1,-1]];
+    for(let i=0;i<todo.length&&i<12500;i++){
+      const node=todo[i],[x,z]=node;
+      if(Math.hypot(x-b.x,z-b.z)<1.1){
+        const path=[[b.x,b.z]];
+        for(let p=node;p;p=p[2])path.push([p[0],p[1]]);
+        return path.reverse();
+      }
+      for(const [dx,dz] of dirs){
+        const u=x+dx,v=z+dz,key=Math.round(u)*10000+Math.round(v);
+        if(seen.has(key))continue;
+        seen.add(key);
+        if(free(u,v)&&free(x+dx*.5,z+dz*.5))todo.push([u,v,node]);
+      }
+    }
+    return [];
+  }
+  const roads=new T.Group();roads.name='Paseo del Lago';scene.add(roads);root=roads;
+  const routes={};
+  const hub={x:0,z:PZ+10};
+  for(const [a,b] of [['orchard','ranch'],['ranch','market'],['market','hub'],['hub','kitchen'],['kitchen','mill'],['mill','mine']]){
+    const route=routes[a]=trail(sites[a]||hub,sites[b]||hub);
+    for(let j=1;j<route.length;j++){
+      const [x,z]=route[j],[u,v]=route[j-1],yaw=Math.atan2(x-u,z-v);
+      if(Math.min(pathD(x,z),path2D(x,z))<1.25)continue;
+      for(let i=0;i<3;i++){
+        const off=(i-1)*.46+.07*Math.sin(j*3+i),px=x+off*Math.cos(yaw),pz=z-off*Math.sin(yaw);
+        parts.push(P(ball(.38,6),(j+i)%3?'#d4b480':'#edd09b',px,ground(px,pz)+.012,pz,0,yaw,0,.65,.12,1.08));
+      }
+      if(j%8===3){
+        const px=x+Math.cos(yaw)*1.32,pz=z-Math.sin(yaw)*1.32,y=ground(px,pz);
+        C(px,y+.35,pz,.06,.09,.8,wood);C(px,y+.83,pz,.14,.14,.24,gold);C(px,y+.99,pz,.05,.2,.12,blue);
+        for(let i=0;i<4;i++)O(px+Math.sin(i)*.34,y+.17,pz+Math.cos(i)*.36,.1,i%2?cream:gold);
+      }
+    }
+  }
+  if(parts.length)flush();
+  function local(k){
+    const g=sites[k].g,a=g.rotation.y,dx=pl.x-g.position.x,dz=pl.z-g.position.z;
+    return [dx*Math.cos(a)-dz*Math.sin(a),dx*Math.sin(a)+dz*Math.cos(a)];
+  }
+  function activity(k){
+    const [x,z]=local(k);
+    if(k==='mill')return {x,z,hit:Math.abs(saw.position.x-.75)<.32};
+    const tree=trees[x>.001?1:0],fruit=tree.drops.findIndex(m=>m.visible&&Math.hypot(m.position.x-x,m.position.z-z)<1.08);
+    return {id:tree.key,water:z>4.7,fruit,x,z};
+  }
+  let effect='',since=-10,timeNow=0;
+  function animate(k){effect=k;since=timeNow}
   const list=Object.values(sites);
   function step(on,time){
+    timeNow=time;roads.visible=on;
+    if(on)saw.position.x=.75+.89*Math.sin(time*2.1);
     const far=quality()>=2?50:83;
     for(const q of list)q.g.visible=on&&(pl.x-q.x)**2+(pl.z-q.z)**2<far*far;
     if(!on||(!sites.orchard.g.visible&&!sites.ranch.g.visible))return;
     const state=farm(),calm=still();
-    for(const {m,key} of trees)m.visible=!!state?.trees?.[key];
+    const elapsed=time-since;
+    can.visible=elapsed<1&&effect.startsWith('water');
+    can.position.set(effect.endsWith('pera')?.86:-2.12,1.15,1.3);
+    for(const {m,trunk,drops,key} of trees){
+      const p=state?.trees?.[key],stage=p?.stage??'ripe';
+      trunk.visible=!!p;m.visible=!!p&&stage==='ripe';
+      const growing=effect==='water'+key&&elapsed<1&&!calm;
+      const size=stage==='young'?.33:growing?.33+.67*elapsed:1;
+      trunk.scale.setScalar(size);m.scale.setScalar(size);
+      trunk.rotation.z=!calm&&effect===key&&elapsed<.6?.14*Math.sin(elapsed*29):0;
+      drops.forEach((d,i)=>{
+        d.visible=stage==='fallen'&&!(p.mask&(1<<i));
+        d.position.y=.32+(calm?0:.08*Math.sin(time*4+i))+(effect===key&&!calm?Math.max(0,1.9-elapsed*3):0);
+      });
+    }
     for(const {m,key,x,z} of animals){
       m.visible=!!state?.animals?.[key];
       if(!m.visible)continue;
@@ -201,5 +284,5 @@ function makeLakeSites({T,scene,P,mk,box,cyl,ball,cone,ground,canStand,blocked,p
       m.rotation.x=calm?0:(key==='gallina'?.14:.046)*Math.sin(t*5);
     }
   }
-  return {sites,step};
+  return {sites,step,activity,animate,routes};
 }

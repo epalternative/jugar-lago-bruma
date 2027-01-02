@@ -6901,6 +6901,17 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         host: 'cangrejos',
       },
     ];
+    const locals=[
+      {n:'Inés',w:0,v:1.18,q:{sk:'#bb7353',h:'#382131',st:'largo',b:[1,1,1]},
+        R:{coat:{c:'#238e86',c2:'#ffe8aa'},pant:{c:'#384267'},scarf:{c:'#ec9162'}},hat:{k:'paja',c:'#ffcf79',c2:'#c8674a'},
+        say:['¿Ves los carteles del huerto? El rojo es del manzano. Puedes llevar agua del barril a cualquiera de los dos árboles.',
+          'Guardo los huevos de la granja para hacer tarta. Dos manzanas y uno de esos huevos bastan.']},
+      {n:'Roque',w:0,v:1.35,q:{sk:'#945139',h:'#392329',st:'bigote',b:[1.06,1,1.05]},
+        R:{coat:{c:'#c36438',c2:'#ffcf72'},pant:{c:'#314453'},scarf:{c:'#ffd069'}},hat:{k:'gorra',c:'#ffb533',c2:'#fdf1be'},
+        say:['Sigue los rieles hasta la bifurcación. Hay una veta turquesa a cada lado. Rompe las dos para levantar el puente.',
+          'El cristal violeta se esconde al otro lado del río. Llévalo al aserradero para hacer un escritorio.']}
+    ];
+    GENTE.push(...locals);
     const WA = ['lago', 'hielo', 'puerto', 'mar', 'pirata', 'feria'];
     for (const [index, p] of GENTE.entries()) {
       p.g = p.k ? critter(p.k) : person(p.q, p.R, p.hat);
@@ -21824,6 +21835,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     let A = null,
       B = null;
     function context() {
+      if(mine.active){[A,B]=mine.actions();return}
+      const job=area==='lago'&&!panelOn&&free()&&!tut&&!boatOn&&!task&&!drill&&!passage&&!sailing&&lakeWork.actions();
+      if(job){
+        [A,B]=job;
+        const npc=GENTE.find(p=>p.w===0&&p.g.visible&&p.say&&Math.hypot(p.x-pl.x,p.z-pl.z)<2.5);
+        if(npc&&!B)B={l:'Hablar con '+npc.n,f:()=>chat(npc)};
+        return;
+      }
       if(area==='ecos'){
         A=B=null;
         if(!panelOn && mode==='play' && !busy)A=campaign.active()?campaign.action():
@@ -25093,7 +25112,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
     $('panel').addEventListener('pointerdown', (e) => {
       if (e.target.id === 'panel' && !sailing) close();
     });
-    const free = () => !campaign.active() && !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
+    const free = () => !mine.active && !campaign.active() && !seat && !viaje && (!tut || tut.k === 7) && mode === 'play' && !F && !dig && !G && !busy && !obra;
     $('bAlbum').onclick = () => free() && album();
     $('bHelp').onclick = () => free() && help();
     $('bApp').onclick = app.show;
@@ -25180,6 +25199,14 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         return;
       }
       if (mode === 'title') return;
+      if(k==='escape'&&$('menu').classList.contains('open'))return $('bMenu').click();
+      if(mine.active){
+        if(k==='escape'||k==='f')return mine.exit();
+        if(k.startsWith('arrow')||k===' ')e.preventDefault();
+        keys[k]=1;
+        if(!e.repeat&&(k==='e'||k===' '))press();
+        return;
+      }
       if (mode === 'foto') {
         if (k === 'escape') photoOff();
         return;
@@ -25372,7 +25399,27 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         ...GENTE.filter(p=>p.w===0&&p.path).flatMap(p=>p.path.map(([x,z])=>({x,z})))],
       S:()=>S,still:()=>still,farm:()=>S.lake29,quality:()=>lvl});
     MT=0;
-    const lakeWork=makeLakeWork({get:()=>S,save:()=>{save();goal()},toast,tone,close,sites:lakeSites.sites,pl,cam,
+    const roads=lakeSites.routes;
+    function assignPath(p,route){
+      if(route.length<3){
+        if(!p.path){
+          const q=lakeSites.sites[p===locals[0]?'market':'mine'];
+          p.path=[[q.x,q.z]];p.x=q.x;p.z=q.z;
+        }
+        return;
+      }
+      p.path=route;p.x=route[0][0];p.z=route[0][1];
+    }
+    if(roads.orchard.length)assignPath(GENTE[0],roads.orchard);
+    if(roads.kitchen.length)assignPath(GENTE[1],roads.kitchen);
+    assignPath(locals[0],roads.ranch.slice(2,-2));
+    assignPath(locals[1],roads.mill.slice(2,-2));
+    const mine=makeLakeMine({T,hero,scene,rod,keys,stick,tone,still:()=>still,
+      walk:(dt,speed)=>{pl.v=speed*4;pl.ph+=speed*dt*11;pose0(dt);pl.v=0}});
+    const lakeWork=makeLakeWork({field:lakeSites,mine,focus:k=>{
+      if(still)return;
+      centerTime=.5;centerYaw=lakeSites.sites[k].g.rotation.y;dragT=2;
+    },get:()=>S,save:()=>{save();goal()},toast,tone,close,sites:lakeSites.sites,pl,cam,
       now:()=>sharedNow?.()??Date.now(),show:(title,html)=>{view='lake';open(hd2(title)+html)},
       regatta:()=>startG('regata'),barter:()=>{
         $('bFriends').click();
@@ -25969,6 +26016,12 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       flushRefuge();
       friends.follow(dt);
       U.time.value += dt;
+      if(mine.active){
+        if(area!=='lago'||mode!=='play'||panelOn||busy||passage||boatOn||viaje)mine.exit();
+        else{
+          mine.step(dt);friends.step(dt,area,mode);hud(dt);music(dt);return;
+        }
+      }
       tours.landmark(area,U.time.value);
       campaign.update(area,U.time.value,cy);
       if (!panelOn) {
@@ -26006,6 +26059,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       music(dt);
     }
     function draw() {
+      if(mine.active)return mine.draw(rend);
       if(tours.draw(rend))return;
       sky.position.copy(cam.position);
       cam.updateMatrixWorld();
@@ -26142,7 +26196,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       last = n;
       const dt = clamp(raw / 1000, 0, 0.05);
       tick(dt);
-      if(area!=='ecos' && !tours.active())updateMirror(n);
+      if(!mine.active && area!=='ecos' && !tours.active())updateMirror(n);
       draw();
       if (shoot) {
         shoot = 0;
@@ -26244,7 +26298,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
       },
       point(){
         const room=friends.updateRoom();
-        if(room===null||panelOn||busy||sailing||visiting()||tut||trawl||socialPose||
+        if(mine.active||room===null||panelOn||busy||sailing||visiting()||tut||trawl||socialPose||
           !canGesture()||tours.active()||$('menu').classList.contains('open'))return null;
         return {room,k:area==='casa'?3:hereK(),x:pl.x,z:pl.z,yaw:pl.yaw,cy};
       },

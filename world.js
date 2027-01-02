@@ -9,8 +9,8 @@ const livingCalendar=(()=>{
   const day=ms=>Math.floor((ms-5*3600000)/86400000);
   const index=d=>((d%4)+4)%4;
   const jobs=[
-    ['Doña Elvira',6,'sendero','mirador','Jardín de las campanas','Enciende las tres campanas de mi jardín. Las oirás al acercarte.',160],
-    ['Pipo',8,'muelle','plaza','Cometas a la fuga','Encuentra mis tres cometas por el paseo del lago.',110],
+    ['Doña Elvira',6,'huerto','granja','Jardín de las campanas','Enciende las tres campanas de mi jardín. Las oirás al acercarte.',160],
+    ['Pipo',8,'cocina','aserradero','Cometas a la fuga','Encuentra mis tres cometas por el paseo del lago.',110],
     ['Bruno',7,'orilla','ruta de nieve','El círculo de aurora','Despierta los tres cristales de la hondonada nevada.',190],
     ['Meche',9,'mercado','paseo del puerto','El arrecife sumergido','Nada hasta los tres aros de coral y atraviesa su centro bajo el agua.',240]
   ];

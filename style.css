@@ -2519,10 +2519,51 @@ body:has(#bondStop:not([hidden])) #lightAction{display:none}
 .lakeHero{background:linear-gradient(126deg,#114552,#21816f);color:#fff7da;padding:15px 19px;border-radius:19px}
 #lakeWork .lakeHero h3{font-size:23px;margin:5px 0;color:white}
 .lakeHero progress{width:100%;accent-color:#ffc652}
-.lakePuzzle{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.lakeTarget{background:#123f48;color:#ffedc6;font-weight:800;text-align:center;font-size:clamp(19px,5vw,28px);padding:16px 4px;border-radius:17px}
 #hud #lakeGuide{position:absolute;bottom:102px;left:50%;max-width:75vw;transform:translateX(-50%);display:flex;align-items:center;gap:9px;background:#124950f2;box-shadow:var(--trim)}
 #lakeGuide i{width:16px;height:20px;background:#ffdb85;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
 #hud:has(#menu.open) #lakeGuide{display:none}
 @media(pointer:coarse) and (min-height:520px){#hud #lakeGuide{bottom:204px}}
 @media(max-height:519px){#hud #lakeGuide{max-width:43vw;bottom:84px;font-size:13px}}
+
+/* Navegación compacta en todos los tamaños. */
+#hud #menu:not(.open) button:not(#bMap):not(#bMenu):not(#bFriends){display:none}
+@media(min-width:760px){
+  #hud:not(.solomapa) #menu:not(.open) #bFriends{display:block}
+  #menu:not(.open) #bMenu{order:2}
+}
+body #hud #menu.open{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+  top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));
+  width:min(388px,100vw - 20px - env(safe-area-inset-right) - env(safe-area-inset-left));
+  box-sizing:border-box;max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding:10px;background:linear-gradient(155deg,#14575c,#092f39);border:2px solid #e3c483;
+  border-radius:24px;box-shadow:0 10px 36px #08293265;pointer-events:auto;z-index:20;
+  overflow:auto;overscroll-behavior:contain;
+}
+#hud #menu.open button:not([hidden]){
+  display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:5px;
+  font-size:14px;line-height:1.08;white-space:normal;text-align:center;padding:7px 2px;
+  border-radius:14px;background:#ffffff0e;color:#fff7dc;box-shadow:inset 0 0 0 1px #fff3bf26;
+  height:auto;min-height:62px;min-width:0;overflow-wrap:anywhere
+}
+#hud #menu.open svg{width:22px;height:22px;margin:0;stroke:#ffdc91}
+#hud #menu.open #bMenu{order:-1;background:#fcd680;color:#103942}
+#menu.open #bMenu svg{display:none}
+#menu.open #bMenu:before{content:'×';font-size:24px;line-height:22px}
+#hud #menu.open:not(:has(#bUpdate:not([hidden]))) #bApp{grid-column:1/-1;flex-direction:row;min-height:44px}
+#hud #menu.open button:is(:focus-visible,:hover){background:#29767a;outline:2px solid #fbd684}
+#hud:has(#menu.open) :is(#acts,#goal,#stick,#stat),body:has(#menu.open) #voiceLive{visibility:hidden}
+@media(max-height:490px) and (min-width:540px){
+  body #hud #menu.open{width:min(510px,94vw);grid-template-columns:repeat(4,minmax(0,1fr))}
+  #hud #menu.open button:not([hidden]){min-height:52px;font-size:13px;gap:3px;padding:4px}
+}
+#hud.inMine > :not(#stick,#acts,#toast,#mineTitle){display:none!important}
+#hud.inMine #toast{top:max(64px,18%);pointer-events:none}
+#mineTitle{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#0b273ade;color:#ffe7ac;
+  border:1px solid #f4cd8677;border-radius:24px;padding:9px 18px;text-align:center;white-space:nowrap;font-size:15px}
+#hud.inMine #acts{display:flex;flex-wrap:wrap}
+@media(pointer:coarse){#hud.inMine #acts{left:auto;max-width:58vw;padding:0 12px;justify-content:flex-end}}
+#lakeWork .trails{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+#lakeWork .trails button{display:grid;gap:4px;place-items:center;padding:10px 2px;background:linear-gradient(155deg,#26756c,#154c52)}
+#lakeWork .trails span{font-size:26px}
+#lakeWork .trails small{color:#ffe3a6;margin:0}
