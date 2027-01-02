@@ -21958,7 +21958,7 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.;a*=
         });
       }
     });
-    const winter=makeWinter({T,scene,cam,hero,rig:localRig,rod,pl,keys,stick,onP,ground,ridge:aurora.ridge,
+    const winter=makeWinter({T,scene,cam,hero,brush,rig:localRig,rod,pl,keys,stick,onP,ground,ridge:aurora.ridge,
       state:()=>S,save:()=>{save();goal()},toast,sound:tone,now:()=>sharedNow?.()??Date.now(),
       peers:()=>friends.roster(),self:()=>friends.self(),still:()=>still,close,
       snap:()=>{cy=pl.yaw+Math.PI;snap()},open:html=>{view='winter';open(hd2('Estación de Nevada','map')+html)}

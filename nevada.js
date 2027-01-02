@@ -86,16 +86,24 @@ globalThis.nevada41=(()=>{
           b.box('#fff4cf',p.x,h+1.6,p.z+s*.61,.12,.12,1.21,0,-a);
         }
       }
-      const cone=new T.ConeGeometry(1,1,7);
+      // Faldones irregulares con nieve sobre las puntas, compartidos por toda la pista.
+      const cone=new T.ConeGeometry(1,1,12,1,true);
+      const branch=cone.attributes.position;
+      for(let i=0;i<branch.count;i++){
+        if(branch.getY(i)>0)continue;
+        const k=i%13,r=k%2?.76:1;
+        branch.setXYZ(i,branch.getX(i)*r,-.5+(k%2?.134:.045*sin(k*PI/3)),branch.getZ(i)*r);
+      }
+      cone.computeVertexNormals();
       for(let i=0;i<270;i++){
         const t=rand()*.97,d=24+244*t,a=(rand()-.5)*1.36;
         if([0,1,2].some(k=>abs(a-bearing(k,t))*(65+d)<13))continue;
         const p=onP(a,d),h=iceH(p.x,p.z),r=1.5+rand()*1.4;
         b.box('#65444a',p.x,h,p.z,.55,4,.55);
         for(let j=0;j<3;j++){
-          const w=r*(1-j*.2),l=h+(1+j*.68)*r;
-          b.add(cone,'#225367',p.x,l,p.z,0,0,0,w,1.88*r,w);
-          b.add(cone,'#dfedff',p.x,l+.48,p.z,0,0,0,w*.88,1.8*r,w*.88);
+          const w=r*(1-j*.21),l=h+(1+j*.689)*r,yaw=i*.85+j*.37;
+          b.add(cone,['#164958','#25615d','#317672'][j],p.x,l,p.z,0,yaw,0,w,1.61*r,w);
+          b.add(cone,j===2?'#f0f8ff':'#c8dfef',p.x,l+.167*r,p.z,0,yaw,0,w*.9,1.49*r,w*.9);
         }
       }
       for(const p of [base,peak]){
